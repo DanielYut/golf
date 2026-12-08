@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d6b3a">
+<title>Pocket Swing Golf – Controller</title>
+<style>
+  :root { --pc: #3498db; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(#2d8a4e, #14532d); color: #fff;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .screen { display: none; flex: 1; flex-direction: column; padding: 16px; gap: 12px; min-height: 0; }
+  .screen.on { display: flex; }
+  h1 { margin: 8px 0 0; font-size: 28px; text-align: center; letter-spacing: .5px; }
+  .sub { text-align: center; opacity: .85; font-size: 15px; }
+  input[type=text] {
+    font-size: 22px; padding: 14px; border-radius: 14px; border: none; width: 100%;
+    text-align: center; user-select: text; -webkit-user-select: text;
+  }
+  button {
+    font: inherit; font-weight: 700; font-size: 20px; border: none; border-radius: 14px;
+    padding: 14px; color: #14532d; background: #fff; touch-action: manipulation;
+  }
+  button:active { transform: scale(.97); filter: brightness(.9); }
+  button.big { font-size: 24px; padding: 18px; }
+  #choiceBox { display: grid; gap: 8px; margin-top: 12px; max-height: 46vh; overflow-y: auto; }
+  #choiceBox button { text-align: left; padding: 10px 14px; font-size: 18px; background: rgba(255,255,255,.18); color: #fff; }
+  #choiceBox button small { display: block; font-size: 13px; font-weight: 400; opacity: .8; margin-top: 2px; }
+  #choiceBox button.sel { background: #fff; color: #14532d; }
+  .note { font-size: 13px; opacity: .8; text-align: center; line-height: 1.4; }
+  .warn { background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px; font-size: 14px; line-height: 1.4; }
+  #bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(0,0,0,.25); }
+  #chip { width: 22px; height: 22px; border-radius: 50%; background: var(--pc); border: 2px solid #fff; flex: none; }
+  #pname { font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #conn { font-size: 12px; opacity: .8; }
+  #mbar { display: none; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(0,0,0,.35); font-size: 14px; }
+  #mbar.on { display: flex; }
+  #mtxt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mctl { display: none; gap: 6px; flex: none; }
+  #mctl.on { display: flex; }
+  #mctl button { font-size: 16px; padding: 6px 10px; background: rgba(255,255,255,.18); color: #fff; border-radius: 10px; }
+  #mctl #mDuck.sel { background: #1ed760; color: #000; }
+  #gear { background: transparent; color: #fff; font-size: 22px; padding: 4px 8px; }
+  .status { font-size: 22px; text-align: center; font-weight: 700; margin-top: 10px; }
+  .row { display: flex; gap: 10px; align-items: stretch; }
+  .row > * { flex: 1; }
+  .club { display: flex; align-items: center; gap: 8px; }
+  .club button { flex: none; width: 60px; font-size: 26px; }
+  #clubName { flex: 1; text-align: center; font-size: 22px; font-weight: 800; }
+  #clubDist { font-size: 13px; opacity: .8; display: block; font-weight: 500; }
+  .aim button { font-size: 18px; }
+  .aim #aimTurn { flex: 2; font-size: 16px; }
+  .aim #aimTurn.held { background: #ffd84d; }
+  #grip { text-align: center; font-size: 13px; min-height: 16px; opacity: .9; }
+  #grip.ok { color: #c8ffb0; }
+  #grip.bad { color: #ffd0c8; font-weight: 700; }
+  #pad {
+    flex: 1; min-height: 160px; border-radius: 24px; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, var(--pc), rgba(0,0,0,.35));
+    border: 4px solid rgba(255,255,255,.7); display: flex; align-items: center; justify-content: center;
+    text-align: center; font-size: 22px; font-weight: 800; touch-action: none;
+  }
+  #pad.held { border-color: #fff; box-shadow: 0 0 0 6px rgba(255,255,255,.35) inset; }
+  #pad .hint { position: absolute; bottom: 12px; left: 0; right: 0; font-size: 13px; font-weight: 500; opacity: .85; padding: 0 12px; }
+  #powerWrap { position: absolute; left: 14px; top: 14px; bottom: 14px; width: 16px; background: rgba(0,0,0,.35); border-radius: 8px; overflow: hidden; }
+  #power { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: linear-gradient(#ff4d4d, #ffd84d 30%, #7dff7d); }
+  #powerTick { position: absolute; left: 0; right: 0; bottom: calc(100% / 1.15); height: 2px; background: #fff; }
+  #lastShot { text-align: center; font-size: 14px; opacity: .9; min-height: 18px; }
+  #settings { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; flex-direction: column; gap: 14px; padding: 24px; z-index: 5; }
+  #settings.on { display: flex; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
+  input[type=range] { width: 100%; }
+  .toggle { display: flex; gap: 8px; }
+  .toggle button { flex: 1; background: rgba(255,255,255,.2); color: #fff; }
+  .toggle button.sel { background: #fff; color: #14532d; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  td, th { padding: 6px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.2); }
+  td:first-child, th:first-child { text-align: left; }
+</style>
+</head>
+<body>
+  <!-- Join -->
+  <div class="screen on" id="sJoin">
+    <h1>⛳ Pocket Swing Golf</h1>
+    <div class="sub">Your phone is the club!</div>
+    <div style="flex:1"></div>
+    <input type="text" id="nameIn" maxlength="12" placeholder="Your name" autocomplete="off">
+    <button class="big" id="joinBtn">Join Game</button>
+    <div id="secureWarn" class="warn" style="display:none">
+      This page isn't on HTTPS, so motion sensors are disabled. You can still play with touch swipes.
+    </div>
+    <div class="note">Tip: Use a wrist strap or grip firmly – swing with care and keep clear of people and TVs!</div>
+    <div style="flex:1"></div>
+  </div>
+
+  <!-- Game -->
+  <div class="screen" id="sGame" style="padding:0">
+    <div id="bar">
+      <div id="chip"></div><div id="pname"></div><div id="conn"></div>
+      <button id="gear" aria-label="Settings">⚙</button>
+    </div>
+    <div id="mbar">
+      <div id="mtxt"></div>
+      <div id="mctl">
+        <button id="mPrev" aria-label="Previous">⏮</button>
+        <button id="mPlay" aria-label="Play/Pause">⏯</button>
+        <button id="mNext" aria-label="Next">⏭</button>
+        <button id="mDuck" aria-label="Lower music during shots">🔉</button>
+      </div>
+    </div>
+
+    <!-- lobby / waiting / info -->
+    <div class="screen" id="pInfo">
+      <div class="status" id="infoTitle"></div>
+      <div class="sub" id="infoText"></div>
+      <div id="scoreBox"></div>
+      <div id="choiceBox"></div>
+      <div style="flex:1"></div>
+      <button class="big" id="hostBtn" style="display:none"></button>
+    </div>
+
+    <!-- your turn -->
+    <div class="screen" id="pTurn">
+      <div class="club">
+        <button id="clubPrev">‹</button>
+        <div id="clubName">Driver<span id="clubDist"></span></div>
+        <button id="clubNext">›</button>
+      </div>
+      <div class="row aim">
+        <button id="aimL">◀</button>
+        <button id="aimTurn">🧭 Hold &amp; turn</button>
+        <button id="aimR">▶</button>
+      </div>
+      <div id="grip"></div>
+      <div id="pad">
+        <div id="powerWrap"><div id="power"></div><div id="powerTick"></div></div>
+        <div id="padLabel">HOLD &amp; SWING</div>
+        <div class="hint" id="padHint"></div>
+      </div>
+      <div id="lastShot"></div>
+    </div>
+  </div>
+
+  <div id="settings">
+    <h1>Settings</h1>
+    <div>Control mode</div>
+    <div class="toggle">
+      <button id="modeMotion">Motion swing</button>
+      <button id="modeTouch">Touch swipe</button>
+    </div>
+    <div>Handedness</div>
+    <div class="toggle">
+      <button id="righty">Right-handed</button>
+      <button id="lefty">Left-handed</button>
+    </div>
+    <label>Swing sensitivity <span id="sensVal"></span>
+      <input type="range" id="sens" min="0.5" max="2" step="0.05">
+    </label>
+    <div class="note">Raise sensitivity if your full swings come out weak; lower it if gentle swings go too far.</div>
+    <div style="flex:1"></div>
+    <button class="big" id="closeSettings">Done</button>
+  </div>
+
+<script src="/static/controller.js"></script>
+</body>
+</html>

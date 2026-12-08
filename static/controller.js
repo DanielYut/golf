@@ -1,0 +1,467 @@
+// Phone controller: joins the game, shows turn UI and turns phone motion into shots.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get: (k, d) => { try { return JSON.parse(localStorage.getItem('golf_' + k)) ?? d; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem('golf_' + k, JSON.stringify(v)); } catch {} },
+  };
+
+  let ws = null, me = null, joined = false, state = null, replaced = false;
+  let mode = store.get('mode', 'motion');        // 'motion' | 'touch'
+  let sens = store.get('sens', 1);
+  let motionAvailable = false;
+  let wakeLock = null;
+  let reconnectT = null, hiddenAt = 0;
+
+  // ------------------------------------------------------------------ net
+  function connect() {
+    clearTimeout(reconnectT);
+    if (ws) {   // drop the old socket quietly (it may be a dead one left over from the background)
+      ws.onopen = ws.onmessage = ws.onclose = null;
+      try { ws.close(); } catch {}
+    }
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const sock = ws = new WebSocket(`${proto}://${location.host}/ws?role=controller`);
+    ws.onopen = () => {
+      $('conn').textContent = '';
+      ws.send(JSON.stringify({ type: 'join', name: store.get('name', ''), token: store.get('token', null) }));
+    };
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'welcome') {
+        me = m; store.set('token', m.token);
+        document.documentElement.style.setProperty('--pc', m.color);
+        $('pname').textContent = m.name;
+        if (!state) showInfo(m.display ? 'Connected!' : 'Waiting for the display…',
+          m.display ? 'Waiting for the game to start' : 'Open the display page on the big screen');
+      } else if (m.type === 'replaced') {
+        replaced = true;
+        showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
+      } else if (m.type === 'full') {
+        showInfo('Game is full', `Only ${m.max} players can play at once.`);
+      } else if (m.type === 'state') {
+        state = m; render();
+      } else if (m.type === 'music') {
+        renderMusic(m);
+      }
+    };
+    ws.onclose = () => {
+      if (sock !== ws) return;
+      if (replaced) { $('conn').textContent = 'disconnected'; return; }
+      $('conn').textContent = 'reconnecting…';
+      reconnectT = setTimeout(connect, 1500);
+    };
+  }
+  const send = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+
+  // ------------------------------------------------------------------ join
+  $('nameIn').value = store.get('name', '');
+  if (!window.isSecureContext) $('secureWarn').style.display = 'block';
+
+  $('joinBtn').onclick = async () => {
+    const name = $('nameIn').value.trim().slice(0, 12) || 'Player';
+    store.set('name', name);
+    // iOS needs permission from a user gesture.
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        await DeviceMotionEvent.requestPermission();
+      }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        await DeviceOrientationEvent.requestPermission();
+      }
+    } catch (e) { /* denied -> touch mode */ }
+    requestWakeLock();
+    $('sJoin').classList.remove('on');
+    $('sGame').classList.add('on');
+    $('pname').textContent = name;
+    joined = true;
+    showInfo('Connecting…', '');
+    connect();
+    setTimeout(() => { if (!motionAvailable) { mode = 'touch'; updateModeUI(); } }, 2000);
+  };
+
+  async function requestWakeLock() {
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+  }
+  // Switching apps: the phone may kill the socket in the background. Reconnect right away on return
+  // (the display keeps your turn for a while), and replace a socket that may have died silently.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (!joined || replaced) return;
+    requestWakeLock();
+    if (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000) { $('conn').textContent = 'reconnecting…'; connect(); }
+  });
+  addEventListener('pageshow', (e) => { if (e.persisted && joined && !replaced) connect(); });
+  addEventListener('online', () => { if (joined && !replaced && (!ws || ws.readyState !== 1)) connect(); });
+
+  // ------------------------------------------------------------------ UI
+  function showPanel(id) {
+    for (const p of ['pInfo', 'pTurn']) $(p).classList.toggle('on', p === id);
+  }
+  function showInfo(title, text) {
+    showPanel('pInfo');
+    $('infoTitle').textContent = title;
+    $('infoText').textContent = text || '';
+    $('hostBtn').style.display = 'none';
+    $('scoreBox').innerHTML = '';
+  }
+
+  function renderScores(scores) {
+    const box = $('scoreBox');
+    box.innerHTML = '';
+    if (!scores || !scores.length) return;
+    const t = document.createElement('table');
+    t.innerHTML = '<tr><th>Player</th><th>Strokes</th><th>±Par</th></tr>';
+    for (const s of scores) {
+      const tr = document.createElement('tr');
+      const n = document.createElement('td'); n.textContent = s.name; n.style.color = s.color;
+      const a = document.createElement('td'); a.textContent = s.total;
+      const b = document.createElement('td'); b.textContent = s.toPar > 0 ? '+' + s.toPar : s.toPar === 0 ? 'E' : s.toPar;
+      tr.append(n, a, b); t.append(tr);
+    }
+    box.append(t);
+  }
+
+  function render() {
+    const s = state;
+    if (!s) return;
+    if (s.phase === 'turn') {
+      showPanel('pTurn');
+      $('clubName').firstChild.textContent = s.club.name;
+      $('clubDist').textContent = s.club.putter ? `${s.dist} m to the hole` : `max ~${s.club.max} m · pin ${s.dist} m`;
+      $('clubPrev').disabled = $('clubNext').disabled = false;
+      resetSwing();
+      updateModeUI();
+      gripState = ''; $('grip').textContent = mode === 'motion' ? '' : 'Touch mode';
+      return;
+    }
+    showPanel('pInfo');
+    $('infoTitle').textContent = s.title || '';
+    $('infoText').textContent = s.text || '';
+    renderScores(s.scores);
+    const cb = $('choiceBox'); cb.innerHTML = '';
+    for (const c of s.choices || []) {
+      const b = document.createElement('button'); b.className = c.on ? 'sel' : '';
+      b.textContent = (c.on ? '✓ ' : '') + c.label;
+      const sm = document.createElement('small'); sm.textContent = c.sub || ''; b.append(sm);
+      b.onclick = () => send({ type: c.type, value: c.value });
+      cb.append(b);
+    }
+    const hb = $('hostBtn');
+    if (s.hostAction) { hb.style.display = 'block'; hb.textContent = s.hostAction.label; hb.onclick = () => send({ type: s.hostAction.type }); }
+    else hb.style.display = 'none';
+  }
+
+  // Music (Spotify, controlled by the host)
+  function renderMusic(m) {
+    $('mbar').classList.toggle('on', !!m.available && (m.active || m.host));
+    $('mtxt').textContent = m.active && m.title ? `${m.playing ? '♪' : '⏸'} ${m.title} – ${m.artist}` : '♪ Nothing playing';
+    $('mctl').classList.toggle('on', !!m.host);
+    $('mPlay').textContent = m.playing ? '⏸' : '▶';
+    $('mDuck').classList.toggle('sel', !!m.duck);
+  }
+  $('mPrev').onclick = () => send({ type: 'music', action: 'prev' });
+  $('mPlay').onclick = () => send({ type: 'music', action: 'toggle' });
+  $('mNext').onclick = () => send({ type: 'music', action: 'next' });
+  $('mDuck').onclick = () => send({ type: 'music', action: 'duck_toggle' });
+
+  // Clubs & aim
+  $('clubPrev').onclick = () => send({ type: 'club', dir: -1 });
+  $('clubNext').onclick = () => send({ type: 'club', dir: 1 });
+  function holdRepeat(el, fn) {
+    let timer = null;
+    const stop = () => { clearInterval(timer); timer = null; };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(1); let n = 0; timer = setInterval(() => fn(++n > 8 ? 3 : 1), 70); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
+  }
+  // while any aim control is held, the display fades your golfer so the aim line is easy to see
+  for (const id of ['aimL', 'aimR', 'aimTurn']) {
+    const el = $(id);
+    el.addEventListener('pointerdown', () => send({ type: 'aiming', on: true }));
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => send({ type: 'aiming', on: false }));
+  }
+  holdRepeat($('aimL'), (k) => send({ type: 'aim', delta: -0.5 * k }));
+  holdRepeat($('aimR'), (k) => send({ type: 'aim', delta: 0.5 * k }));
+
+  // Settings
+  $('gear').onclick = () => $('settings').classList.add('on');
+  $('closeSettings').onclick = () => $('settings').classList.remove('on');
+  $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
+  $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };
+  $('modeMotion').onclick = () => { if (!motionAvailable) { alert('Motion sensors are not available on this device/page (HTTPS is required).'); return; } mode = 'motion'; store.set('mode', mode); updateModeUI(); };
+  $('modeTouch').onclick = () => { mode = 'touch'; store.set('mode', mode); updateModeUI(); };
+
+  function updateModeUI() {
+    $('modeMotion').classList.toggle('sel', mode === 'motion');
+    $('modeTouch').classList.toggle('sel', mode === 'touch');
+    const putter = state?.club?.putter;
+    if (mode === 'motion') {
+      $('padLabel').textContent = 'HOLD & SWING';
+      $('padHint').textContent = putter
+        ? 'Hold the pad, draw the phone back gently, then stroke through.'
+        : 'Hold the pad with your thumb, grip the phone like a club, swing back and through.';
+    } else {
+      $('padLabel').textContent = 'DRAG DOWN';
+      $('padHint').textContent = 'Drag down to set power, then let go to swing. Drift sideways to hook/slice.';
+    }
+  }
+
+  function setPower(p) { $('power').style.height = `${Math.min(1.15, Math.max(0, p)) / 1.15 * 100}%`; }
+
+  // ------------------------------------------------------------------ swing
+  const pad = $('pad');
+  const swing = { armed: false, fired: false, started: false, ang: [0, 0, 0], axis: -1, sign: 1, maxBack: 0, t0: 0, x0: 0, y0: 0, pull: 0,
+    q: [1, 0, 0, 0], down: null, maxLift: 0 };
+  let lefty = store.get('lefty', false);
+
+  function resetSwing() {
+    Object.assign(swing, { armed: false, fired: false, started: false, ang: [0, 0, 0], axis: -1, sign: 1, maxBack: 0, pull: 0, q: [1, 0, 0, 0], down: null, maxLift: 0 });
+    pad.classList.remove('held');
+    setPower(0);
+  }
+
+  // ---- live club pose -> display (about 30 per second)
+  // f = live clubface angle in degrees, signed by where the ball would go (+ = right), so the
+  // big screen can show a face meter while you swing (nobody looks at the phone mid-swing).
+  let lastPoseSent = 0, lastPoseVal = 0, lastFaceVal = 0;
+  function sendPose(a, force = false, f = 0) {
+    const now = performance.now();
+    if (!force && (now - lastPoseSent < 33 || (Math.abs(a - lastPoseVal) < 0.01 && Math.abs(f - lastFaceVal) < 0.5))) return;
+    lastPoseSent = now; lastPoseVal = a; lastFaceVal = f;
+    send({ type: 'pose', a: Math.round(a * 1000) / 1000, f: Math.round(f * 10) / 10, l: lefty });
+  }
+
+  // ---- phone attitude from the OS sensor fusion (deviceorientation).
+  // We only use beta/gamma to get the world "up" direction in phone coordinates:
+  // up = (-sinG cosB, sinB, cosG cosB). Built from the rotation matrix, so it stays
+  // valid even near the Euler-angle gimbal lock when the phone is held upright.
+  let up = null, oriT = 0;
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+    up = [-Math.sin(g) * Math.cos(b), Math.sin(b), Math.cos(g) * Math.cos(b)];
+    oriT = performance.now();
+    updateGrip();
+  });
+  const haveUp = () => up && performance.now() - oriT < 500;
+
+  // ---- grip detection: which phone axis points along the "shaft" (vertical at address)
+  let gripState = '';
+  function updateGrip() {
+    if (!state || state.phase !== 'turn' || mode !== 'motion' || swing.started) return;
+    const ax = up.map(Math.abs);
+    let txt, cls;
+    if (ax[1] > 0.7) { txt = up[1] < 0 ? '✓ Grip OK – phone upright, top pointing down' : '✓ Grip OK – phone upright'; cls = 'ok'; }
+    else if (ax[0] > 0.7) { txt = '✓ Grip OK – phone held sideways'; cls = 'ok'; }
+    else if (ax[2] > 0.7) { txt = '⚠ Phone is flat – hold it upright like a club grip'; cls = 'bad'; }
+    else { txt = 'Hold the phone like a club grip, pointing at the ball'; cls = ''; }
+    if (txt !== gripState) { gripState = txt; $('grip').textContent = txt; $('grip').className = cls; }
+  }
+
+  // ---- quaternion helpers ([w, x, y, z])
+  function qmul(a, b) {
+    return [a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+            a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+            a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+            a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]];
+  }
+  function qintegrate(q, wDeg, dt) {
+    const wx = wDeg[0] * Math.PI / 180, wy = wDeg[1] * Math.PI / 180, wz = wDeg[2] * Math.PI / 180;
+    const m = Math.hypot(wx, wy, wz);
+    if (m < 1e-9) return q;
+    const h = m * dt / 2, s = Math.sin(h) / m;
+    const r = qmul(q, [Math.cos(h), wx * s, wy * s, wz * s]);
+    const n = Math.hypot(...r);
+    return r.map(v => v / n);
+  }
+  /** Rotate vector v by quaternion q. */
+  function qrot(q, v) {
+    const [w, x, y, z] = q;
+    const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  }
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+  /**
+   * Power cap from the backswing, so only a real golf swing reaches full power.
+   *  - lift: how far the "shaft" (the phone direction that pointed at the ground at
+   *    address) was raised. A golf backswing raises it to about horizontal (90°+);
+   *    a flat table-tennis / baseball style swing hardly raises it at all.
+   *  - back: total rotation on the swing axis (a short wrist flick is small).
+   */
+  function powerCap(putter) {
+    const capBack = putter ? 0.2 + 0.95 * smooth(6, 30, swing.maxBack) : 0.25 + 0.9 * smooth(25, 110, swing.maxBack);
+    if (!swing.down) return { cap: capBack, why: capBack < 0.95 ? 'short backswing' : '' };
+    const capLift = putter ? 0.2 + 0.95 * smooth(2, 18, swing.maxLift) : 0.25 + 0.9 * smooth(15, 95, swing.maxLift);
+    if (capLift < capBack) return { cap: capLift, why: capLift < 0.95 ? 'lift the club higher (swing up and down, not sideways)' : '' };
+    return { cap: capBack, why: capBack < 0.95 ? 'short backswing' : '' };
+  }
+
+  /** Rotation angle (deg) of q about unit axis n (swing–twist decomposition). */
+  function twistAbout(q, n) {
+    const p = q[1] * n[0] + q[2] * n[1] + q[3] * n[2];
+    let a = 2 * Math.atan2(p, q[0]) * 180 / Math.PI;
+    if (a > 180) a -= 360; if (a < -180) a += 360;
+    return a;
+  }
+
+  /**
+   * Clubface angle at impact: how far the phone has rotated about the shaft
+   * (the direction that pointed at the ground at address) since address.
+   * For a right-hander, a clockwise turn seen from above = open face = slice.
+   */
+  function faceAngle() {
+    if (swing.down) return twistAbout(swing.q, swing.down);
+    // Fallback without orientation data: twist about the phone's long axis.
+    const twistAxis = swing.axis === 1 ? 0 : 1;
+    return swing.ang[twistAxis] * 0.6;
+  }
+
+  function fire(power, curve, face = curve * 14) {
+    if (swing.fired || !state || state.phase !== 'turn') return;
+    swing.fired = true;
+    power = Math.min(1.15, Math.max(0.02, power));
+    curve = Math.max(-1.2, Math.min(1.2, curve));
+    setPower(power);
+    pad.classList.remove('held');
+    send({ type: 'shot', power, curve, face: Math.round(face * 10) / 10, l: lefty, turnId: state.turnId });
+    const putter = !!state?.club?.putter;
+    const right = curve > 0, fade = right !== lefty;      // ball moving away from the player's body side
+    const side = putter
+      ? (Math.abs(curve) < 0.01 ? 'on line' : right ? 'pushed right →' : '← pulled left')
+      : Math.abs(curve) < 0.1 ? 'straight' : Math.abs(curve) < 0.64 ? (fade ? 'fade' : 'draw') + (right ? ' →' : ' ←')
+      : (fade ? 'slice' : 'hook') + (right ? ' →' : ' ←');
+    $('lastShot').textContent = `Power ${Math.round(power * 100)}% · ${side}`;
+  }
+
+  pad.addEventListener('pointerdown', (e) => {
+    if (!state || state.phase !== 'turn' || swing.fired) return;
+    e.preventDefault();
+    try { pad.setPointerCapture(e.pointerId); } catch {}
+    swing.armed = true; swing.started = false; swing.ang = [0, 0, 0]; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0;
+    swing.down = haveUp() ? up.map(v => -v) : null;
+    swing.x0 = e.clientX; swing.y0 = e.clientY; swing.pull = 0;
+    pad.classList.add('held');
+    send({ type: 'pad', held: true });            // display hides markers / slope arrows while held
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (!swing.armed || swing.fired || mode !== 'touch') return;
+    swing.pull = Math.max(0, (e.clientY - swing.y0) / (pad.clientHeight * 0.6)) * 1.15;
+    setPower(swing.pull);
+    sendPose(-Math.min(1, swing.pull) * (state?.club?.putter ? 0.55 : 2.3), false, touchCurve(e) * 14);
+    if (swing.pull > 0.05 && !swing.started) { swing.started = true; send({ type: 'swing_start' }); }
+  });
+  function touchCurve(e) {
+    const c = (e.clientX - swing.x0) / (pad.clientWidth * 0.5);
+    return Math.abs(c) < 0.15 ? 0 : c * 0.5;
+  }
+  const release = (e) => {
+    if (!swing.armed) return;
+    swing.armed = false;
+    send({ type: 'pad', held: false });
+    pad.classList.remove('held');
+    if (swing.fired) return;
+    if (mode === 'touch') {
+      if (swing.pull < 0.03) { setPower(0); sendPose(0, true); return; }
+      fire(swing.pull, touchCurve(e));
+    } else {
+      sendPose(0, true);
+      if (swing.started) {
+        send({ type: 'swing_cancel' });
+        $('lastShot').textContent = 'Swing cancelled – keep holding the pad through the swing';
+      }
+    }
+  };
+  pad.addEventListener('pointerup', release);
+  pad.addEventListener('pointercancel', release);
+
+  // ---- turn the phone to aim (hold the compass button)
+  let aimTurning = false, aimAcc = 0, aimSentT = 0;
+  const aimBtn = $('aimTurn');
+  aimBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!motionAvailable) { $('lastShot').textContent = 'Motion sensors unavailable – use the ◀ ▶ buttons'; return; }
+    try { aimBtn.setPointerCapture(e.pointerId); } catch {}
+    aimTurning = true; aimAcc = 0; aimBtn.classList.add('held');
+  });
+  for (const ev of ['pointerup', 'pointercancel']) aimBtn.addEventListener(ev, () => { aimTurning = false; aimBtn.classList.remove('held'); });
+
+  // Motion: integrate gyro. The axis with the largest rotation during the backswing
+  // is the swing axis. Impact happens when the club returns to the address angle;
+  // power = angular speed at that instant; face angle (twist about the shaft) = curve.
+  let lastT = 0;
+  window.addEventListener('devicemotion', (e) => {
+    const rr = e.rotationRate;
+    if (!rr || rr.alpha == null) return;
+    if (!motionAvailable) { motionAvailable = true; if (store.get('mode', 'motion') === 'motion') { mode = 'motion'; updateModeUI(); } }
+    const now = performance.now();
+    const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0.016;
+    lastT = now;
+    const w = [rr.beta || 0, rr.gamma || 0, rr.alpha || 0]; // deg/s about phone x, y, z
+
+    if (aimTurning && state?.phase === 'turn') {
+      // rotation about the world vertical (counter-clockwise from above = positive = turn left)
+      const yawRate = haveUp() ? w[0] * up[0] + w[1] * up[1] + w[2] * up[2] : w[2];
+      aimAcc += yawRate * dt;
+      if (now - aimSentT > 50 && Math.abs(aimAcc) > 0.05) {
+        send({ type: 'aim', delta: Math.max(-5, Math.min(5, -aimAcc * 0.5)) });
+        aimAcc = 0; aimSentT = now;
+      }
+    }
+
+    if (mode !== 'motion' || !swing.armed || swing.fired) return;
+
+    const putter = !!state?.club?.putter;
+    const mag = Math.hypot(w[0], w[1], w[2]);
+    for (let i = 0; i < 3; i++) swing.ang[i] += w[i] * dt;
+    swing.q = qintegrate(swing.q, w, dt);
+
+    const minBack = putter ? 6 : 25;
+    if (!swing.started) {
+      if (mag < 12) {                                     // still at address: re-zero
+        swing.ang = [0, 0, 0]; swing.q = [1, 0, 0, 0]; swing.maxLift = 0;
+        if (haveUp()) swing.down = up.map(v => -v);
+        sendPose(0);
+        return;
+      }
+      let a = 0;
+      for (let i = 1; i < 3; i++) if (Math.abs(swing.ang[i]) > Math.abs(swing.ang[a])) a = i;
+      sendPose(-Math.abs(swing.ang[a]) * Math.PI / 180);
+      if (Math.abs(swing.ang[a]) > minBack) {
+        swing.started = true; swing.axis = a; swing.sign = Math.sign(swing.ang[a]); swing.t0 = now;
+        send({ type: 'swing_start' });
+      }
+      return;
+    }
+    const cur = swing.ang[swing.axis] * swing.sign;        // >0: club is behind the address position
+    const rate = -w[swing.axis] * swing.sign;               // >0: moving back toward the ball
+    if (cur > swing.maxBack) swing.maxBack = cur;
+    if (swing.down) {
+      // shaft elevation in the address frame: -90° at address, ~0° when horizontal
+      const sh = qrot(swing.q, swing.down);
+      const elev = Math.asin(Math.max(-1, Math.min(1, -(sh[0] * swing.down[0] + sh[1] * swing.down[1] + sh[2] * swing.down[2])))) * 180 / Math.PI;
+      swing.maxLift = Math.max(swing.maxLift, elev + 90);
+    }
+    sendPose(Math.max(-2.6, -cur * Math.PI / 180), false, faceAngle() * (lefty ? -1 : 1));
+    const full = (putter ? 320 : 950) / sens;
+    if (rate > 0) setPower(rate / full);
+    if (swing.maxBack >= minBack && cur <= swing.maxBack * 0.04 && rate > 0) {
+      const face = faceAngle() * (lefty ? -1 : 1);       // + = open (slice for a right-hander)
+      const curve = Math.abs(face) < (putter ? 1.5 : 2.5) ? 0 : face / 14;
+      const { cap, why } = powerCap(putter);
+      const raw = rate / full;
+      fire(Math.min(raw, cap), curve, face);
+      $('lastShot').textContent += ` · face ${face > 0 ? 'open' : 'closed'} ${Math.abs(face).toFixed(0)}°`;
+      if (raw > cap + 0.02 && why) $('lastShot').textContent += ` — limited: ${why}`;
+    } else if (now - swing.t0 > 6000) {
+      swing.started = false; swing.ang = [0, 0, 0]; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; // re-address
+    }
+  });
+
+  $('lefty').classList.toggle('sel', lefty);
+  $('righty').classList.toggle('sel', !lefty);
+  $('lefty').onclick = () => { lefty = true; store.set('lefty', true); $('lefty').classList.add('sel'); $('righty').classList.remove('sel'); };
+  $('righty').onclick = () => { lefty = false; store.set('lefty', false); $('righty').classList.add('sel'); $('lefty').classList.remove('sel'); };
+
+  updateModeUI();
+})();
