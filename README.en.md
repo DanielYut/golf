@@ -89,6 +89,8 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 | `static/display.html/.js` | Big-screen game: three.js rendering, turn logic, camera, scorecard |
 | `static/controller.html/.js` | Phone UI and swing detection |
 | `static/course.js` | Hole layouts, clubs, surfaces and ball physics (shared, testable in Node) |
+| `static/i18n.js` | Language pack: Traditional Chinese strings and switching (shared by display and phones) |
+| `static/vendor/` | three.js r170 and its official post-processing add-ons (`addons/`) |
 
 ## Courses
 
@@ -177,6 +179,16 @@ The minimap of every hole (tee at the bottom, green at the top):
 - **Doglegs and S-curves**: most par 4s and 5s bend (about 30°–55°), and the inside of each corner is tree-lined out of bounds, so you can't simply cut it.
   The default aim follows the hole round the corner: it goes straight at the pin only when the green is in reach and the line stays clear of the trees.
   Otherwise it aims at the farthest reachable point on the fairway and picks a club that won't run through the corner. Landing zones also avoid water and lava.
+- **Graphics**: a cloudy sky with a sun glow, sky reflections (water, balls and clubs reflect it), rippling water with shore foam, flowing lava,
+  bloom and colour grading. During dramatic close-ups the background blurs (depth of field). Trees sway in the wind.
+  **High** graphics add GPU-generated 3D grass (thick in the rough, short on the fairway, waving in the wind, the ball sits down in it),
+  ambient occlusion (GTAO), a filmic ACES tone curve, sharp 4096 shadows, ground detail and micro-relief lighting, aerial haze,
+  split toning and film grain. If the PC struggles, press **G** on the display
+  to switch between high and low graphics (remembered), or add `?gfx=low` to the URL.
+- **Language**: Traditional Chinese by default. Press **L** on the big screen to switch between Chinese and English; each phone picks its own under Settings → Language (or add `?lang=en` to the URL).
+- **Obstacles and multiple routes**: 32 kinds, 220 in all, 6–11 per hole (windmills, cows, hot-air balloons, desert rock arches,
+  lighthouses, ruins, igloos, ice crystals, ski lifts, volcanoes, geysers, pagodas, torii gates, bamboo groves...), and the ball bounces off them. Most holes have two or more
+  ways to play: split fairways, corner cuts, safe detours, or rolling the ball through a torii gate.
 - **Minimap** in the bottom-right corner shows the hole, every player's ball, your aim, the predicted landing spot and the live ball path.
 
 ## Adding holes
@@ -191,6 +203,18 @@ A water ellipse can have an island: `{ c, rx, rz, isle: { c: [x, z], r } }`, and
 Lay a hole out roughly straight toward +z, then bend it with `bend: [{ s, deg }]`. Everything past `s` metres along the centre line
 (fairways, bunkers, water and islands, green, pin) turns `deg` degrees about that point (positive turns toward +x). Use several bends for an S-curve.
 Bent holes use a 32 m rough corridor instead of 38 m (override with `roughW`), so the inside of the corner is out of bounds. Distances are in metres.
+
+Obstacles and extra routes are placed with `[s, off]`: `s` metres along the centre line from the tee, `off` metres to the side
+(positive = the golfer's left). They are resolved after the bends, so something placed at a corner stays at the corner.
+
+- `props: [{ k: 'windmill', s: 150, off: 0, size: 1, yaw: 0 }]`: solid obstacles the ball bounces off. Kinds: `rock`, `boulder`,
+  `butte` (desert rock pillar), `wall` (dry-stone wall), `windmill`, `barn`, `cabin`, `lighthouse`, `igloo`, `snowman`, `volcano`,
+  `spire` (obsidian spike), `pagoda`, `torii` (the ball can roll through the gate), `lantern`, `hay`, `cow`, `scarecrow`,
+  `balloon` (floats about 20 m up, so only high shots hit it), `arch` (a desert rock arch you can play through), `saguaro`, `cairn`,
+  `pumpkins`, `logpile`, `boat`, `ruins`, `crystal` (ice), `skilift`, `geyser` (erupts about every 10 s), `lavarock`, `bamboo` and `bell`.
+  Collision shapes are in `PROP_KINDS`.
+- `routes: [{ pts: [[s, off], ...], fw: 16 }]`: another mown corridor (with rough around it) for split fairways, corner cuts and detours.
+  The default aim picks the farthest safe spot on any route and avoids lines blocked by obstacles.
 
 To look at a hole without starting a game, open `http://localhost:8000/?preview=5&view=tee` (`view` = `tee`, `green` or `orbit`; add `&fx=1` to loop the impact/landing effects).
 This page doesn't connect to the game, so it won't replace your real display.

@@ -1,12 +1,13 @@
 // Phone controller: joins the game, shows turn UI and turns phone motion into shots.
 (() => {
   const $ = (id) => document.getElementById(id);
+  const { t } = I18N;
   const store = {
     get: (k, d) => { try { return JSON.parse(localStorage.getItem('golf_' + k)) ?? d; } catch { return d; } },
     set: (k, v) => { try { localStorage.setItem('golf_' + k, JSON.stringify(v)); } catch {} },
   };
 
-  let ws = null, me = null, joined = false, state = null, replaced = false;
+  let ws = null, me = null, joined = false, state = null, replaced = false, lastMusic = null, info = null;
   let mode = store.get('mode', 'motion');        // 'motion' | 'touch'
   let sens = store.get('sens', 1);
   let motionAvailable = false;
@@ -38,17 +39,17 @@
         replaced = true;
         showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
       } else if (m.type === 'full') {
-        showInfo('Game is full', `Only ${m.max} players can play at once.`);
+        showInfo('Game is full', t('Only {n} players can play at once.', { n: m.max }));
       } else if (m.type === 'state') {
         state = m; render();
       } else if (m.type === 'music') {
-        renderMusic(m);
+        lastMusic = m; renderMusic(m);
       }
     };
     ws.onclose = () => {
       if (sock !== ws) return;
-      if (replaced) { $('conn').textContent = 'disconnected'; return; }
-      $('conn').textContent = 'reconnecting…';
+      if (replaced) { $('conn').textContent = t('disconnected'); return; }
+      $('conn').textContent = t('reconnecting…');
       reconnectT = setTimeout(connect, 1500);
     };
   }
@@ -59,7 +60,7 @@
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
 
   $('joinBtn').onclick = async () => {
-    const name = $('nameIn').value.trim().slice(0, 12) || 'Player';
+    const name = $('nameIn').value.trim().slice(0, 12) || t('Player');
     store.set('name', name);
     // iOS needs permission from a user gesture.
     try {
@@ -89,7 +90,7 @@
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     if (!joined || replaced) return;
     requestWakeLock();
-    if (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000) { $('conn').textContent = 'reconnecting…'; connect(); }
+    if (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000) { $('conn').textContent = t('reconnecting…'); connect(); }
   });
   addEventListener('pageshow', (e) => { if (e.persisted && joined && !replaced) connect(); });
   addEventListener('online', () => { if (joined && !replaced && (!ws || ws.readyState !== 1)) connect(); });
@@ -99,9 +100,10 @@
     for (const p of ['pInfo', 'pTurn']) $(p).classList.toggle('on', p === id);
   }
   function showInfo(title, text) {
+    info = [title, text];
     showPanel('pInfo');
-    $('infoTitle').textContent = title;
-    $('infoText').textContent = text || '';
+    $('infoTitle').textContent = t(title);
+    $('infoText').textContent = t(text || '');
     $('hostBtn').style.display = 'none';
     $('scoreBox').innerHTML = '';
   }
@@ -111,7 +113,7 @@
     box.innerHTML = '';
     if (!scores || !scores.length) return;
     const t = document.createElement('table');
-    t.innerHTML = '<tr><th>Player</th><th>Strokes</th><th>±Par</th></tr>';
+    t.innerHTML = `<tr><th>${I18N.t('Player')}</th><th>${I18N.t('Strokes')}</th><th>${I18N.t('±Par')}</th></tr>`;
     for (const s of scores) {
       const tr = document.createElement('tr');
       const n = document.createElement('td'); n.textContent = s.name; n.style.color = s.color;
@@ -127,35 +129,35 @@
     if (!s) return;
     if (s.phase === 'turn') {
       showPanel('pTurn');
-      $('clubName').firstChild.textContent = s.club.name;
-      $('clubDist').textContent = s.club.putter ? `${s.dist} m to the hole` : `max ~${s.club.max} m · pin ${s.dist} m`;
+      $('clubTxt').textContent = t(s.club.name);
+      $('clubDist').textContent = s.club.putter ? t('{d} m to the hole', { d: s.dist }) : t('max ~{m} m · pin {d} m', { m: s.club.max, d: s.dist });
       $('clubPrev').disabled = $('clubNext').disabled = false;
       resetSwing();
       updateModeUI();
-      gripState = ''; $('grip').textContent = mode === 'motion' ? '' : 'Touch mode';
+      gripState = ''; $('grip').textContent = mode === 'motion' ? '' : t('Touch mode');
       return;
     }
     showPanel('pInfo');
-    $('infoTitle').textContent = s.title || '';
-    $('infoText').textContent = s.text || '';
+    $('infoTitle').textContent = t(s.title || '');
+    $('infoText').textContent = t(s.text || '');
     renderScores(s.scores);
     const cb = $('choiceBox'); cb.innerHTML = '';
     for (const c of s.choices || []) {
       const b = document.createElement('button'); b.className = c.on ? 'sel' : '';
-      b.textContent = (c.on ? '✓ ' : '') + c.label;
-      const sm = document.createElement('small'); sm.textContent = c.sub || ''; b.append(sm);
+      b.textContent = (c.on ? '✓ ' : '') + t(c.label);
+      const sm = document.createElement('small'); sm.textContent = t(c.sub || ''); b.append(sm);
       b.onclick = () => send({ type: c.type, value: c.value });
       cb.append(b);
     }
     const hb = $('hostBtn');
-    if (s.hostAction) { hb.style.display = 'block'; hb.textContent = s.hostAction.label; hb.onclick = () => send({ type: s.hostAction.type }); }
+    if (s.hostAction) { hb.style.display = 'block'; hb.textContent = t(s.hostAction.label); hb.onclick = () => send({ type: s.hostAction.type }); }
     else hb.style.display = 'none';
   }
 
   // Music (Spotify, controlled by the host)
   function renderMusic(m) {
     $('mbar').classList.toggle('on', !!m.available && (m.active || m.host));
-    $('mtxt').textContent = m.active && m.title ? `${m.playing ? '♪' : '⏸'} ${m.title} – ${m.artist}` : '♪ Nothing playing';
+    $('mtxt').textContent = m.active && m.title ? `${m.playing ? '♪' : '⏸'} ${m.title} – ${m.artist}` : t('♪ Nothing playing');
     $('mctl').classList.toggle('on', !!m.host);
     $('mPlay').textContent = m.playing ? '⏸' : '▶';
     $('mDuck').classList.toggle('sel', !!m.duck);
@@ -188,7 +190,7 @@
   $('closeSettings').onclick = () => $('settings').classList.remove('on');
   $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
   $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };
-  $('modeMotion').onclick = () => { if (!motionAvailable) { alert('Motion sensors are not available on this device/page (HTTPS is required).'); return; } mode = 'motion'; store.set('mode', mode); updateModeUI(); };
+  $('modeMotion').onclick = () => { if (!motionAvailable) { alert(t('Motion sensors are not available on this device/page (HTTPS is required).')); return; } mode = 'motion'; store.set('mode', mode); updateModeUI(); };
   $('modeTouch').onclick = () => { mode = 'touch'; store.set('mode', mode); updateModeUI(); };
 
   function updateModeUI() {
@@ -196,13 +198,13 @@
     $('modeTouch').classList.toggle('sel', mode === 'touch');
     const putter = state?.club?.putter;
     if (mode === 'motion') {
-      $('padLabel').textContent = 'HOLD & SWING';
-      $('padHint').textContent = putter
+      $('padLabel').textContent = t('HOLD & SWING');
+      $('padHint').textContent = t(putter
         ? 'Hold the pad, draw the phone back gently, then stroke through.'
-        : 'Hold the pad with your thumb, grip the phone like a club, swing back and through.';
+        : 'Hold the pad with your thumb, grip the phone like a club, swing back and through.');
     } else {
-      $('padLabel').textContent = 'DRAG DOWN';
-      $('padHint').textContent = 'Drag down to set power, then let go to swing. Drift sideways to hook/slice.';
+      $('padLabel').textContent = t('DRAG DOWN');
+      $('padHint').textContent = t('Drag down to set power, then let go to swing. Drift sideways to hook/slice.');
     }
   }
 
@@ -255,7 +257,7 @@
     else if (ax[0] > 0.7) { txt = '✓ Grip OK – phone held sideways'; cls = 'ok'; }
     else if (ax[2] > 0.7) { txt = '⚠ Phone is flat – hold it upright like a club grip'; cls = 'bad'; }
     else { txt = 'Hold the phone like a club grip, pointing at the ball'; cls = ''; }
-    if (txt !== gripState) { gripState = txt; $('grip').textContent = txt; $('grip').className = cls; }
+    if (txt !== gripState) { gripState = txt; $('grip').textContent = t(txt); $('grip').className = cls; }
   }
 
   // ---- quaternion helpers ([w, x, y, z])
@@ -328,10 +330,10 @@
     const putter = !!state?.club?.putter;
     const right = curve > 0, fade = right !== lefty;      // ball moving away from the player's body side
     const side = putter
-      ? (Math.abs(curve) < 0.01 ? 'on line' : right ? 'pushed right →' : '← pulled left')
-      : Math.abs(curve) < 0.1 ? 'straight' : Math.abs(curve) < 0.64 ? (fade ? 'fade' : 'draw') + (right ? ' →' : ' ←')
-      : (fade ? 'slice' : 'hook') + (right ? ' →' : ' ←');
-    $('lastShot').textContent = `Power ${Math.round(power * 100)}% · ${side}`;
+      ? t(Math.abs(curve) < 0.01 ? 'on line' : right ? 'pushed right →' : '← pulled left')
+      : Math.abs(curve) < 0.1 ? t('straight') : Math.abs(curve) < 0.64 ? t(fade ? 'fade' : 'draw') + (right ? ' →' : ' ←')
+      : t(fade ? 'slice' : 'hook') + (right ? ' →' : ' ←');
+    $('lastShot').textContent = t('Power {p}% · {side}', { p: Math.round(power * 100), side });
   }
 
   pad.addEventListener('pointerdown', (e) => {
@@ -368,7 +370,7 @@
       sendPose(0, true);
       if (swing.started) {
         send({ type: 'swing_cancel' });
-        $('lastShot').textContent = 'Swing cancelled – keep holding the pad through the swing';
+        $('lastShot').textContent = t('Swing cancelled – keep holding the pad through the swing');
       }
     }
   };
@@ -380,7 +382,7 @@
   const aimBtn = $('aimTurn');
   aimBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (!motionAvailable) { $('lastShot').textContent = 'Motion sensors unavailable – use the ◀ ▶ buttons'; return; }
+    if (!motionAvailable) { $('lastShot').textContent = t('Motion sensors unavailable – use the ◀ ▶ buttons'); return; }
     try { aimBtn.setPointerCapture(e.pointerId); } catch {}
     aimTurning = true; aimAcc = 0; aimBtn.classList.add('held');
   });
@@ -451,8 +453,8 @@
       const { cap, why } = powerCap(putter);
       const raw = rate / full;
       fire(Math.min(raw, cap), curve, face);
-      $('lastShot').textContent += ` · face ${face > 0 ? 'open' : 'closed'} ${Math.abs(face).toFixed(0)}°`;
-      if (raw > cap + 0.02 && why) $('lastShot').textContent += ` — limited: ${why}`;
+      $('lastShot').textContent += t(' · face {o} {d}°', { o: t(face > 0 ? 'open' : 'closed'), d: Math.abs(face).toFixed(0) });
+      if (raw > cap + 0.02 && why) $('lastShot').textContent += t(' — limited: {why}', { why: t(why) });
     } else if (now - swing.t0 > 6000) {
       swing.started = false; swing.ang = [0, 0, 0]; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; // re-address
     }
@@ -462,6 +464,22 @@
   $('righty').classList.toggle('sel', !lefty);
   $('lefty').onclick = () => { lefty = true; store.set('lefty', true); $('lefty').classList.add('sel'); $('righty').classList.remove('sel'); };
   $('righty').onclick = () => { lefty = false; store.set('lefty', false); $('righty').classList.add('sel'); $('lefty').classList.remove('sel'); };
+
+  // Language (this phone only)
+  function langUI() {
+    $('langZh').classList.toggle('sel', I18N.lang === 'zh');
+    $('langEn').classList.toggle('sel', I18N.lang === 'en');
+  }
+  function switchLang(l) {
+    I18N.setLang(l); langUI();
+    if (state) render(); else if (info) showInfo(...info);
+    if (lastMusic) renderMusic(lastMusic);
+    updateModeUI();
+    gripState = '';
+  }
+  $('langZh').onclick = () => switchLang('zh');
+  $('langEn').onclick = () => switchLang('en');
+  langUI();
 
   updateModeUI();
 })();

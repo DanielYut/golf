@@ -10,7 +10,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
     background: linear-gradient(#2d8a4e, #14532d); color: #fff;
     user-select: none; -webkit-user-select: none; touch-action: none;
     display: flex; flex-direction: column;
@@ -93,10 +93,10 @@
     <div style="flex:1"></div>
     <input type="text" id="nameIn" maxlength="12" placeholder="Your name" autocomplete="off">
     <button class="big" id="joinBtn">Join Game</button>
-    <div id="secureWarn" class="warn" style="display:none">
+    <div id="secureWarn" class="warn" style="display:none" data-i18n="@secure">
       This page isn't on HTTPS, so motion sensors are disabled. You can still play with touch swipes.
     </div>
-    <div class="note">Tip: Use a wrist strap or grip firmly – swing with care and keep clear of people and TVs!</div>
+    <div class="note" data-i18n="@tip">Tip: Use a wrist strap or grip firmly – swing with care and keep clear of people and TVs!</div>
     <div style="flex:1"></div>
   </div>
 
@@ -130,7 +130,7 @@
     <div class="screen" id="pTurn">
       <div class="club">
         <button id="clubPrev">‹</button>
-        <div id="clubName">Driver<span id="clubDist"></span></div>
+        <div id="clubName"><span id="clubTxt"></span><span id="clubDist"></span></div>
         <button id="clubNext">›</button>
       </div>
       <div class="row aim">
@@ -164,10 +164,16 @@
       <input type="range" id="sens" min="0.5" max="2" step="0.05">
     </label>
     <div class="note">Raise sensitivity if your full swings come out weak; lower it if gentle swings go too far.</div>
+    <div>Language</div>
+    <div class="toggle">
+      <button id="langZh">中文</button>
+      <button id="langEn">English</button>
+    </div>
     <div style="flex:1"></div>
     <button class="big" id="closeSettings">Done</button>
   </div>
 
+<script src="/static/i18n.js"></script>
 <script src="/static/controller.js"></script>
 </body>
 </html>

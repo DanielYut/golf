@@ -56,6 +56,9 @@ export const HOLES = [
     green: { c: [-28, 264], r: 16 },
     bunkers: [[-3, 196, 8], [-48, 250, 7], [-10, 282, 6], [18, 140, 7]],
     water: [],
+    // a windmill splits the fairway; the barn guards the outside of the corner; a narrow cut-off runs inside
+    props: [{ k: 'hay', s: 60, off: -24 }, { k: 'cow', s: 118, off: 30, yaw: 30 }, { k: 'cow', s: 124, off: 35, yaw: 100 }, { k: 'balloon', s: 185, off: -6 }, { k: 'scarecrow', s: 95, off: -21 }, { k: 'windmill', s: 150, off: 0 }, { k: 'barn', s: 214, off: 40, yaw: -20 }, { k: 'rock', s: 95, off: 22 }, { k: 'rock', s: 240, off: 26, size: 1.3 }],
+    routes: [{ pts: [[110, -8], [170, -30], [236, -12]], fw: 14 }],
     seed: 11,
     // amp: rolling-hill height, rise: green vs tee elevation, greenSlope: [dx, dz] grade
     terrain: { amp: 1.6, rise: 3, greenLift: 0.6, greenSlope: [0.006, 0.022] },
@@ -68,6 +71,9 @@ export const HOLES = [
     green: { c: [8, 142], r: 15 },
     bunkers: [[-10, 156, 6], [26, 136, 5], [10, 162, 5]],
     water: [{ c: [3, 75], rx: 34, rz: 30 }],
+    // carry the lake, or take the long way round on the right past the boulders
+    props: [{ k: 'balloon', s: 70, off: 34 }, { k: 'hay', s: 30, off: 24 }, { k: 'cow', s: 34, off: -30, yaw: 70 }, { k: 'scarecrow', s: 120, off: 26 }, { k: 'boulder', s: 50, off: -26 }, { k: 'rock', s: 100, off: 30 }, { k: 'rock', s: 112, off: 34, size: 0.8 }],
+    routes: [{ pts: [[22, -6], [58, -44], [104, -42], [128, -14]], fw: 16 }],
     seed: 23,
     terrain: { amp: 0.8, rise: -5, teeLift: 1.2, greenLift: 0.5, greenSlope: [0.02, 0.008] },
   },
@@ -80,6 +86,10 @@ export const HOLES = [
     green: { c: [32, 454], r: 17 },
     bunkers: [[22, 200, 9], [66, 290, 8], [14, 432, 6], [52, 466, 6], [-16, 170, 7]],
     water: [{ c: [5, 330], rx: 16, rz: 42 }],
+    // three ways to the green: the S-bend, a cut over the barnyard, or threading the windmills
+    props: [{ k: 'hay', s: 100, off: 20 }, { k: 'hay', s: 365, off: -27 }, { k: 'cow', s: 240, off: -30, yaw: 40 }, { k: 'cow', s: 246, off: -26, yaw: -20 }, { k: 'balloon', s: 230, off: 12 }, { k: 'scarecrow', s: 140, off: 26 }, { k: 'barn', s: 178, off: 36, yaw: -15 }, { k: 'windmill', s: 290, off: 10 }, { k: 'windmill', s: 330, off: -12 },
+            { k: 'wall', s: 410, off: 0, size: 1.2 }],
+    routes: [{ pts: [[150, -4], [215, 44], [292, 40]], fw: 16 }],
     seed: 37,
     terrain: { amp: 2.2, rise: 2, greenLift: 0.7, greenSlope: [-0.01, 0.01], tier: { n: [1, 0.35], h: 0.35 } },
   },
@@ -91,6 +101,8 @@ export const HOLES = [
     green: { c: [-6, 113], r: 12 },
     bunkers: [[-20, 108, 6], [9, 105, 6], [-6, 128, 6], [-2, 86, 5]],
     water: [],
+    // a dry-stone wall across the hole: fly it, or bounce off it
+    props: [{ k: 'hay', s: 28, off: -18 }, { k: 'scarecrow', s: 86, off: 15 }, { k: 'balloon', s: 64, off: 4 }, { k: 'cow', s: 45, off: -22, yaw: 50 }, { k: 'wall', s: 62, off: -6, size: 1.1 }, { k: 'rock', s: 38, off: 12 }, { k: 'windmill', s: 112, off: -34 }],
     seed: 41,
     terrain: { amp: 1.0, rise: 1.5, greenLift: 0.9, greenSlope: [0.024, -0.014], bunkerDepth: 0.8 },
   },
@@ -105,6 +117,9 @@ export const HOLES = [
     bunkers: [[15, 150, 3.2]],
     // `isle`: dry land inside the water ellipse (an island green)
     water: [{ c: [2, 136], rx: 38, rz: 33, isle: { c: [4, 142], r: 17 } }],
+    // rock pillars frame the oasis; a long bail-out path runs to a drop zone on the left
+    props: [{ k: 'saguaro', s: 30, off: -14 }, { k: 'saguaro', s: 58, off: 24 }, { k: 'arch', s: 84, off: 48 }, { k: 'cairn', s: 50, off: -24 }, { k: 'butte', s: 88, off: -54, size: 0.8 }, { k: 'butte', s: 120, off: 58, size: 0.7 }, { k: 'rock', s: 40, off: 14 }],
+    routes: [{ pts: [[20, 4], [62, 46], [108, 50]], fw: 14 }],
     seed: 53,
     terrain: { amp: 0.6, rise: -2, teeLift: 1.5, greenLift: 0.5, greenSlope: [0.01, 0.015] },
   },
@@ -117,6 +132,9 @@ export const HOLES = [
     green: { c: [64, 288], r: 15 },
     bunkers: [[-18, 190, 7], [24, 172, 6], [82, 282, 6], [52, 306, 5]],
     water: [],
+    // a towering butte on the inside of the dogleg: go round it, or launch over for a short way in
+    props: [{ k: 'arch', s: 92, off: 0 }, { k: 'saguaro', s: 150, off: -20 }, { k: 'saguaro', s: 262, off: 20 }, { k: 'cairn', s: 205, off: -10 }, { k: 'saguaro', s: 60, off: 18 }, { k: 'butte', s: 178, off: 34 }, { k: 'rock', s: 120, off: -18 }, { k: 'rock', s: 240, off: -26, size: 1.4 }],
+    routes: [{ pts: [[110, 6], [170, 62], [232, 40]], fw: 16 }],
     seed: 59,
     terrain: { amp: 1.4, rise: -14, teeLift: 5, greenLift: 0.6, greenSlope: [-0.015, 0.02] },
   },
@@ -130,6 +148,9 @@ export const HOLES = [
     // a sandy wash crossing the hole diagonally, plus greenside traps
     bunkers: [...Array.from({ length: 14 }, (_, i) => [-62 + i * 9.5, 138 + i * 2.8, 7]), [8, 322, 5], [-28, 340, 5]],
     water: [],
+    // rock spires stand in the wash; a high road on the left skirts it
+    props: [{ k: 'saguaro', s: 70, off: -16 }, { k: 'arch', s: 196, off: 40 }, { k: 'cairn', s: 280, off: -14 }, { k: 'saguaro', s: 110, off: 12 }, { k: 'spire', s: 148, off: 6, size: 1.2 }, { k: 'spire', s: 152, off: -22 }, { k: 'boulder', s: 250, off: 14 }],
+    routes: [{ pts: [[40, 8], [150, 46], [240, 30], [290, 6]], fw: 18 }],
     seed: 61,
     terrain: { amp: 1.8, rise: 4, greenLift: 0.8, greenSlope: [0.02, 0.01] },
   },
@@ -142,6 +163,10 @@ export const HOLES = [
     green: { c: [12, 476], r: 16 },
     bunkers: [[25, 150, 7], [-76, 250, 8], [-22, 252, 6], [-62, 358, 7], [36, 448, 6], [-6, 490, 5]],
     water: [{ c: [-6, 300], rx: 14, rz: 26 }],
+    // a ridge of boulders down the middle makes twin lanes; a butte on the far bend
+    props: [{ k: 'saguaro', s: 80, off: 14 }, { k: 'saguaro', s: 112, off: -16 }, { k: 'arch', s: 425, off: 0 }, { k: 'cairn', s: 180, off: 10 }, { k: 'cairn', s: 186, off: -12 }, { k: 'boulder', s: 240, off: 0 }, { k: 'boulder', s: 268, off: 2, size: 0.9 }, { k: 'boulder', s: 296, off: -1 },
+            { k: 'butte', s: 372, off: -44, size: 0.7 }],
+    routes: [{ pts: [[205, 2], [240, 20], [300, 20], [335, 0]], fw: 14 }, { pts: [[205, -2], [240, -20], [300, -20], [335, 0]], fw: 14 }],
     seed: 67,
     terrain: { amp: 2.0, rise: -3, greenLift: 0.7, greenSlope: [-0.012, -0.018], tier: { n: [0, 1], h: 0.35 } },
   },
@@ -157,6 +182,9 @@ export const HOLES = [
     green: { c: [0, 324], r: 16 },
     bunkers: [[-22, 200, 7], [30, 160, 7], [21, 338, 5], [-22, 314, 5]],
     water: [],
+    // a log cabin in the corner; brave players carry the woods straight at the bowl
+    props: [{ k: 'pumpkins', s: 70, off: -18 }, { k: 'logpile', s: 150, off: -22, yaw: 20 }, { k: 'scarecrow', s: 58, off: 16 }, { k: 'pumpkins', s: 282, off: -16 }, { k: 'balloon', s: 170, off: 0 }, { k: 'cabin', s: 186, off: -38, yaw: 30 }, { k: 'boulder', s: 112, off: 20 }, { k: 'rock', s: 250, off: 20 }],
+    routes: [{ pts: [[120, 4], [200, 40], [270, 18]], fw: 14 }],
     seed: 71,
     terrain: { amp: 1.8, rise: 1, greenLift: -1.6, greenSlope: [0.01, -0.01] },
   },
@@ -169,6 +197,9 @@ export const HOLES = [
     green: { c: [6, 359], r: 15 },
     bunkers: [[-24, 345, 6], [26, 366, 5], [20, 230, 6]],
     water: [{ c: [0, 140], rx: 70, rz: 5 }, { c: [0, 308], rx: 60, rz: 4.5 }],
+    // a boulder in the middle of the landing zone; a cabin by the second creek
+    props: [{ k: 'logpile', s: 118, off: 18 }, { k: 'pumpkins', s: 252, off: 14 }, { k: 'scarecrow', s: 60, off: -14 }, { k: 'balloon', s: 165, off: -4 }, { k: 'boulder', s: 200, off: 2, size: 1.2 }, { k: 'cabin', s: 300, off: 34, yaw: -20 }, { k: 'rock', s: 90, off: -20 }],
+    routes: [{ pts: [[150, -10], [220, -36], [290, -18]], fw: 14 }],
     seed: 73,
     terrain: { amp: 1.2, rise: 2, greenLift: 0.6, greenSlope: [-0.018, 0.012] },
   },
@@ -180,6 +211,8 @@ export const HOLES = [
     green: { c: [-6, 167], r: 14 },
     bunkers: [[12, 160, 5], [-8, 186, 5]],
     water: [{ c: [-28, 138], rx: 15, rz: 12 }],
+    // boulders on the slope below the peak
+    props: [{ k: 'cairn', s: 40, off: 10 }, { k: 'cairn', s: 140, off: 12 }, { k: 'skilift', s: 110, off: -34 }, { k: 'cairn', s: 60, off: 22 }, { k: 'boulder', s: 70, off: -4 }, { k: 'rock', s: 98, off: 14, size: 1.3 }, { k: 'rock', s: 88, off: -22 }, { k: 'boulder', s: 120, off: 24, size: 0.8 }],
     seed: 79,
     // tee on a peak ~20 m above the green: the ball hangs in the air and plays shorter
     terrain: { amp: 2.5, rise: -12, teeLift: 8, greenLift: 0.6, greenSlope: [0.015, 0.02] },
@@ -194,6 +227,9 @@ export const HOLES = [
     bunkers: [[22, 240, 8], [-60, 362, 7], [-172, 360, 6], [-150, 394, 6]],
     // cut the corner over the lake if you dare
     water: [{ c: [-82, 224], rx: 48, rz: 55 }],
+    // cut the corner over the lake, or take the long lane on the left past the cabin
+    props: [{ k: 'balloon', s: 232, off: -44 }, { k: 'logpile', s: 120, off: -22 }, { k: 'pumpkins', s: 382, off: 20 }, { k: 'scarecrow', s: 60, off: 18 }, { k: 'pumpkins', s: 300, off: -16 }, { k: 'cabin', s: 250, off: 44, yaw: 10 }, { k: 'rock', s: 160, off: -20 }, { k: 'boulder', s: 330, off: 22 }],
+    routes: [{ pts: [[170, 8], [240, 34], [330, 26], [390, 4]], fw: 16 }],
     seed: 83,
     terrain: { amp: 1.5, rise: 2, greenLift: 0.7, greenSlope: [-0.02, 0.008] },
   },
@@ -209,6 +245,9 @@ export const HOLES = [
     bunkers: [[-14, 180, 3.5], [12, 205, 3.5], [-4, 232, 3], [18, 252, 3.5], [-18, 272, 3], [6, 292, 3],
               [-12, 318, 3.2], [22, 334, 3.5], [-15, 358, 3]],
     water: [],
+    // an old wall with a gap in the middle crosses the fairway; the lighthouse marks the turn
+    props: [{ k: 'cairn', s: 90, off: -16 }, { k: 'boat', s: 282, off: 38, yaw: 70 }, { k: 'cairn', s: 200, off: 20 }, { k: 'ruins', s: 118, off: -30, yaw: 15 }, { k: 'wall', s: 150, off: 14 }, { k: 'wall', s: 150, off: -14 }, { k: 'lighthouse', s: 222, off: -48 }],
+    routes: [{ pts: [[80, 10], [180, 40], [270, 24]], fw: 16 }],
     seed: 89,
     // waveScale < 1: shorter, choppier hills (links humps and hollows)
     terrain: { amp: 1.0, waveScale: 0.35, rise: 0, greenLift: 0.3, greenSlope: [0.01, -0.012], bunkerDepth: 1.3 },
@@ -222,6 +261,9 @@ export const HOLES = [
     bunkers: [[5, 150, 4], [-1, 174, 3.5]],
     // the sea hugs the left side of the green
     water: [{ c: [-101, 150], rx: 62, rz: 150 }],
+    // the lighthouse stands between the green and the sea: hit it and you might get lucky
+    props: [{ k: 'boat', s: 98, off: -30, yaw: 30 }, { k: 'cairn', s: 40, off: 14 }, { k: 'cairn', s: 110, off: 16 }, { k: 'ruins', s: 60, off: 30, yaw: -20 }, { k: 'lighthouse', s: 150, off: -20 }, { k: 'rock', s: 70, off: 18 }, { k: 'rock', s: 76, off: -16 }],
+    routes: [{ pts: [[20, 4], [70, 30], [130, 26]], fw: 14 }],
     seed: 97,
     terrain: { amp: 1.2, rise: -1, teeLift: 2.5, greenLift: 0.6, greenSlope: [-0.02, 0.01] },
   },
@@ -234,6 +276,9 @@ export const HOLES = [
     green: { c: [44, 336], r: 15 },
     bunkers: [[-14, 215, 3.5], [16, 180, 3], [28, 262, 3.5], [60, 322, 3], [30, 350, 3]],
     water: [],
+    // a wall across the left half: carry it, or take the right lane
+    props: [{ k: 'cairn', s: 60, off: -14 }, { k: 'ruins', s: 200, off: -32, yaw: 30 }, { k: 'cairn', s: 290, off: 8 }, { k: 'boat', s: 170, off: 32, yaw: -40 }, { k: 'wall', s: 130, off: 10, size: 1.4 }, { k: 'rock', s: 250, off: -14 }, { k: 'lighthouse', s: 330, off: 70, size: 0.8 }],
+    routes: [{ pts: [[70, -12], [160, -30], [240, -18]], fw: 16 }],
     seed: 101,
     terrain: { amp: 1.4, waveScale: 0.3, rise: 1, greenLift: 0.4, greenSlope: [0.015, 0.015], bunkerDepth: 1.2 },
   },
@@ -247,6 +292,9 @@ export const HOLES = [
     bunkers: [[-30, 262, 4], [14, 300, 3.5], [-18, 382, 3.5], [21, 470, 4], [-21, 486, 4]],
     // a burn crossing in front of the green
     water: [{ c: [0, 438], rx: 55, rz: 4 }],
+    // the clubhouse wall and lighthouse watch the last hole; a cliff-top lane on the left
+    props: [{ k: 'ruins', s: 120, off: -24 }, { k: 'cairn', s: 200, off: -14 }, { k: 'boat', s: 420, off: 30, yaw: 60 }, { k: 'balloon', s: 300, off: 2 }, { k: 'lighthouse', s: 262, off: -44 }, { k: 'wall', s: 340, off: -12, size: 1.2 }, { k: 'rock', s: 160, off: 18 }],
+    routes: [{ pts: [[140, 10], [250, 40], [380, 24]], fw: 18 }],
     seed: 103,
     terrain: { amp: 1.2, waveScale: 0.5, rise: -2, greenLift: 0.5, greenSlope: [0, -0.018], tier: { n: [0, 1], h: 0.3 }, bunkerDepth: 1.1 },
   },
@@ -260,6 +308,9 @@ export const HOLES = [
     bunkers: [[-16, 160, 5], [20, 156, 4.5]],
     // land short on the ice and the ball skates on toward the green
     water: [{ c: [0, 114], rx: 28, rz: 13, kind: 'ice' }],
+    // igloos on both banks; a long way round on the left avoids the ice
+    props: [{ k: 'crystal', s: 112, off: 34 }, { k: 'crystal', s: 118, off: -30 }, { k: 'skilift', s: 50, off: -26 }, { k: 'snowman', s: 128, off: -24 }, { k: 'igloo', s: 72, off: -34 }, { k: 'igloo', s: 96, off: 34, size: 0.8 }, { k: 'snowman', s: 40, off: 12 }],
+    routes: [{ pts: [[18, 4], [60, 46], [112, 42], [130, 14]], fw: 14 }],
     seed: 107,
     terrain: { amp: 0.6, rise: 0, teeLift: 1.2, greenLift: 0.3, greenSlope: [0.012, -0.01] },
   },
@@ -272,6 +323,10 @@ export const HOLES = [
     green: { c: [-60, 305], r: 15 },
     bunkers: [[-22, 205, 7], [22, 215, 7], [-38, 318, 5], [-78, 292, 5]],
     water: [{ c: [-40, 150], rx: 22, rz: 40 }],
+    // an igloo village inside the corner, a boulder in the fairway
+    props: [{ k: 'crystal', s: 100, off: -18 }, { k: 'skilift', s: 60, off: 24 }, { k: 'skilift', s: 262, off: -30 }, { k: 'crystal', s: 282, off: 14 }, { k: 'snowman', s: 90, off: 16 }, { k: 'igloo', s: 176, off: 30 }, { k: 'igloo', s: 196, off: 42, size: 0.8 }, { k: 'boulder', s: 222, off: -8 },
+            { k: 'snowman', s: 150, off: -18 }],
+    routes: [{ pts: [[120, 6], [180, 56], [250, 46]], fw: 14 }],
     seed: 109,
     terrain: { amp: 1.8, rise: -11, teeLift: 4, greenLift: 0.6, greenSlope: [0.015, 0.015] },
   },
@@ -285,6 +340,9 @@ export const HOLES = [
     bunkers: [[-20, 220, 7], [-28, 470, 5], [8, 498, 5], [-26, 340, 6]],
     // a frozen lake along the right: risky shortcut, the ball can slide a long way
     water: [{ c: [62, 270], rx: 34, rz: 95, kind: 'ice' }, { c: [12, 440], rx: 12, rz: 9 }],
+    // an igloo splits the first landing zone; the frozen lake is the shortcut
+    props: [{ k: 'crystal', s: 100, off: -16 }, { k: 'skilift', s: 300, off: -44 }, { k: 'snowman', s: 420, off: 14 }, { k: 'balloon', s: 282, off: 20 }, { k: 'crystal', s: 196, off: 18 }, { k: 'igloo', s: 140, off: 0, size: 1.1 }, { k: 'boulder', s: 360, off: 12 }, { k: 'snowman', s: 250, off: -14 }],
+    routes: [{ pts: [[200, -8], [270, -40], [360, -30]], fw: 14 }],
     seed: 113,
     terrain: { amp: 1.6, rise: 3, greenLift: 0.7, greenSlope: [-0.015, 0.012], tier: { n: [1, 0.5], h: 0.3 } },
   },
@@ -297,6 +355,8 @@ export const HOLES = [
     // ring of snow-drift bunkers around a raised green
     bunkers: Array.from({ length: 7 }, (_, i) => { const a = Math.PI * (0.15 + i * 0.25); return [-4 + Math.cos(a) * 15, 106 + Math.sin(a) * 15, 4]; }),
     water: [],
+    // an igloo right on the line: fly it or curve round it
+    props: [{ k: 'crystal', s: 42, off: -16 }, { k: 'crystal', s: 48, off: 16, size: 0.8 }, { k: 'skilift', s: 20, off: -20 }, { k: 'igloo', s: 58, off: 0, size: 0.8 }, { k: 'snowman', s: 30, off: 8 }, { k: 'snowman', s: 34, off: -8, size: 0.8 }],
     seed: 127,
     terrain: { amp: 1.2, rise: 2, greenLift: 1.4, greenSlope: [0.02, 0.01], bunkerDepth: 0.9 },
   },
@@ -310,6 +370,8 @@ export const HOLES = [
     green: { c: [-6, 134], r: 12 },
     water: [{ c: [-4, 130], rx: 34, rz: 30, kind: 'lava', isle: { c: [-6, 134], r: 16 } }],
     bunkers: [[6, 140, 3]],
+    // obsidian spikes around the moat
+    props: [{ k: 'lavarock', s: 40, off: -16 }, { k: 'geyser', s: 70, off: 20 }, { k: 'geyser', s: 76, off: -22 }, { k: 'lavarock', s: 30, off: 18, size: 0.7 }, { k: 'spire', s: 84, off: 40 }, { k: 'spire', s: 86, off: -48, size: 1.2 }, { k: 'spire', s: 150, off: 46, size: 0.8 }, { k: 'rock', s: 50, off: 12 }],
     seed: 131,
     terrain: { amp: 0.8, rise: 1, teeLift: 1.5, greenLift: 0.7, greenSlope: [-0.012, 0.016] },
   },
@@ -323,6 +385,9 @@ export const HOLES = [
     green: { c: [8, 320], r: 16 },
     bunkers: [[-14, 300, 5], [28, 312, 5], [10, 342, 5]],
     water: [{ c: [0, 126], rx: 70, rz: 6, kind: 'lava' }],
+    // a smoking volcano on the inside of the corner; spikes guard the fairway
+    props: [{ k: 'geyser', s: 60, off: -18 }, { k: 'lavarock', s: 150, off: 18 }, { k: 'ruins', s: 282, off: -30 }, { k: 'lavarock', s: 180, off: -20 }, { k: 'geyser', s: 260, off: 14 }, { k: 'volcano', s: 230, off: 56 }, { k: 'spire', s: 240, off: -10 }, { k: 'spire', s: 92, off: 16, size: 0.8 }],
+    routes: [{ pts: [[150, -6], [220, -36], [280, -22]], fw: 14 }],
     seed: 137,
     terrain: { amp: 1.6, rise: 4, greenLift: -2.2, greenSlope: [0.01, 0.012] },
   },
@@ -336,6 +401,9 @@ export const HOLES = [
     bunkers: [[-18, 190, 6], [44, 318, 4.5], [80, 292, 4.5]],
     // lava lake on the inside of the dogleg
     water: [{ c: [52, 200], rx: 30, rz: 42, kind: 'lava' }],
+    // a field of spikes; the long way round the outside is safer
+    props: [{ k: 'geyser', s: 60, off: 16 }, { k: 'lavarock', s: 282, off: 14 }, { k: 'ruins', s: 80, off: -24 }, { k: 'geyser', s: 220, off: -18 }, { k: 'spire', s: 120, off: 8 }, { k: 'spire', s: 135, off: -6 }, { k: 'spire', s: 152, off: 12, size: 1.2 }, { k: 'boulder', s: 250, off: -12 }],
+    routes: [{ pts: [[100, -10], [190, -44], [260, -30]], fw: 16 }],
     seed: 139,
     terrain: { amp: 1.4, rise: 2, greenLift: 0.6, greenSlope: [-0.016, 0.014] },
   },
@@ -349,6 +417,9 @@ export const HOLES = [
     bunkers: [[20, 140, 6], [-34, 300, 6], [-2, 460, 5], [-38, 482, 5]],
     // climbing toward the volcano: two lava streams and a lava pool by the green
     water: [{ c: [-6, 170], rx: 60, rz: 6, kind: 'lava' }, { c: [-14, 380], rx: 55, rz: 5, kind: 'lava' }, { c: [12, 440], rx: 12, rz: 9, kind: 'lava' }],
+    // the volcano itself sits in the middle of the hole: left of it or right of it
+    props: [{ k: 'geyser', s: 100, off: -16 }, { k: 'lavarock', s: 120, off: 18 }, { k: 'ruins', s: 440, off: -28 }, { k: 'lavarock', s: 250, off: 0 }, { k: 'geyser', s: 372, off: 0 }, { k: 'volcano', s: 300, off: 0, size: 0.65 }, { k: 'spire', s: 205, off: 20 }, { k: 'spire', s: 425, off: -22 }],
+    routes: [{ pts: [[200, 8], [270, 36], [330, 36], [410, 6]], fw: 16 }, { pts: [[200, -8], [270, -36], [330, -36], [410, -6]], fw: 16 }],
     seed: 149,
     terrain: { amp: 1.8, rise: 10, greenLift: 0.7, greenSlope: [0.012, -0.02], tier: { n: [0, 1], h: 0.3 } },
   },
@@ -362,6 +433,8 @@ export const HOLES = [
     green: { c: [8, 124], r: 11 },
     bunkers: [[22, 128, 4], [-2, 138, 3.5]],
     water: [{ c: [-14, 90], rx: 15, rz: 18 }],
+    // roll it through the torii gate, or fly over; lanterns by the pond
+    props: [{ k: 'bamboo', s: 30, off: -16 }, { k: 'bamboo', s: 70, off: 24 }, { k: 'bell', s: 58, off: 26 }, { k: 'bamboo', s: 36, off: 18, size: 0.8 }, { k: 'torii', s: 48, off: 0 }, { k: 'lantern', s: 86, off: 20 }, { k: 'lantern', s: 100, off: 10 }, { k: 'rock', s: 70, off: -18 }],
     seed: 151,
     terrain: { amp: 0.9, rise: 1, greenLift: 0.6, greenSlope: [-0.018, 0.01] },
   },
@@ -375,6 +448,9 @@ export const HOLES = [
     bunkers: [[14, 150, 5], [-40, 330, 4.5], [-6, 330, 4]],
     // a stream crossing the hole at an angle
     water: [{ c: [-6, 166], rx: 64, rz: 6 }, { c: [30, 250], rx: 14, rz: 18 }],
+    // the pagoda guards the inside of the corner; a garden path cuts behind it
+    props: [{ k: 'bamboo', s: 100, off: -20 }, { k: 'bell', s: 120, off: 26 }, { k: 'bamboo', s: 282, off: 16 }, { k: 'bamboo', s: 60, off: 16 }, { k: 'pagoda', s: 214, off: 34 }, { k: 'lantern', s: 150, off: -12 }, { k: 'lantern', s: 260, off: -14 }, { k: 'torii', s: 290, off: 0 }],
+    routes: [{ pts: [[130, 4], [205, 56], [270, 30]], fw: 14 }],
     seed: 157,
     terrain: { amp: 1.2, rise: 2, greenLift: 0.6, greenSlope: [0.014, 0.016] },
   },
@@ -387,6 +463,8 @@ export const HOLES = [
     // raked sand everywhere between tee and green, a few grass islands
     bunkers: [[-10, 50, 9], [10, 62, 9], [-6, 74, 7], [13, 92, 4], [-13, 100, 4], [0, 112, 4]],
     water: [{ c: [-24, 88], rx: 8, rz: 10 }],
+    // zen stones in the raked sand
+    props: [{ k: 'bamboo', s: 40, off: -18 }, { k: 'bamboo', s: 44, off: 18 }, { k: 'lantern', s: 30, off: 10 }, { k: 'lantern', s: 30, off: -10 }, { k: 'rock', s: 48, off: -10 }, { k: 'rock', s: 60, off: 10, size: 1.2 }, { k: 'rock', s: 66, off: 6, size: 0.6 }, { k: 'lantern', s: 82, off: -14 }],
     seed: 163,
     terrain: { amp: 0.6, rise: 0.5, greenLift: 0.5, greenSlope: [0.01, -0.02], bunkerDepth: 0.35 },
   },
@@ -399,6 +477,10 @@ export const HOLES = [
     green: { c: [20, 469], r: 15 },
     bunkers: [[0, 160, 6], [-50, 220, 6], [30, 300, 6], [4, 470, 4.5], [36, 478, 4.5]],
     water: [{ c: [-62, 120], rx: 20, rz: 26 }, { c: [40, 380], rx: 16, rz: 22 }],
+    // a path of torii gates up to the temple; a second path through the garden on the left
+    props: [{ k: 'bamboo', s: 50, off: -18 }, { k: 'bell', s: 320, off: -30 }, { k: 'bamboo', s: 180, off: -20 }, { k: 'lantern', s: 425, off: 12 }, { k: 'lantern', s: 425, off: -12 }, { k: 'balloon', s: 300, off: 10 }, { k: 'torii', s: 100, off: 0 }, { k: 'torii', s: 250, off: 0 }, { k: 'pagoda', s: 395, off: -36 }, { k: 'lantern', s: 200, off: 14 },
+            { k: 'lantern', s: 200, off: -14 }],
+    routes: [{ pts: [[60, 6], [160, 44], [270, 40], [340, 12]], fw: 14 }],
     seed: 167,
     // uphill toward the temple, two-tier green
     terrain: { amp: 1.5, rise: 7, greenLift: 0.7, greenSlope: [-0.01, 0.012], tier: { n: [0.3, 1], h: 0.35 } },
@@ -475,6 +557,190 @@ function applyBend(h, b) {
 }
 for (const h of HOLES) for (const b of h.bend || []) applyBend(h, b);
 
+// ---------------------------------------------------------------------------
+// Obstacles (`props`) and alternative routes (`routes`). Both are placed by [s, off]:
+// s = metres along the centre line from the tee, off = metres sideways (+ = the golfer's
+// left, i.e. toward +x on a hole running toward +z). They're resolved after the bends, so
+// a prop at the corner of a dogleg stays at the corner.
+//   props:  [{ k: 'windmill', s: 150, off: 0, size: 1, yaw: 0 }]  (yaw in degrees, relative to the hole)
+//   routes: [{ pts: [[s, off], ...], fw: 18 }]  an extra mown corridor (with rough around it)
+// Collision shapes in the prop's own frame (x = across, z = along the hole), metres at size 1:
+//   dome: ellipsoid cap (r, h)   cone: truncated cone (r0 at the bottom, r1 at height h)
+//   box: (hx, hz half sizes, y0..y1)
+export const PROP_KINDS = {
+  rock:      { prims: [{ t: 'dome', r: 2.4, h: 1.8 }] },
+  boulder:   { prims: [{ t: 'dome', r: 4.2, h: 3.6 }] },
+  butte:     { prims: [{ t: 'cone', r0: 9, r1: 6.5, h: 22 }] },                       // desert rock pillar
+  wall:      { prims: [{ t: 'box', hx: 9, hz: 0.6, y0: 0, y1: 1.3 }] },               // dry-stone wall
+  windmill:  { prims: [{ t: 'cone', r0: 4.4, r1: 2.8, h: 12 }] },
+  barn:      { prims: [{ t: 'box', hx: 6, hz: 4.5, y0: 0, y1: 7.5 }] },
+  cabin:     { prims: [{ t: 'box', hx: 4.5, hz: 3.5, y0: 0, y1: 5.5 }] },
+  lighthouse:{ prims: [{ t: 'cone', r0: 3.4, r1: 2.3, h: 20 }] },
+  igloo:     { prims: [{ t: 'dome', r: 4.6, h: 3.4 }] },
+  snowman:   { prims: [{ t: 'dome', r: 1.1, h: 2.6 }] },
+  volcano:   { prims: [{ t: 'cone', r0: 22, r1: 5, h: 16 }] },
+  spire:     { prims: [{ t: 'cone', r0: 2.2, r1: 0.25, h: 8 }] },                      // obsidian spike
+  pagoda:    { prims: [{ t: 'box', hx: 4.6, hz: 4.6, y0: 0, y1: 15 }] },
+  torii:     { prims: [{ t: 'cone', x: -4.2, r0: 0.45, r1: 0.4, h: 7.4 }, { t: 'cone', x: 4.2, r0: 0.45, r1: 0.4, h: 7.4 },
+                       { t: 'box', hx: 6.2, hz: 0.5, y0: 6.2, y1: 7.8 }] },              // the ball can run through the gate
+  lantern:   { prims: [{ t: 'cone', r0: 0.8, r1: 0.7, h: 2.6 }] },
+  // farm
+  hay:       { prims: [{ t: 'cone', x: -1.2, r0: 0.9, r1: 0.9, h: 1.5 }, { t: 'cone', x: 1.0, z: 0.4, r0: 0.9, r1: 0.9, h: 1.5 }, { t: 'cone', z: -1.6, r0: 0.9, r1: 0.9, h: 1.5 }] },
+  cow:       { prims: [{ t: 'box', hx: 0.5, hz: 1.2, y0: 0, y1: 1.5 }] },
+  scarecrow: { prims: [{ t: 'cone', r0: 0.25, r1: 0.25, h: 2.6 }] },
+  balloon:   { prims: [{ t: 'sph', r: 4, y: 24 }, { t: 'sph', r: 0.9, y: 18.6 }] },               // floats: only high shots hit it
+  // desert
+  arch:      { prims: [{ t: 'cone', x: -7, r0: 3, r1: 2.2, h: 11 }, { t: 'cone', x: 7, r0: 3, r1: 2.2, h: 11 },
+                       { t: 'box', hx: 9.2, hz: 2.4, y0: 9.5, y1: 13 }] },                         // fly or roll through the arch
+  saguaro:   { prims: [{ t: 'cone', r0: 0.75, r1: 0.6, h: 7 }] },
+  cairn:     { prims: [{ t: 'cone', r0: 1.4, r1: 0.4, h: 2.8 }] },
+  // autumn
+  pumpkins:  { prims: [{ t: 'dome', r: 1.0, h: 0.9 }, { t: 'dome', x: 1.7, z: 0.6, r: 0.8, h: 0.7 }, { t: 'dome', x: -1.4, z: 1.1, r: 0.7, h: 0.6 }] },
+  logpile:   { prims: [{ t: 'box', hx: 2.6, hz: 1.3, y0: 0, y1: 1.7 }] },
+  // links
+  boat:      { prims: [{ t: 'box', hx: 1.5, hz: 4.2, y0: 0, y1: 1.6 }] },
+  ruins:     { prims: [{ t: 'cone', x: -4, r0: 0.9, r1: 0.8, h: 7 }, { t: 'cone', x: 0, z: 1.5, r0: 0.9, r1: 0.8, h: 3.5 }, { t: 'cone', x: 4, r0: 0.9, r1: 0.8, h: 7 },
+                       { t: 'box', x: 0, hx: 5, hz: 0.8, y0: 6.6, y1: 7.6 }] },
+  // winter
+  crystal:   { prims: [{ t: 'cone', r0: 1.6, r1: 0.1, h: 6.5 }, { t: 'cone', x: 1.6, z: 0.5, r0: 0.9, r1: 0.1, h: 3.6 }] },
+  skilift:   { prims: [{ t: 'cone', r0: 0.45, r1: 0.35, h: 13 }] },
+  // volcano
+  geyser:    { prims: [{ t: 'dome', r: 2.4, h: 1.2 }] },
+  lavarock:  { prims: [{ t: 'dome', r: 3.2, h: 2.6 }] },
+  // sakura
+  bamboo:    { prims: [{ t: 'cone', r0: 2.3, r1: 1.6, h: 10 }] },
+  bell:      { prims: [{ t: 'box', hx: 2.4, hz: 2.4, y0: 0, y1: 6.2 }] },
+};
+// bounding radius and top of each kind (for aiming and tree placement)
+for (const K of Object.values(PROP_KINDS)) {
+  K.R = Math.max(...K.prims.map(q => Math.hypot(q.x || 0, q.z || 0) + (q.t === 'box' ? Math.hypot(q.hx, q.hz) : q.r ?? q.r0)));
+  K.H = Math.max(...K.prims.map(q => q.t === 'sph' ? q.y + q.r : q.h ?? q.y1));
+  // floating things (balloons) leave room underneath: aiming only cares about the band they occupy
+  K.low = Math.min(...K.prims.map(q => q.t === 'sph' ? q.y - q.r : q.y0 ?? 0));
+}
+
+function pathFrame(path, s, cum) {
+  const total = cum[cum.length - 1], a = Math.max(0, Math.min(total, s));
+  const [x, z] = pathAt(path, a, cum);
+  const [x1, z1] = pathAt(path, Math.min(total, a + 2), cum), [x0, z0] = pathAt(path, Math.max(0, a - 2), cum);
+  const L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L;
+  return { x, z, dx, dz, nx: dz, nz: -dx };          // n: the golfer's left
+}
+function resolveLayout(h) {
+  const cum = pathCum(h.path);
+  const at = (s, off) => { const f = pathFrame(h.path, s, cum); return [f.x + f.nx * off, f.z + f.nz * off]; };
+  h.corridors = [];
+  for (const r of h.routes || []) {
+    const line = r.pts.map(([s, off]) => at(s, off));
+    h.fairways.push({ path: line, width: r.fw });
+    h.corridors.push({ path: line, w: r.fw / 2 + (r.rough ?? 12) });
+  }
+  h.propsW = (h.props || []).map(q => {
+    const f = pathFrame(h.path, q.s, cum), [x, z] = at(q.s, q.off ?? 0);
+    const K = PROP_KINDS[q.k], size = q.size ?? 1;
+    return { k: q.k, x, z, size, yaw: Math.atan2(f.dx, f.dz) + (q.yaw ?? 0) * Math.PI / 180, R: K.R * size, H: K.H * size, low: K.low * size };
+  });
+}
+for (const h of HOLES) resolveLayout(h);
+
+/** World-space collision shapes of a hole's props (base heights from the terrain), cached. */
+export function obstaclesOf(h) {
+  if (h._obs) return h._obs;
+  const prims = [];
+  for (const q of h.propsW || []) {
+    // sit on the lowest ground under the footprint, slightly sunk in
+    let y = heightAt(h, q.x, q.z);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; y = Math.min(y, heightAt(h, q.x + Math.cos(a) * q.R * 0.7, q.z + Math.sin(a) * q.R * 0.7)); }
+    q.y = y - 0.15;
+    const c = Math.cos(q.yaw), sn = Math.sin(q.yaw), k = q.size;
+    for (const P of PROP_KINDS[q.k].prims) {
+      // local (x across, z along) -> world: along = (sin yaw, cos yaw), across = (cos yaw, -sin yaw)
+      const lx = (P.x || 0) * k, lz = (P.z || 0) * k;
+      const o = { t: P.t, x: q.x + lx * c + lz * sn, z: q.z - lx * sn + lz * c, y0: q.y + (P.y0 ?? 0) * k, yaw: q.yaw };
+      if (P.t === 'dome') Object.assign(o, { r: P.r * k, h: P.h * k });
+      else if (P.t === 'sph') Object.assign(o, { r: P.r * k, y0: q.y + P.y * k });
+      else if (P.t === 'cone') Object.assign(o, { r0: P.r0 * k, r1: P.r1 * k, y1: q.y + P.h * k });
+      else Object.assign(o, { hx: P.hx * k, hz: P.hz * k, y1: q.y + P.y1 * k });
+      prims.push(o);
+    }
+  }
+  h._obs = prims;
+  return prims;
+}
+
+/** If point p is inside shape o: the outward normal and the point pushed back onto the surface. */
+function hitPrim(o, p) {
+  const dx = p.x - o.x, dz = p.z - o.z;
+  if (o.t === 'sph') {                                         // a floating sphere (centre at y0)
+    const dy = p.y - o.y0, d = Math.hypot(dx, dy, dz);
+    if (d >= o.r) return null;
+    const nx = dx / (d || 1), ny = d ? dy / d : 1, nz = dz / (d || 1);
+    return { nx, ny, nz, x: o.x + nx * (o.r + 0.02), y: o.y0 + ny * (o.r + 0.02), z: o.z + nz * (o.r + 0.02) };
+  }
+  if (o.t === 'dome') {
+    const dy = Math.max(0, p.y - o.y0);
+    if (p.y < o.y0 - 0.3) return null;
+    const f = (dx * dx + dz * dz) / (o.r * o.r) + dy * dy / (o.h * o.h);
+    if (f >= 1) return null;
+    let nx = dx / (o.r * o.r), ny = dy / (o.h * o.h), nz = dz / (o.r * o.r);
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    const k = 1.002 / Math.sqrt(Math.max(f, 1e-6));
+    if (f < 1e-4) return { nx: 0, ny: 1, nz: 0, x: p.x, y: o.y0 + o.h + 0.01, z: p.z };
+    return { nx: nx / nl, ny: ny / nl, nz: nz / nl, x: o.x + dx * k, y: Math.max(p.y, o.y0 + dy * k), z: o.z + dz * k };
+  }
+  if (p.y < o.y0 - 0.3 || p.y > o.y1) return null;
+  if (o.t === 'cone') {
+    const t = Math.max(0, Math.min(1, (p.y - o.y0) / (o.y1 - o.y0))), rad = o.r0 + (o.r1 - o.r0) * t;
+    const d = Math.hypot(dx, dz);
+    if (d >= rad) return null;
+    const ux = d > 1e-6 ? dx / d : 1, uz = d > 1e-6 ? dz / d : 0, sl = (o.r0 - o.r1) / (o.y1 - o.y0);
+    const nl = Math.hypot(1, sl);
+    return { nx: ux / nl, ny: sl / nl, nz: uz / nl, x: o.x + ux * (rad + 0.02), y: p.y, z: o.z + uz * (rad + 0.02) };
+  }
+  // box: push out through the nearer side
+  const c = Math.cos(o.yaw), sn = Math.sin(o.yaw);
+  const lx = dx * c - dz * sn, lz = dx * sn + dz * c;       // inverse of the local->world rotation above
+  const px = o.hx - Math.abs(lx), pz = o.hz - Math.abs(lz);
+  if (px <= 0 || pz <= 0) return null;
+  let ax, az, mx = lx, mz = lz;
+  if (px < pz) { ax = Math.sign(lx) || 1; az = 0; mx = ax * (o.hx + 0.02); }
+  else { ax = 0; az = Math.sign(lz) || 1; mz = az * (o.hz + 0.02); }
+  return { nx: ax * c + az * sn, ny: 0, nz: -ax * sn + az * c, x: o.x + mx * c + mz * sn, y: p.y, z: o.z - mx * sn + mz * c };
+}
+
+/** Bounce the ball off any prop it has run into. Returns true on a hit. */
+function collideProps(ball, h, rolling) {
+  const obs = obstaclesOf(h);
+  if (!obs.length) return false;
+  const { p, v, w } = ball;
+  let hit = false;
+  for (const o of obs) {
+    const r = hitPrim(o, p);
+    if (!r) continue;
+    let { nx, ny, nz } = r;
+    if (rolling) { const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; ny = 0; }
+    p.x = r.x; p.z = r.z; if (!rolling) p.y = r.y;
+    const vn = v.x * nx + v.y * ny + v.z * nz;
+    if (vn < 0) {
+      const E = 0.38;                                     // restitution off wood / stone
+      v.x -= (1 + E) * vn * nx; v.y -= (1 + E) * vn * ny; v.z -= (1 + E) * vn * nz;
+      const tn = v.x * nx + v.y * ny + v.z * nz;          // scrub some of the sliding speed
+      v.x = (v.x - tn * nx) * 0.75 + tn * nx; v.y = (v.y - tn * ny) * 0.75 + tn * ny; v.z = (v.z - tn * nz) * 0.75 + tn * nz;
+      if (rolling) v.y = 0;
+      w.x *= 0.2; w.y *= 0.2; w.z *= 0.2;
+      hit = true;
+    }
+  }
+  return hit;
+}
+
+/** Is any part of the playing area (main corridor or an extra route) at x,z? `shrink` narrows it. */
+function inCorridor(h, x, z, shrink = 0) {
+  if (distToPath(x, z, h.path) < roughW(h) - shrink) return true;
+  for (const c of h.corridors || []) if (distToPath(x, z, c.path) < c.w - shrink) return true;
+  return false;
+}
+
 /**
  * Where to play from `pos`: the pin if it's within `reach` and the straight line to it
  * stays inside the playing corridor; otherwise the farthest point along the centre line
@@ -490,18 +756,33 @@ export function playLine(h, pos, reach) {
     const d = Math.hypot(tx - pos.x, tz - pos.z), n = Math.ceil(d / 4);
     for (let i = 1; i <= n; i++) {
       const t = i / n, x = pos.x + (tx - pos.x) * t, z = pos.z + (tz - pos.z) * t;
-      if (i < n && distToPath(x, z, h.path) > roughW(h) - 10) return false;
+      if (i < n && !inCorridor(h, x, z, 10)) return false;
       if (t >= land && (margin ? wetNear(x, z) : wet(x, z))) return false;
+    }
+    // props: blocked if the line passes one while the ball is still (or already) below its top
+    const apex = Math.min(32, 0.13 * d);
+    for (const q of h.propsW || []) {
+      const ux = tx - pos.x, uz = tz - pos.z, L2 = ux * ux + uz * uz || 1;
+      const t = Math.max(0, Math.min(1, ((q.x - pos.x) * ux + (q.z - pos.z) * uz) / L2));
+      const cx = pos.x + ux * t, cz = pos.z + uz * t;
+      if (Math.hypot(q.x - cx, q.z - cz) > q.R + 1.5) continue;
+      const hb = 4 * apex * t * (1 - t);
+      if (q.low > 0 ? (hb > q.low - 2 && hb < q.H + 2) : (t >= land || hb < q.H + 2)) return false;
     }
     return true;
   };
   const dPin = Math.hypot(h.pin[0] - pos.x, h.pin[1] - pos.z);
   if (dPin <= reach && clear(h.pin[0], h.pin[1], dPin < 170 ? 0.9 : 0.78, false)) return { x: h.pin[0], z: h.pin[1], pin: true };
-  const cum = pathCum(h.path), total = cum[cum.length - 1], s0 = pathS(h.path, pos.x, pos.z, cum);
-  let best = null;
-  for (let s = s0 + 8; s <= total; s += 4) {
-    const [x, z] = pathAt(h.path, s, cum);
-    if (Math.hypot(x - pos.x, z - pos.z) <= reach && clear(x, z, 0.72)) best = { x, z, pin: false };
+  // otherwise: the point furthest along the hole, on the main line or any extra route
+  const cum = pathCum(h.path), s0 = pathS(h.path, pos.x, pos.z, cum);
+  let best = null, bestS = s0 + 8;
+  for (const line of [h.path, ...(h.corridors || []).map(c => c.path)]) {
+    const lc = pathCum(line), total = lc[lc.length - 1];
+    for (let a = 0; a <= total; a += 4) {
+      const [x, z] = pathAt(line, a, lc), s = pathS(h.path, x, z, cum);
+      if (s <= bestS + (line === h.path ? 0 : 3)) continue;         // routes must gain a little to beat the main line
+      if (Math.hypot(x - pos.x, z - pos.z) <= reach && clear(x, z, 0.72)) { best = { x, z, pin: false }; bestS = s; }
+    }
   }
   return best || { x: h.pin[0], z: h.pin[1], pin: true };
 }
@@ -602,7 +883,7 @@ export function surfaceAt(h, x, z) {
   if (dg < g.r + FRINGE_W) return 'fringe';
   if (Math.abs(x - h.tee[0]) < 5 && Math.abs(z - h.tee[1]) < 7) return 'tee';
   for (const f of h.fairways) if (distToPath(x, z, f.path) < f.width / 2) return 'fairway';
-  if (distToPath(x, z, h.path) < roughW(h) || dg < g.r + 30 ||
+  if (inCorridor(h, x, z) || dg < g.r + 30 ||
       Math.hypot(x - h.tee[0], z - h.tee[1]) < 30) return themeOf(h).roughIsWaste ? 'waste' : 'rough';
   return 'ob';
 }
@@ -619,7 +900,8 @@ export function mulberry32(a) {
 
 export function holeBounds(h, margin = 70) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  const pts = [...h.path, h.green.c, h.tee];
+  const pts = [...h.path, h.green.c, h.tee, ...(h.corridors || []).flatMap(c => c.path)];
+  for (const q of h.propsW || []) pts.push([q.x - q.R, q.z - q.R], [q.x + q.R, q.z + q.R]);
   for (const w of h.water) { const r = Math.max(w.rx, w.rz); pts.push([w.c[0] - r, w.c[1] - r], [w.c[0] + r, w.c[1] + r]); }
   for (const [x, z] of pts) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -645,6 +927,8 @@ export function makeTrees(h) {
     else if ((s === 'rough' || s === 'waste') && d > 24 && Math.hypot(x - h.green.c[0], z - h.green.c[1]) > h.green.r + 12 &&
              Math.hypot(x - h.tee[0], z - h.tee[1]) > 20) ok = rnd() < roughP;
     if (!ok) continue;
+    if (h.fairways.some(f => distToPath(x, z, f.path) < f.width / 2 + 6)) continue;
+    if ((h.propsW || []).some(q => Math.hypot(q.x - x, q.z - z) < q.R + 4)) continue;
     if (trees.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
     const t = { x, z, y: heightAt(h, x, z), r: 1.6 + rnd() * 1.4, h: 7 + rnd() * 7, kind: 0 };
     let u = rnd(); while (t.kind < 3 && u >= kinds[t.kind]) u -= kinds[t.kind++];
@@ -857,6 +1141,7 @@ export function stepBall(ball, h, wind, dt, trees) {
       }
     }
 
+    if (collideProps(ball, h, false)) event = event || 'prop';
     const gy = heightAt(h, p.x, p.z);
     if (p.y <= gy) {
       const { gx, gz } = slopeAt(h, p.x, p.z);
@@ -922,6 +1207,7 @@ export function stepBall(ball, h, wind, dt, trees) {
     }
     if (!resting) { p.x += v.x * dt; p.z += v.z * dt; }
     p.y = heightAt(h, p.x, p.z);
+    if (collideProps(ball, h, true)) { event = 'prop'; if (resting) { resting = false; } }
 
     // The cup: slow enough -> drops in; too fast -> lips out (deflected and slowed).
     const dc = Math.hypot(p.x - h.pin[0], p.z - h.pin[1]);
