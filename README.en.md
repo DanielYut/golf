@@ -105,7 +105,9 @@ The host picks a course on their phone in the lobby (and again on the final scre
 | Frost Peak | Winter: snow, snow-capped pines, frozen lakes are **ice** (playable, the ball skids) | Ice Rink (3), Avalanche (4, steep downhill dogleg), Glacier Run (5, ice-lake shortcut), Snow Globe (3, raised green ringed by snow drifts) |
 | Ember Isle | Volcano: black sand, **lava** hazards (like water: +1 and replay), a volcano on the horizon | Lava Moat (3, island green), Caldera (4, green in a crater, lava river), Obsidian Flow (4, dogleg round a lava lake), Eruption (5, uphill over two lava streams) |
 | Sakura Garden | Cherry blossoms, koi ponds, raked sand, light wind | Koi Pond (3), Stone Bridge (4, stream crossing), Zen Garden (3, sand everywhere), Temple Path (5, uphill to a two-tier green) |
-| Grand Tour | | All 28 holes |
+| Candy Kingdom | Candy: mint fairways, pink frosting rough, sugar bunkers, lollipop and candy-floss trees, and the water is **chocolate** | Gumdrop Lane (4, under a candy-cane arch, cut the corner past the gingerbread house), Chocolate River (3, through a donut and over the river), Sugar Rush (5, a chocolate bar and a cake split the middle into twin lanes), Donut Isle (3, island green in a chocolate lake) |
+| Maya Jungle | Rainforest: palms, turquoise cenotes, pyramids on the horizon | Sacred Cenote (3, through a stone arch over a round cenote), Serpent Stair (4, a pyramid fills the inside of the corner), Ball Court (4, the landing zone runs between the walls of an ancient ball court), Pyramid Road (5, across a jungle river to a green beside the great pyramid) |
+| Grand Tour | | All 36 holes |
 | Quick 3 / Random 9 | | 3 or 9 random holes from every course |
 
 ## Hole maps
@@ -162,6 +164,20 @@ The minimap of every hole (tee at the bottom, green at the top):
 <td align="center"><img src="docs/minimaps/hole27.png" width="150" alt="Zen Garden"><br><b>27. Zen Garden</b><br>Par 3</td>
 <td align="center"><img src="docs/minimaps/hole28.png" width="150" alt="Temple Path"><br><b>28. Temple Path</b><br>Par 5</td>
 </tr>
+<tr><th colspan="4">Candy Kingdom</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole29.png" width="150" alt="Gumdrop Lane"><br><b>29. Gumdrop Lane</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole30.png" width="150" alt="Chocolate River"><br><b>30. Chocolate River</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole31.png" width="150" alt="Sugar Rush"><br><b>31. Sugar Rush</b><br>Par 5</td>
+<td align="center"><img src="docs/minimaps/hole32.png" width="150" alt="Donut Isle"><br><b>32. Donut Isle</b><br>Par 3</td>
+</tr>
+<tr><th colspan="4">Maya Jungle</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole33.png" width="150" alt="Sacred Cenote"><br><b>33. Sacred Cenote</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole34.png" width="150" alt="Serpent Stair"><br><b>34. Serpent Stair</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole35.png" width="150" alt="Ball Court"><br><b>35. Ball Court</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole36.png" width="150" alt="Pyramid Road"><br><b>36. Pyramid Road</b><br>Par 5</td>
+</tr>
 </table>
 
 ## Course features
@@ -170,7 +186,7 @@ The minimap of every hole (tee at the bottom, green at the top):
   The HUD shows how far the pin is above or below you (▲ uphill / ▼ downhill).
 - **Greens** are raised and sloped, and some have tiers. When putting, a grid and arrows show the slope.
   The arrows point downhill: blue is gentle, yellow is medium, red is steep. Putts break with the slope.
-- **Wind you can see**: dandelion seeds, leaves, snow, petals, dust or embers (by course theme) drift with the wind, so their speed and direction show it.
+- **Wind you can see**: dandelion seeds, leaves, snow, petals, dust, embers, sprinkles or butterflies (by course theme) drift with the wind, so their speed and direction show it.
 - **Camera**: low chase off the tee, then it pulls back over the landing area once the ball passes its apex. When a shot is about to drop
   (hole-in-one, eagle, chip-in, long putt) or narrowly miss, the last 3 seconds switch to a slow-motion close-up at the cup with a heartbeat.
 - **Effects and crowd**: impact rings, turf/sand/water/lava sprays, carry-distance tags, slow motion on full swings, crowd reactions.
@@ -186,9 +202,10 @@ The minimap of every hole (tee at the bottom, green at the top):
   split toning and film grain. If the PC struggles, press **G** on the display
   to switch between high and low graphics (remembered), or add `?gfx=low` to the URL.
 - **Language**: Traditional Chinese by default. Press **L** on the big screen to switch between Chinese and English; each phone picks its own under Settings → Language (or add `?lang=en` to the URL).
-- **Obstacles and multiple routes**: 32 kinds, 220 in all, 6–11 per hole (windmills, cows, hot-air balloons, desert rock arches,
-  lighthouses, ruins, igloos, ice crystals, ski lifts, volcanoes, geysers, pagodas, torii gates, bamboo groves...), and the ball bounces off them. Most holes have two or more
-  ways to play: split fairways, corner cuts, safe detours, or rolling the ball through a torii gate.
+- **Obstacles and multiple routes**: 54 kinds, 294 in all, 6–11 per hole (windmills, cows, hot-air balloons, desert rock arches,
+  lighthouses, ruins, igloos, ice crystals, ski lifts, volcanoes, geysers, pagodas, torii gates, bamboo groves, lollipops, donuts,
+  gingerbread houses, pyramids, a ball court, feathered-serpent heads...), and the ball bounces off them. Most holes have two or more
+  ways to play: split fairways, corner cuts, safe detours, rolling the ball through a torii gate, or flying it through a donut.
 - **Minimap** in the bottom-right corner shows the hole, every player's ball, your aim, the predicted landing spot and the live ball path.
 
 ## Adding holes
@@ -199,7 +216,7 @@ placed automatically from `seed`. The optional `terrain` entry sets hill height 
 higher the green is than the tee (`rise`), green height (`greenLift`), green slope (`greenSlope`, e.g. `[0.02, 0]` = 2%),
 a green tier (`tier`), bunker depth (`bunkerDepth`), tee height (`teeLift`) and hill size (`waveScale` < 1 = choppier).
 A water ellipse can have an island: `{ c, rx, rz, isle: { c: [x, z], r } }`, and `kind: 'ice'` or `kind: 'lava'`. Set `theme` to `desert`, `autumn`,
-`alpine`, `links`, `winter`, `volcano` or `sakura` (see `THEMES`), and list the hole in a `COURSES` entry so it can be picked.
+`alpine`, `links`, `winter`, `volcano`, `sakura`, `candy` (the water becomes chocolate) or `maya` (see `THEMES`), and list the hole in a `COURSES` entry so it can be picked.
 Lay a hole out roughly straight toward +z, then bend it with `bend: [{ s, deg }]`. Everything past `s` metres along the centre line
 (fairways, bunkers, water and islands, green, pin) turns `deg` degrees about that point (positive turns toward +x). Use several bends for an S-curve.
 Bent holes use a 32 m rough corridor instead of 38 m (override with `roughW`), so the inside of the corner is out of bounds. Distances are in metres.
@@ -211,7 +228,11 @@ Obstacles and extra routes are placed with `[s, off]`: `s` metres along the cent
   `butte` (desert rock pillar), `wall` (dry-stone wall), `windmill`, `barn`, `cabin`, `lighthouse`, `igloo`, `snowman`, `volcano`,
   `spire` (obsidian spike), `pagoda`, `torii` (the ball can roll through the gate), `lantern`, `hay`, `cow`, `scarecrow`,
   `balloon` (floats about 20 m up, so only high shots hit it), `arch` (a desert rock arch you can play through), `saguaro`, `cairn`,
-  `pumpkins`, `logpile`, `boat`, `ruins`, `crystal` (ice), `skilift`, `geyser` (erupts about every 10 s), `lavarock`, `bamboo` and `bell`.
+  `pumpkins`, `logpile`, `boat`, `ruins`, `crystal` (ice), `skilift`, `geyser` (erupts about every 10 s), `lavarock`, `bamboo`, `bell`;
+  candy: `lollipop` (a big spinning one), `candycane` (an arch the ball can roll under), `gumdrop`, `cupcake`, `donut` (standing up: fly the ball
+  through the hole), `gingerhouse`, `icecream`, `cake` (three tiers, flickering candles), `cookie`, `jellybeans`, `chocobar`, `macaron`;
+  maya: `pyramid` (step pyramid), `shrine`, `stela` (carved glyphs), `ballcourt` (play between its two walls), `serpent` (feathered-serpent head),
+  `sunstone`, `jaguar`, `mayaarch` (a stone arch you can play through), `brazier` and `macaw`.
   Collision shapes are in `PROP_KINDS`.
 - `routes: [{ pts: [[s, off], ...], fw: 16 }]`: another mown corridor (with rough around it) for split fairways, corner cuts and detours.
   The default aim picks the farthest safe spot on any route and avoids lines blocked by obstacles.

@@ -485,6 +485,141 @@ export const HOLES = [
     // uphill toward the temple, two-tier green
     terrain: { amp: 1.5, rise: 7, greenLift: 0.7, greenSlope: [-0.01, 0.012], tier: { n: [0.3, 1], h: 0.35 } },
   },
+  // ---- Candy Kingdom (mint fairways, pink frosting rough, sugar bunkers, a chocolate river) ----
+  {
+    name: 'Gumdrop Lane', par: 4, theme: 'candy',
+    bend: [{ s: 190, deg: 35 }],
+    tee: [0, 0], pin: [0, 338],
+    path: [[0, 0], [0, 190], [0, 338]],
+    fairways: [{ path: [[0, 25], [0, 190], [0, 322]], width: 34 }],
+    green: { c: [0, 341], r: 15 },
+    bunkers: [[-22, 196, 7], [-18, 334, 5], [17, 350, 5]],
+    water: [{ c: [-36, 262], rx: 15, rz: 26 }],
+    // roll under the candy-cane arch, pick a gap in the gumdrops; cut the corner past the gingerbread house
+    props: [{ k: 'lollipop', s: 52, off: 18 }, { k: 'lollipop', s: 64, off: -18 }, { k: 'candycane', s: 110, off: 0 },
+            { k: 'gumdrop', s: 158, off: 7 }, { k: 'gumdrop', s: 172, off: -9, size: 0.8 }, { k: 'gumdrop', s: 186, off: 4, size: 0.7 },
+            { k: 'gingerhouse', s: 206, off: 56, yaw: 20 }, { k: 'jellybeans', s: 300, off: 4 }, { k: 'cupcake', s: 300, off: -18 },
+            { k: 'icecream', s: 236, off: -22 }],
+    routes: [{ pts: [[128, 6], [200, 34], [282, 18]], fw: 14 }],
+    seed: 171,
+    terrain: { amp: 1.4, rise: 2, greenLift: 0.7, greenSlope: [0.015, -0.012] },
+  },
+  {
+    name: 'Chocolate River', par: 3, theme: 'candy',
+    tee: [0, 0], pin: [-6, 152],
+    path: [[0, 0], [-6, 152]],
+    fairways: [{ path: [[0, 8], [0, 24]], width: 18 }, { path: [[-3, 112], [-5, 140]], width: 22 }],
+    green: { c: [-6, 154], r: 13 },
+    bunkers: [[10, 162, 4.5], [-22, 148, 4], [-4, 172, 4]],
+    water: [{ c: [-2, 92], rx: 64, rz: 7 }],
+    // fly through the donut and over the river; ice-cream cones guard the far bank
+    props: [{ k: 'macaron', s: 34, off: 14 }, { k: 'macaron', s: 38, off: -14, size: 0.8 }, { k: 'donut', s: 58, off: 0, size: 1.3 },
+            { k: 'icecream', s: 118, off: 18 }, { k: 'icecream', s: 124, off: -20, size: 1.1 }, { k: 'cookie', s: 140, off: 26, yaw: 30 },
+            { k: 'chocobar', s: 106, off: -38, yaw: 70 }, { k: 'lollipop', s: 150, off: 26 }],
+    seed: 173,
+    terrain: { amp: 1.0, rise: 2, greenLift: 0.6, greenSlope: [-0.016, 0.01] },
+  },
+  {
+    name: 'Sugar Rush', par: 5, theme: 'candy',
+    bend: [{ s: 160, deg: -30 }, { s: 360, deg: 40 }],
+    tee: [0, 0], pin: [0, 500],
+    path: [[0, 0], [0, 160], [0, 360], [0, 500]],
+    fairways: [{ path: [[0, 25], [0, 160], [0, 360], [0, 486]], width: 34 }],
+    green: { c: [0, 503], r: 16 },
+    bunkers: [[-22, 168, 7], [24, 372, 6], [-18, 494, 5], [19, 514, 5]],
+    water: [{ c: [34, 110], rx: 13, rz: 22 }, { c: [-40, 420], rx: 14, rz: 20 }],
+    // a chocolate bar and a layer cake split the middle into twin lanes; a candy-cane arch before the green
+    props: [{ k: 'lollipop', s: 40, off: 18 }, { k: 'lollipop', s: 46, off: -18 }, { k: 'cupcake', s: 128, off: -22 },
+            { k: 'chocobar', s: 236, off: 0, yaw: 90 }, { k: 'cake', s: 296, off: 0 }, { k: 'jellybeans', s: 196, off: 24 },
+            { k: 'gumdrop', s: 384, off: 15 }, { k: 'gumdrop', s: 392, off: -14, size: 0.8 }, { k: 'candycane', s: 452, off: 0 },
+            { k: 'gingerhouse', s: 336, off: -48, yaw: -30 }, { k: 'macaron', s: 470, off: 22 }],
+    routes: [{ pts: [[200, 3], [236, 20], [296, 20], [330, 0]], fw: 14 }, { pts: [[200, -3], [236, -20], [296, -20], [330, 0]], fw: 14 }],
+    seed: 179,
+    terrain: { amp: 1.8, rise: 4, greenLift: 0.7, greenSlope: [0.012, 0.016], tier: { n: [0, 1], h: 0.3 } },
+  },
+  {
+    name: 'Donut Isle', par: 3, theme: 'candy',
+    tee: [0, 0], pin: [0, 136],
+    path: [[0, 0], [0, 136]],
+    fairways: [{ path: [[0, 8], [0, 24]], width: 18 }],
+    green: { c: [0, 136], r: 13 },
+    bunkers: [[-10, 147, 3.5]],
+    water: [{ c: [0, 132], rx: 32, rz: 30, isle: { c: [0, 135], r: 16 } }],
+    // an island green in a chocolate lake, through a giant donut; treats all round the shore
+    props: [{ k: 'lollipop', s: 26, off: 14 }, { k: 'lollipop', s: 30, off: -14, size: 0.85 }, { k: 'donut', s: 66, off: 0, size: 1.2 },
+            { k: 'cookie', s: 104, off: 38, yaw: -20 }, { k: 'cupcake', s: 100, off: -38 }, { k: 'cake', s: 136, off: -46 },
+            { k: 'jellybeans', s: 128, off: 42 }, { k: 'icecream', s: 150, off: 44 }],
+    seed: 181,
+    terrain: { amp: 0.8, rise: 1, greenLift: 0.8, greenSlope: [0.01, -0.018] },
+  },
+
+  // ---- Maya Jungle (rainforest, a turquoise cenote, ball court, step pyramids) ----
+  {
+    name: 'Sacred Cenote', par: 3, theme: 'maya',
+    tee: [0, 0], pin: [4, 162],
+    path: [[0, 0], [4, 162]],
+    fairways: [{ path: [[0, 8], [0, 26]], width: 18 }, { path: [[2, 128], [3, 148]], width: 22 }],
+    green: { c: [4, 164], r: 14 },
+    bunkers: [[20, 172, 4.5], [-12, 180, 4], [-14, 150, 4]],
+    water: [{ c: [2, 98], rx: 24, rz: 24 }],
+    // over the round cenote through a corbel arch; stelae and fire bowls at the tee
+    props: [{ k: 'stela', s: 30, off: 12 }, { k: 'stela', s: 30, off: -12 }, { k: 'brazier', s: 18, off: 9 }, { k: 'brazier', s: 18, off: -9 },
+            { k: 'mayaarch', s: 56, off: 0 }, { k: 'jaguar', s: 134, off: 24, yaw: -90 }, { k: 'macaw', s: 140, off: -24 },
+            { k: 'shrine', s: 200, off: -32, yaw: 20 }],
+    seed: 191,
+    terrain: { amp: 1.4, rise: 3, greenLift: 0.6, greenSlope: [-0.012, 0.018] },
+  },
+  {
+    name: 'Serpent Stair', par: 4, theme: 'maya',
+    bend: [{ s: 200, deg: -40 }],
+    tee: [0, 0], pin: [0, 344],
+    path: [[0, 0], [0, 200], [0, 344]],
+    fairways: [{ path: [[0, 25], [0, 200], [0, 330]], width: 32 }],
+    green: { c: [0, 347], r: 15 },
+    bunkers: [[22, 210, 7], [-20, 340, 5], [18, 356, 5]],
+    water: [{ c: [30, 262], rx: 14, rz: 18 }],
+    // feathered-serpent heads guard the fairway; a pyramid fills the inside of the corner (go round it, or over the jungle)
+    props: [{ k: 'serpent', s: 140, off: 18 }, { k: 'serpent', s: 140, off: -18 }, { k: 'pyramid', s: 214, off: -64, size: 0.7 },
+            { k: 'macaw', s: 86, off: -20 }, { k: 'stela', s: 60, off: 18 }, { k: 'jaguar', s: 292, off: -24, yaw: 90 },
+            { k: 'brazier', s: 314, off: 14 }, { k: 'brazier', s: 314, off: -14 }, { k: 'sunstone', s: 334, off: 32 }],
+    routes: [{ pts: [[152, -8], [205, -30], [270, -14]], fw: 14 }],
+    seed: 193,
+    terrain: { amp: 1.6, rise: 5, greenLift: 0.7, greenSlope: [0.016, -0.01] },
+  },
+  {
+    name: 'Ball Court', par: 4, theme: 'maya',
+    bend: [{ s: 236, deg: 28 }],
+    tee: [0, 0], pin: [0, 372],
+    path: [[0, 0], [0, 236], [0, 372]],
+    fairways: [{ path: [[0, 25], [0, 236], [0, 358]], width: 32 }],
+    green: { c: [0, 375], r: 15 },
+    bunkers: [[-20, 168, 6], [20, 250, 6], [-18, 384, 5], [16, 364, 4.5]],
+    water: [{ c: [-30, 290], rx: 12, rz: 16 }],
+    // the landing zone runs between the walls of an ancient ball court; the safe lane goes round it on the left
+    props: [{ k: 'stela', s: 96, off: 17 }, { k: 'stela', s: 96, off: -17 }, { k: 'brazier', s: 186, off: 8 }, { k: 'brazier', s: 186, off: -8 },
+            { k: 'ballcourt', s: 212, off: 0 }, { k: 'jaguar', s: 150, off: -20 }, { k: 'shrine', s: 300, off: 42, yaw: -20 },
+            { k: 'macaw', s: 330, off: -22 }, { k: 'serpent', s: 60, off: 16 }],
+    routes: [{ pts: [[150, 6], [212, 30], [272, 10]], fw: 14 }],
+    seed: 197,
+    terrain: { amp: 1.3, rise: 3, greenLift: 0.6, greenSlope: [-0.014, -0.014] },
+  },
+  {
+    name: 'Pyramid Road', par: 5, theme: 'maya',
+    bend: [{ s: 170, deg: 30 }, { s: 350, deg: -35 }],
+    tee: [0, 0], pin: [0, 500],
+    path: [[0, 0], [0, 170], [0, 350], [0, 500]],
+    fairways: [{ path: [[0, 25], [0, 170], [0, 350], [0, 486]], width: 34 }],
+    green: { c: [0, 503], r: 16 },
+    bunkers: [[24, 180, 7], [-24, 362, 7], [-18, 494, 5], [18, 512, 5]],
+    // a jungle river across the middle; the great pyramid beside the green
+    water: [{ c: [0, 262], rx: 70, rz: 6 }, { c: [-46, 120], rx: 12, rz: 18 }],
+    props: [{ k: 'mayaarch', s: 118, off: 0 }, { k: 'macaw', s: 150, off: 22 }, { k: 'stela', s: 214, off: 18 }, { k: 'stela', s: 214, off: -18 },
+            { k: 'jaguar', s: 300, off: -22 }, { k: 'shrine', s: 320, off: 46, yaw: 10 }, { k: 'serpent', s: 432, off: 15 }, { k: 'serpent', s: 432, off: -15 },
+            { k: 'brazier', s: 462, off: 18 }, { k: 'brazier', s: 462, off: -18 }, { k: 'pyramid', s: 470, off: 54, size: 0.85 }],
+    routes: [{ pts: [[100, -12], [170, -34], [240, -28], [290, -6]], fw: 14 }],
+    seed: 199,
+    terrain: { amp: 1.8, rise: 6, greenLift: 0.7, greenSlope: [-0.012, 0.014], tier: { n: [0.3, 1], h: 0.3 } },
+  },
 ];
 
 /** Rounds the host can pick in the lobby (indices into HOLES). */
@@ -610,6 +745,33 @@ export const PROP_KINDS = {
   // sakura
   bamboo:    { prims: [{ t: 'cone', r0: 2.3, r1: 1.6, h: 10 }] },
   bell:      { prims: [{ t: 'box', hx: 2.4, hz: 2.4, y0: 0, y1: 6.2 }] },
+  // candy
+  lollipop:  { prims: [{ t: 'cone', r0: 0.35, r1: 0.3, h: 8.2 }, { t: 'box', hx: 2.7, hz: 0.5, y0: 7.4, y1: 13.6 }] },
+  candycane: { prims: [{ t: 'cone', x: -4.5, r0: 0.55, r1: 0.55, h: 6.5 }, { t: 'cone', x: 4.5, r0: 0.55, r1: 0.55, h: 6.5 },
+                       { t: 'box', hx: 5.2, hz: 0.6, y0: 6.5, y1: 9.6 }] },                       // roll under the arch
+  gumdrop:   { prims: [{ t: 'dome', r: 2.3, h: 2.8 }] },
+  cupcake:   { prims: [{ t: 'cone', r0: 2.3, r1: 3.0, h: 2.6 }, { t: 'cone', y0: 2.6, r0: 3.1, r1: 0.8, h: 5.0 }] },
+  donut:     { prims: Array.from({ length: 12 }, (_, i) => ({ t: 'sph', x: Math.cos(i / 12 * Math.PI * 2) * 3.6, y: 5.4 + Math.sin(i / 12 * Math.PI * 2) * 3.6, r: 1.5 })) }, // fly through the hole
+  gingerhouse: { prims: [{ t: 'box', hx: 5, hz: 4, y0: 0, y1: 8.6 }] },
+  icecream:  { prims: [{ t: 'cone', r0: 0.4, r1: 2.3, h: 5.6 }, { t: 'sph', y: 7.0, r: 2.6 }] },
+  cake:      { prims: [{ t: 'cone', r0: 4.2, r1: 4.2, h: 2.4 }, { t: 'cone', r0: 3.1, r1: 3.1, h: 4.6 }, { t: 'cone', r0: 2.0, r1: 2.0, h: 6.8 }] },
+  cookie:    { prims: [{ t: 'box', hx: 3.2, hz: 0.5, y0: 0, y1: 7.4 }] },
+  jellybeans:{ prims: [{ t: 'dome', r: 2.8, h: 1.5 }] },
+  chocobar:  { prims: [{ t: 'box', hx: 7, hz: 1.1, y0: 0, y1: 3.4 }] },
+  macaron:   { prims: [{ t: 'cone', r0: 2.0, r1: 2.0, h: 4.4 }] },
+  // maya
+  pyramid:   { prims: [{ t: 'box', hx: 18, hz: 18, y0: 0, y1: 4.4 }, { t: 'box', hx: 15, hz: 15, y0: 0, y1: 8.8 }, { t: 'box', hx: 12, hz: 12, y0: 0, y1: 13.2 },
+                       { t: 'box', hx: 9, hz: 9, y0: 0, y1: 17.6 }, { t: 'box', hx: 6, hz: 6, y0: 0, y1: 22 }, { t: 'box', hx: 3.6, hz: 3, y0: 0, y1: 27.5 }] },
+  shrine:    { prims: [{ t: 'box', hx: 6, hz: 6, y0: 0, y1: 3 }, { t: 'box', hx: 4.5, hz: 4.5, y0: 0, y1: 6 }, { t: 'box', hx: 3, hz: 2.6, y0: 0, y1: 11 }] },
+  stela:     { prims: [{ t: 'box', hx: 1.0, hz: 0.45, y0: 0, y1: 4.6 }] },
+  ballcourt: { base: 'mean', prims: [{ t: 'box', x: -9, hx: 1.8, hz: 13, y0: -3, y1: 4.4 }, { t: 'box', x: 9, hx: 1.8, hz: 13, y0: -3, y1: 4.4 }] },  // play between the walls; long, so it sits on the average ground
+  serpent:   { prims: [{ t: 'box', hx: 1.5, hz: 2.3, y0: 0, y1: 2.8 }] },
+  sunstone:  { prims: [{ t: 'box', hx: 3.4, hz: 1.2, y0: 0, y1: 0.9 }, { t: 'box', hx: 3.0, hz: 0.6, y0: 0, y1: 7.6 }] },
+  jaguar:    { prims: [{ t: 'box', hx: 1.2, hz: 2.0, y0: 0, y1: 3.6 }] },
+  mayaarch:  { prims: [{ t: 'box', x: -4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 7.6 }, { t: 'box', x: 4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 7.6 },
+                       { t: 'box', hx: 6.2, hz: 1.5, y0: 6.2, y1: 9.6 }] },                       // corbel arch: play through it
+  brazier:   { prims: [{ t: 'cone', r0: 0.7, r1: 1.2, h: 2.2 }] },
+  macaw:     { prims: [{ t: 'cone', r0: 0.25, r1: 0.2, h: 3.6 }] },
 };
 // bounding radius and top of each kind (for aiming and tree placement)
 for (const K of Object.values(PROP_KINDS)) {
@@ -648,9 +810,14 @@ export function obstaclesOf(h) {
   if (h._obs) return h._obs;
   const prims = [];
   for (const q of h.propsW || []) {
-    // sit on the lowest ground under the footprint, slightly sunk in
-    let y = heightAt(h, q.x, q.z);
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; y = Math.min(y, heightAt(h, q.x + Math.cos(a) * q.R * 0.7, q.z + Math.sin(a) * q.R * 0.7)); }
+    // sit on the lowest ground under the footprint (or the average, for long ones with foundations), slightly sunk in
+    const mean = PROP_KINDS[q.k].base === 'mean';
+    let y = heightAt(h, q.x, q.z), sum = y;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2, g = heightAt(h, q.x + Math.cos(a) * q.R * 0.7, q.z + Math.sin(a) * q.R * 0.7);
+      y = Math.min(y, g); sum += g;
+    }
+    if (mean) y = sum / 9;
     q.y = y - 0.15;
     const c = Math.cos(q.yaw), sn = Math.sin(q.yaw), k = q.size;
     for (const P of PROP_KINDS[q.k].prims) {
@@ -795,6 +962,8 @@ export const COURSES = [
   { name: 'Frost Peak', desc: 'Winter: frozen lakes you can skate a ball across', holes: [16, 17, 18, 19] },
   { name: 'Ember Isle', desc: 'Volcano: lava moats, a crater green, lava rivers', holes: [20, 21, 22, 23] },
   { name: 'Sakura Garden', desc: 'Cherry blossoms, koi ponds and raked sand', holes: [24, 25, 26, 27] },
+  { name: 'Candy Kingdom', desc: 'Lollipop forests, a chocolate river and sugar bunkers', holes: [28, 29, 30, 31] },
+  { name: 'Maya Jungle', desc: 'Rainforest, a sacred cenote, a ball court and step pyramids', holes: [32, 33, 34, 35] },
   { name: 'Grand Tour', desc: `All ${HOLES.length} holes`, holes: HOLES.map((_, i) => i) },
   { name: 'Quick 3', desc: '3 random holes', holes: null, random: 3 },
   { name: 'Random 9', desc: '9 random holes from every course', holes: null, random: 9 },
@@ -846,6 +1015,24 @@ THEMES.sakura = {
   trees: { n: 240, kinds: [0.15, 0.85, 0, 0], rough: 0.1 },
   leaves: [[0.93, 0.6, 0.82], [0.95, 0.55, 0.78], [0.97, 0.7, 0.86], [0.92, 0.45, 0.72], [0.3, 0.4, 0.28]], coneLeaves: [[0.33, 0.4, 0.2]],
   light: { sun: 0xfff0f4, sunI: 2.4, hemi: 0xfff0f6, hemiI: 1.4 }, wind: 0.6,
+};
+THEMES.candy = {
+  colors: { fairway: [104, 212, 136], tee: [100, 208, 132], fringe: [118, 222, 148], green: [90, 202, 124],
+            rough: [242, 140, 184], ob: [246, 168, 202], sand: [255, 244, 222], water: [104, 58, 36] },
+  sky: [0x4fb2ff, 0xffc4e2], fog: 0xf2c2da, ground: 0xd8709c, hills: [0xff8cc0, 0xfcd8e8],
+  trees: { n: 200, kinds: [0.3, 0.7, 0, 0], rough: 0.08 }, trunk: 0xfff4f8,
+  leaves: [[0.93, 0.85, 0.62], [0.47, 0.75, 0.55], [0.13, 0.95, 0.58], [0.78, 0.7, 0.64], [0.55, 0.85, 0.6]],
+  coneLeaves: [[0.93, 0.8, 0.6], [0.4, 0.75, 0.5], [0.12, 0.9, 0.56]],
+  light: { sun: 0xfff2f4, sunI: 2.6, hemi: 0xffe6f2, hemiI: 1.15 }, wind: 0.8,
+  liquid: { color: 0x5a301c, foam: [0.96, 0.86, 0.72], opacity: 1 }, lollies: true,       // the water is chocolate
+};
+THEMES.maya = {
+  colors: { fairway: [96, 168, 70], tee: [92, 164, 66], fringe: [104, 180, 76], green: [102, 188, 80],
+            rough: [58, 122, 48], ob: [42, 98, 40], sand: [234, 224, 196], water: [40, 160, 160] },
+  sky: [0x4a94c4, 0xe4eed6], fog: 0xd0e0c6, ground: 0x3e5a2c, hills: [0x2e5a2c, 0x3c6a32],
+  trees: { n: 360, kinds: [0, 0.62, 0.38, 0], rough: 0.12 }, leaves: [[0.3, 0.55, 0.22], [0.27, 0.6, 0.26], [0.33, 0.5, 0.18], [0.24, 0.55, 0.28]],
+  light: { sun: 0xfff2d6, sunI: 2.3, hemi: 0xeaf4dc, hemiI: 1.3 }, wind: 0.7,
+  liquid: { color: 0x14b0a6 }, pyramids: true,                                               // turquoise cenotes
 };
 export const themeOf = (h) => THEMES[h.theme] || THEMES.meadow;
 export const surfaceColor = (h, s) => themeOf(h).colors?.[s] || SURFACES[s].color;

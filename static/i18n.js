@@ -32,6 +32,11 @@
     'Ice Rink': '溜冰場', 'Avalanche': '雪崩', 'Glacier Run': '冰河滑道', 'Snow Globe': '雪花球',
     'Lava Moat': '熔岩護城河', 'Caldera': '火山口', 'Obsidian Flow': '黑曜石流', 'Eruption': '火山爆發',
     'Koi Pond': '錦鯉池', 'Stone Bridge': '石橋', 'Zen Garden': '禪庭', 'Temple Path': '參道',
+    'Candy Kingdom': '糖果王國', 'Maya Jungle': '馬雅文明',
+    'Lollipop forests, a chocolate river and sugar bunkers': '棒棒糖森林、巧克力河和砂糖沙坑',
+    'Rainforest, a sacred cenote, a ball court and step pyramids': '熱帶雨林、聖井、古球場和階梯金字塔',
+    'Gumdrop Lane': '軟糖小徑', 'Chocolate River': '巧克力河', 'Sugar Rush': '糖分衝刺', 'Donut Isle': '甜甜圈島',
+    'Sacred Cenote': '聖井', 'Serpent Stair': '羽蛇階梯', 'Ball Court': '古球場', 'Pyramid Road': '金字塔大道',
 
     // ---- big screen
     'WIND': '風', 'Calm': '無風',
@@ -48,7 +53,7 @@
     "{name}'s turn": '輪到 {name}', '{h} · You: holed out': '{h}・你：已進洞', '{h} · You: {s} strokes': '{h}・你：{s} 桿',
     'Their turn waits up to {s} s': '最多保留他的回合 {s} 秒',
     '{names} — reopen the controller to continue': '{names}：重新打開手機控制器即可繼續',
-    'Stroke {n}': '第 {n} 桿', 'Lip out!': '擦洞而出！', 'Into the lava!': '掉進熔岩！', 'Splash!': '落水！',
+    'Stroke {n}': '第 {n} 桿', 'Lip out!': '擦洞而出！', 'Into the lava!': '掉進熔岩！', 'Into the chocolate!': '掉進巧克力！', 'Splash!': '落水！',
     'Out of bounds!': '出界！', '+1 penalty stroke': '罰 1 桿', 'Great shot!': '好球！', 'On the green': '上果嶺',
     'Bunker!': '進沙坑！', '{d} m left': '還剩 {d} 公尺', '{d} m to the pin': '距離旗桿 {d} 公尺',
     '{name} · {n} stroke': '{name}・{n} 桿', '{name} · {n} strokes': '{name}・{n} 桿',
