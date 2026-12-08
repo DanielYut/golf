@@ -100,6 +100,62 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 | Grand Tour | | 全部 28 洞 |
 | Quick 3 / Random 9 | | 從所有球場隨機選 3 或 9 洞 |
 
+## 球洞地圖
+
+每一洞的小地圖（發球台在下、果嶺在上）：
+
+<table>
+<tr><th colspan="4">Greenfield Park</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole01.png" width="150" alt="Meadow Opener"><br><b>1. Meadow Opener</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole02.png" width="150" alt="Lake Hop"><br><b>2. Lake Hop</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole03.png" width="150" alt="Long Winding"><br><b>3. Long Winding</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole04.png" width="150" alt="Sandy Short"><br><b>4. Sandy Short</b><br>3 桿</td>
+</tr>
+<tr><th colspan="4">Sun Mesa</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole05.png" width="150" alt="Oasis Island"><br><b>5. Oasis Island</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole06.png" width="150" alt="Mesa Drop"><br><b>6. Mesa Drop</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole07.png" width="150" alt="Dry Wash"><br><b>7. Dry Wash</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole08.png" width="150" alt="Sidewinder"><br><b>8. Sidewinder</b><br>5 桿</td>
+</tr>
+<tr><th colspan="4">Maple Ridge</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole09.png" width="150" alt="Punchbowl"><br><b>9. Punchbowl</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole10.png" width="150" alt="Twin Creeks"><br><b>10. Twin Creeks</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole11.png" width="150" alt="Summit"><br><b>11. Summit</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole12.png" width="150" alt="Lakeside Bend"><br><b>12. Lakeside Bend</b><br>5 桿</td>
+</tr>
+<tr><th colspan="4">Gale Coast</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole13.png" width="150" alt="Pot Luck"><br><b>13. Pot Luck</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole14.png" width="150" alt="Sea Cliff"><br><b>14. Sea Cliff</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole15.png" width="150" alt="Humps & Hollows"><br><b>15. Humps &amp; Hollows</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole16.png" width="150" alt="Home Stretch"><br><b>16. Home Stretch</b><br>5 桿</td>
+</tr>
+<tr><th colspan="4">Frost Peak</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole17.png" width="150" alt="Ice Rink"><br><b>17. Ice Rink</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole18.png" width="150" alt="Avalanche"><br><b>18. Avalanche</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole19.png" width="150" alt="Glacier Run"><br><b>19. Glacier Run</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole20.png" width="150" alt="Snow Globe"><br><b>20. Snow Globe</b><br>3 桿</td>
+</tr>
+<tr><th colspan="4">Ember Isle</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole21.png" width="150" alt="Lava Moat"><br><b>21. Lava Moat</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole22.png" width="150" alt="Caldera"><br><b>22. Caldera</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole23.png" width="150" alt="Obsidian Flow"><br><b>23. Obsidian Flow</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole24.png" width="150" alt="Eruption"><br><b>24. Eruption</b><br>5 桿</td>
+</tr>
+<tr><th colspan="4">Sakura Garden</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole25.png" width="150" alt="Koi Pond"><br><b>25. Koi Pond</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole26.png" width="150" alt="Stone Bridge"><br><b>26. Stone Bridge</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole27.png" width="150" alt="Zen Garden"><br><b>27. Zen Garden</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole28.png" width="150" alt="Temple Path"><br><b>28. Temple Path</b><br>5 桿</td>
+</tr>
+</table>
+
 ## 球場特色
 
 - **地形**：起伏的丘陵、上下坡球洞、墊高的發球台、凹進地面的沙坑和低窪的水池。
@@ -112,6 +168,9 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 - **特效與觀眾**：擊球光圈、草皮／沙／水／熔岩飛濺、落點距離標籤、全力揮桿的慢動作、觀眾反應。
 - **果嶺邊緣**：每個果嶺周圍有一圈 2.5 公尺的短草，球能平順地滾上滾下（也可以在上面推桿）。
 - **球洞**是真的洞。慢的球會掉進去，太快的球可能會從洞緣彈出去。
+- **狗腿洞與 S 型彎道**：大部分的 4 桿洞和 5 桿洞都會轉彎（約 30°～55°），彎道內側是種滿樹的界外，不能直接抄近路。
+  每一桿的預設瞄準點會沿著球道繞過彎角：果嶺打得到、路線又不會穿過樹林時才直接瞄旗桿，
+  否則瞄準打得到的最遠球道點，並自動選一支不會衝過彎角的球桿；落點也會避開水和熔岩。
 - **小地圖**在右下角，顯示球洞、每位玩家的球、你的瞄準方向、預測落點和球的即時路徑。
 
 ## 新增球洞
@@ -124,7 +183,9 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 水池橢圓可以有小島：`{ c, rx, rz, isle: { c: [x, z], r } }`，也可以設定 `kind: 'ice'` 或 `kind: 'lava'`。
 `theme` 可設為 `desert`、`autumn`、`alpine`、`links`、`winter`、`volcano` 或 `sakura`（見 `THEMES`），
 再把球洞加進 `COURSES` 的某個項目，才能在大廳選到。
-球洞都朝 +z 方向，距離單位是公尺。
+球洞先沿 +z 方向畫成大致直線，再用 `bend: [{ s, deg }]` 把它彎起來：沿中心線 `s` 公尺之後的所有東西
+（球道、沙坑、水池與小島、果嶺、旗桿）都會繞那一點轉 `deg` 度（正數往 +x 轉），可以設多個做成 S 型。
+有彎的球洞，長草區寬度會從 38 公尺縮成 32 公尺（可用 `roughW` 自訂），讓彎角內側變成界外。距離單位是公尺。
 
 不開始遊戲也能預覽球洞：打開 `http://localhost:8000/?preview=5&view=tee`
 （`view` 可以是 `tee`、`green` 或 `orbit`；加上 `&fx=1` 會重複播放擊球和落地特效）。

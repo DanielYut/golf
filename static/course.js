@@ -40,6 +40,8 @@ export const CUP_PULL_VMAX = 0.8;  // …and not at all at or above this speed (
 // downhill at walking-snail pace for ages. After crawling this long it settles to a stop.
 const SETTLE = { v: 0.7, t: 1.5, vGreen: 0.35, tGreen: 3.0, cupFree: 1.5, extra: 1.6 };
 export const ROUGH_W = 38;         // rough corridor half-width beyond fairway centre line
+// Bent holes get a tighter corridor so the inside of a dogleg is tree-lined out of bounds, not a shortcut.
+export const roughW = (h) => h.roughW ?? (h.bend ? 32 : ROUGH_W);
 
 // ---------------------------------------------------------------------------
 // Holes. `path` is the centre line from tee to green (defines the playable
@@ -47,6 +49,7 @@ export const ROUGH_W = 38;         // rough corridor half-width beyond fairway c
 export const HOLES = [
   {
     name: 'Meadow Opener', par: 4,
+    bend: [{ s: 205, deg: -32 }],
     tee: [0, 0], pin: [-28, 262],
     path: [[0, 0], [0, 150], [-15, 215], [-28, 262]],
     fairways: [{ path: [[0, 25], [0, 150], [-15, 215], [-26, 250]], width: 34 }],
@@ -70,6 +73,7 @@ export const HOLES = [
   },
   {
     name: 'Long Winding', par: 5,
+    bend: [{ s: 185, deg: 35 }, { s: 390, deg: -55 }],
     tee: [0, 0], pin: [32, 452],
     path: [[0, 0], [0, 180], [38, 270], [45, 370], [32, 452]],
     fairways: [{ path: [[0, 25], [0, 180], [38, 270], [45, 370], [34, 440]], width: 36 }],
@@ -106,6 +110,7 @@ export const HOLES = [
   },
   {
     name: 'Mesa Drop', par: 4, theme: 'desert',
+    bend: [{ s: 172, deg: 35 }],
     tee: [0, 0], pin: [62, 286],
     path: [[0, 0], [0, 170], [62, 286]],
     fairways: [{ path: [[0, 30], [0, 170], [55, 272]], width: 32 }],
@@ -117,6 +122,7 @@ export const HOLES = [
   },
   {
     name: 'Dry Wash', par: 4, theme: 'desert',
+    bend: [{ s: 215, deg: -45 }],
     tee: [0, 0], pin: [-10, 330],
     path: [[0, 0], [0, 160], [-10, 330]],
     fairways: [{ path: [[0, 25], [0, 128]], width: 34 }, { path: [[-2, 192], [-9, 318]], width: 30 }],
@@ -129,6 +135,7 @@ export const HOLES = [
   },
   {
     name: 'Sidewinder', par: 5, theme: 'desert',
+    bend: [{ s: 150, deg: -25 }, { s: 365, deg: 35 }],
     tee: [0, 0], pin: [12, 474],
     path: [[0, 0], [0, 140], [-50, 240], [-40, 350], [10, 440], [12, 474]],
     fairways: [{ path: [[0, 25], [0, 140], [-50, 240], [-40, 350], [10, 440], [12, 460]], width: 34 }],
@@ -142,6 +149,7 @@ export const HOLES = [
   // ---- Maple Ridge (autumn woods, an alpine par 3) ----
   {
     name: 'Punchbowl', par: 4, theme: 'autumn',
+    bend: [{ s: 185, deg: 55 }],
     tee: [0, 0], pin: [0, 322],
     path: [[0, 0], [10, 180], [0, 322]],
     fairways: [{ path: [[0, 25], [10, 180], [2, 305]], width: 32 }],
@@ -154,6 +162,7 @@ export const HOLES = [
   },
   {
     name: 'Twin Creeks', par: 4, theme: 'autumn',
+    bend: [{ s: 225, deg: -50 }],
     tee: [0, 0], pin: [6, 357],
     path: [[0, 0], [-8, 200], [6, 357]],
     fairways: [{ path: [[0, 25], [-6, 126]], width: 32 }, { path: [[-6, 154], [-8, 200], [4, 296]], width: 30 }, { path: [[5, 318], [6, 344]], width: 22 }],
@@ -177,6 +186,7 @@ export const HOLES = [
   },
   {
     name: 'Lakeside Bend', par: 5, theme: 'autumn',
+    bend: [{ s: 232, deg: -25 }],
     tee: [0, 0], pin: [-152, 372],
     path: [[0, 0], [0, 230], [-70, 330], [-152, 372]],
     fairways: [{ path: [[0, 25], [0, 230], [-70, 330], [-138, 366]], width: 36 }],
@@ -191,6 +201,7 @@ export const HOLES = [
   // ---- Gale Coast (links: few trees, humpy ground, deep pot bunkers, strong wind) ----
   {
     name: 'Pot Luck', par: 4, theme: 'links',
+    bend: [{ s: 215, deg: 50 }],
     tee: [0, 0], pin: [4, 343],
     path: [[0, 0], [0, 343]],
     fairways: [{ path: [[0, 25], [0, 332]], width: 46 }],
@@ -216,6 +227,7 @@ export const HOLES = [
   },
   {
     name: 'Humps & Hollows', par: 4, theme: 'links',
+    bend: [{ s: 202, deg: 40 }],
     tee: [0, 0], pin: [42, 334],
     path: [[0, 0], [0, 200], [42, 334]],
     fairways: [{ path: [[0, 25], [0, 200], [38, 320]], width: 40 }],
@@ -227,6 +239,7 @@ export const HOLES = [
   },
   {
     name: 'Home Stretch', par: 5, theme: 'links',
+    bend: [{ s: 255, deg: -50 }],
     tee: [0, 0], pin: [0, 472],
     path: [[0, 0], [-10, 250], [0, 472]],
     fairways: [{ path: [[0, 25], [-10, 250], [-2, 428]], width: 42 }, { path: [[0, 448], [0, 458]], width: 30 }],
@@ -252,6 +265,7 @@ export const HOLES = [
   },
   {
     name: 'Avalanche', par: 4, theme: 'winter',
+    bend: [{ s: 192, deg: -30 }],
     tee: [0, 0], pin: [-58, 302],
     path: [[0, 0], [0, 190], [-58, 302]],
     fairways: [{ path: [[0, 28], [0, 190], [-52, 290]], width: 32 }],
@@ -263,6 +277,7 @@ export const HOLES = [
   },
   {
     name: 'Glacier Run', par: 5, theme: 'winter',
+    bend: [{ s: 205, deg: 45 }],
     tee: [0, 0], pin: [-10, 482],
     path: [[0, 0], [8, 200], [0, 330], [-10, 482]],
     fairways: [{ path: [[0, 28], [8, 200], [0, 330], [-9, 466]], width: 34 }],
@@ -300,6 +315,7 @@ export const HOLES = [
   },
   {
     name: 'Caldera', par: 4, theme: 'volcano',
+    bend: [{ s: 205, deg: 45 }],
     tee: [0, 0], pin: [8, 318],
     path: [[0, 0], [4, 160], [8, 318]],
     fairways: [{ path: [[0, 28], [2, 112]], width: 32 }, { path: [[3, 140], [4, 200], [8, 300]], width: 30 }],
@@ -312,6 +328,7 @@ export const HOLES = [
   },
   {
     name: 'Obsidian Flow', par: 4, theme: 'volcano',
+    bend: [{ s: 182, deg: 30 }],
     tee: [0, 0], pin: [60, 300],
     path: [[0, 0], [0, 180], [60, 300]],
     fairways: [{ path: [[0, 28], [0, 180], [54, 290]], width: 28 }],
@@ -324,6 +341,7 @@ export const HOLES = [
   },
   {
     name: 'Eruption', par: 5, theme: 'volcano',
+    bend: [{ s: 245, deg: -45 }],
     tee: [0, 0], pin: [-20, 470],
     path: [[0, 0], [-10, 230], [-20, 470]],
     fairways: [{ path: [[0, 28], [-6, 150]], width: 34 }, { path: [[-8, 190], [-10, 230], [-18, 455]], width: 32 }],
@@ -349,6 +367,7 @@ export const HOLES = [
   },
   {
     name: 'Stone Bridge', par: 4, theme: 'sakura',
+    bend: [{ s: 205, deg: -45 }],
     tee: [0, 0], pin: [-24, 318],
     path: [[0, 0], [-6, 180], [-24, 318]],
     fairways: [{ path: [[0, 28], [-4, 140]], width: 28 }, { path: [[-6, 192], [-22, 304]], width: 26 }],
@@ -373,6 +392,7 @@ export const HOLES = [
   },
   {
     name: 'Temple Path', par: 5, theme: 'sakura',
+    bend: [{ s: 165, deg: -35 }, { s: 335, deg: 40 }],
     tee: [0, 0], pin: [20, 466],
     path: [[0, 0], [-30, 160], [10, 320], [20, 466]],
     fairways: [{ path: [[0, 28], [-30, 160], [10, 320], [19, 452]], width: 32 }],
@@ -386,6 +406,106 @@ export const HOLES = [
 ];
 
 /** Rounds the host can pick in the lobby (indices into HOLES). */
+// ---------------------------------------------------------------------------
+// Bends. A hole is laid out roughly straight, then `bend: [{ s, deg }]` turns everything
+// past arc length `s` along the centre line about that point (positive deg = toward +x).
+// Fairways, bunkers, water (+ islands), green and pin move together, so the layout
+// around the corner stays intact while the hole becomes a real dogleg / S-curve.
+
+function pathCum(path) {
+  const cum = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  return cum;
+}
+/** Arc length along `path` of the point closest to (x, z). */
+export function pathS(path, x, z, cum = pathCum(path)) {
+  let best = Infinity, bs = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [ax, az] = path[i], [bx, bz] = path[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) { best = d; bs = cum[i] + t * (cum[i + 1] - cum[i]); }
+  }
+  return bs;
+}
+/** Point on `path` at arc length s. */
+export function pathAt(path, s, cum = pathCum(path)) {
+  s = Math.max(0, Math.min(cum[cum.length - 1], s));
+  let i = 0;
+  while (i < path.length - 2 && cum[i + 1] < s) i++;
+  const t = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1e-9);
+  return [path[i][0] + (path[i + 1][0] - path[i][0]) * t, path[i][1] + (path[i + 1][1] - path[i][1]) * t];
+}
+export const pathLength = (path) => { const c = pathCum(path); return c[c.length - 1]; };
+
+// Rotation in the x/z plane with the same convention as THREE's rotateY(th).
+const rotV = (x, z, th) => [x * Math.cos(th) + z * Math.sin(th), -x * Math.sin(th) + z * Math.cos(th)];
+/** (x, z) in a water ellipse's own frame (it may be rotated by w.rot). */
+export function ellLocal(w, x, z) { return rotV(x - w.c[0], z - w.c[1], -(w.rot || 0)); }
+
+function applyBend(h, b) {
+  const path0 = h.path, cum = pathCum(path0);
+  const [px, pz] = pathAt(path0, b.s, cum), th = b.deg * Math.PI / 180;
+  const sOf = (q) => pathS(path0, q[0], q[1], cum);
+  const rot = (q) => { const [x, z] = rotV(q[0] - px, q[1] - pz, th); return [px + x, pz + z]; };
+  const bendLine = (line) => {
+    const out = [];
+    line.forEach((v, i) => {
+      const sv = sOf(v);
+      if (i > 0) {
+        const u = line[i - 1], su = sOf(u);
+        if ((su <= b.s) !== (sv <= b.s)) { const t = (b.s - su) / (sv - su); out.push([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]); }
+      }
+      out.push(sv > b.s ? rot(v) : v);
+    });
+    return out;
+  };
+  h.path = bendLine(path0);
+  for (const f of h.fairways) f.path = bendLine(f.path);
+  h.bunkers = h.bunkers.map(k => sOf(k) > b.s ? [...rot(k), k[2]] : k);
+  h.water = h.water.map(w => {
+    if (sOf(w.c) <= b.s) return w;
+    return { ...w, c: rot(w.c), rot: (w.rot || 0) + th, ...(w.isle ? { isle: { ...w.isle, c: rot(w.isle.c) } } : {}) };
+  });
+  h.pin = rot(h.pin);
+  h.green = { ...h.green, c: rot(h.green.c) };
+  const T = h.terrain;
+  if (T?.greenSlope) T.greenSlope = rotV(T.greenSlope[0], T.greenSlope[1], th);
+  if (T?.tier) T.tier = { ...T.tier, n: rotV(T.tier.n[0], T.tier.n[1], th) };
+}
+for (const h of HOLES) for (const b of h.bend || []) applyBend(h, b);
+
+/**
+ * Where to play from `pos`: the pin if it's within `reach` and the straight line to it
+ * stays inside the playing corridor; otherwise the farthest point along the centre line
+ * that is within reach and can be reached without cutting through the trees / out of bounds.
+ */
+export function playLine(h, pos, reach) {
+  // `land`: fraction of the way where the ball comes down and rolls; that stretch must be dry
+  // (carrying water is fine, landing in it is not).
+  // basins slope down into the water, so keep the landing zone a few metres from any edge
+  const wet = (x, z) => { const sf = surfaceAt(h, x, z); return sf === 'water' || sf === 'lava'; };
+  const wetNear = (x, z) => wet(x, z) || wet(x + 7, z) || wet(x - 7, z) || wet(x, z + 7) || wet(x, z - 7);
+  const clear = (tx, tz, land, margin = true) => {
+    const d = Math.hypot(tx - pos.x, tz - pos.z), n = Math.ceil(d / 4);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, x = pos.x + (tx - pos.x) * t, z = pos.z + (tz - pos.z) * t;
+      if (i < n && distToPath(x, z, h.path) > roughW(h) - 10) return false;
+      if (t >= land && (margin ? wetNear(x, z) : wet(x, z))) return false;
+    }
+    return true;
+  };
+  const dPin = Math.hypot(h.pin[0] - pos.x, h.pin[1] - pos.z);
+  if (dPin <= reach && clear(h.pin[0], h.pin[1], dPin < 170 ? 0.9 : 0.78, false)) return { x: h.pin[0], z: h.pin[1], pin: true };
+  const cum = pathCum(h.path), total = cum[cum.length - 1], s0 = pathS(h.path, pos.x, pos.z, cum);
+  let best = null;
+  for (let s = s0 + 8; s <= total; s += 4) {
+    const [x, z] = pathAt(h.path, s, cum);
+    if (Math.hypot(x - pos.x, z - pos.z) <= reach && clear(x, z, 0.72)) best = { x, z, pin: false };
+  }
+  return best || { x: h.pin[0], z: h.pin[1], pin: true };
+}
+
 export const COURSES = [
   { name: 'Greenfield Park', desc: 'Meadows, a lake and a long par 5', holes: [0, 1, 2, 3] },
   { name: 'Sun Mesa', desc: 'Desert: island green, mesa drop, sandy washes', holes: [4, 5, 6, 7] },
@@ -472,7 +592,7 @@ export function distToPath(px, pz, path) {
 
 export function surfaceAt(h, x, z) {
   for (const w of h.water) {
-    const dx = (x - w.c[0]) / w.rx, dz = (z - w.c[1]) / w.rz;
+    const [lx, lz] = ellLocal(w, x, z), dx = lx / w.rx, dz = lz / w.rz;
     if (dx * dx + dz * dz < 1 && !(w.isle && Math.hypot(x - w.isle.c[0], z - w.isle.c[1]) < w.isle.r)) return w.kind === 'ice' ? 'ice' : w.kind === 'lava' ? 'lava' : 'water';
   }
   for (const b of h.bunkers) if (Math.hypot(x - b[0], z - b[1]) < b[2]) return 'sand';
@@ -482,7 +602,7 @@ export function surfaceAt(h, x, z) {
   if (dg < g.r + FRINGE_W) return 'fringe';
   if (Math.abs(x - h.tee[0]) < 5 && Math.abs(z - h.tee[1]) < 7) return 'tee';
   for (const f of h.fairways) if (distToPath(x, z, f.path) < f.width / 2) return 'fairway';
-  if (distToPath(x, z, h.path) < ROUGH_W || dg < g.r + 30 ||
+  if (distToPath(x, z, h.path) < roughW(h) || dg < g.r + 30 ||
       Math.hypot(x - h.tee[0], z - h.tee[1]) < 30) return themeOf(h).roughIsWaste ? 'waste' : 'rough';
   return 'ob';
 }
@@ -500,7 +620,7 @@ export function mulberry32(a) {
 export function holeBounds(h, margin = 70) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   const pts = [...h.path, h.green.c, h.tee];
-  for (const w of h.water) pts.push([w.c[0] - w.rx, w.c[1] - w.rz], [w.c[0] + w.rx, w.c[1] + w.rz]);
+  for (const w of h.water) { const r = Math.max(w.rx, w.rz); pts.push([w.c[0] - r, w.c[1] - r], [w.c[0] + r, w.c[1] + r]); }
   for (const [x, z] of pts) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
     minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
@@ -521,7 +641,7 @@ export function makeTrees(h) {
     const s = surfaceAt(h, x, z);
     const d = distToPath(x, z, h.path);
     let ok = false;
-    if (s === 'ob' && d < ROUGH_W + 30) ok = rnd() < obP;
+    if (s === 'ob' && d < roughW(h) + 30) ok = rnd() < obP;
     else if ((s === 'rough' || s === 'waste') && d > 24 && Math.hypot(x - h.green.c[0], z - h.green.c[1]) > h.green.r + 12 &&
              Math.hypot(x - h.tee[0], z - h.tee[1]) > 20) ok = rnd() < roughP;
     if (!ok) continue;
@@ -561,7 +681,7 @@ function terrainCache(h) {
   tc.water = h.water.map(w => {
     let lo = Infinity;
     for (let i = 0; i < 48; i++) {
-      const a = i / 48 * Math.PI * 2, x = w.c[0] + Math.cos(a) * w.rx * 1.05, z = w.c[1] + Math.sin(a) * w.rz * 1.05;
+      const a = i / 48 * Math.PI * 2, [ox, oz] = rotV(Math.cos(a) * w.rx * 1.05, Math.sin(a) * w.rz * 1.05, w.rot || 0), x = w.c[0] + ox, z = w.c[1] + oz;
       if (x > tc.bounds.minX && x < tc.bounds.maxX && z > tc.bounds.minZ && z < tc.bounds.maxZ) lo = Math.min(lo, landHeight(h, tc, x, z));
     }
     return { ...w, level: (lo === Infinity ? rawBase(h, tc, w.c[0], w.c[1]) : lo) - (w.kind === 'ice' ? 0.15 : 0.5) };
@@ -612,7 +732,7 @@ export function heightAt(h, x, z, render = false) {
   const tc = terrainCache(h);
   let y = landHeight(h, tc, x, z);
   for (const w of tc.water) {
-    const e = Math.hypot((x - w.c[0]) / w.rx, (z - w.c[1]) / w.rz);
+    const [lx, lz] = ellLocal(w, x, z), e = Math.hypot(lx / w.rx, lz / w.rz);
     if (e < 1 && w.isle) {
       // island: land inside isle.r, a short beach down into the water around it
       const di = Math.hypot(x - w.isle.c[0], z - w.isle.c[1]);
@@ -860,10 +980,16 @@ export const CLUB_DISTANCES = CLUBS.map(c => {
   return { carry: r.land.z, total: r.stop.z };
 });
 
-export function pickClub(h, ballPos, onGreen) {
+export function pickClub(h, ballPos, onGreen, target = null) {
   if (onGreen) return CLUBS.length - 1;
   const d = Math.hypot(h.pin[0] - ballPos.x, h.pin[1] - ballPos.z);
   if (d < 12) return CLUBS.length - 1;
+  if (target && !target.pin) {
+    // laying up to a point round a dogleg: the longest club that won't run through it
+    const dt = Math.hypot(target.x - ballPos.x, target.z - ballPos.z);
+    for (let i = 0; i < CLUBS.length - 1; i++) if (CLUB_DISTANCES[i].total <= dt * 1.04) return i;
+    return CLUBS.length - 2;
+  }
   for (let i = CLUBS.length - 2; i >= 0; i--) {
     if (CLUB_DISTANCES[i].total >= d * 0.97) return i;
   }

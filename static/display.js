@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor,
-  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor,
+  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine,
 } from './course.js';
 
 const $ = (id) => document.getElementById(id);
@@ -161,10 +161,12 @@ function buildHole(h) {
     if (w.isle) {
       // ellipse with a round hole for the island (shape is in x/y, then laid flat: y -> -z)
       const sh = new THREE.Shape(); sh.absellipse(0, 0, w.rx * 1.02, w.rz * 1.02, 0, Math.PI * 2, false);
-      const hole = new THREE.Path(); hole.absarc(w.isle.c[0] - w.c[0], -(w.isle.c[1] - w.c[1]), w.isle.r - 0.6, 0, Math.PI * 2, true);
+      const [ilx, ilz] = ellLocal(w, w.isle.c[0], w.isle.c[1]);       // island centre in the ellipse's own frame
+      const hole = new THREE.Path(); hole.absarc(ilx, -ilz, w.isle.r - 0.6, 0, Math.PI * 2, true);
       sh.holes.push(hole);
       g = new THREE.ShapeGeometry(sh, 64).rotateX(-Math.PI / 2);
     } else g = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(w.rx * 1.02, 1, w.rz * 1.02);
+    if (w.rot) g.rotateY(w.rot);                                           // bent holes turn their water too
     const wm = w.kind === 'lava' ? mat(0xff5a1e, { emissive: 0xff3a0a, emissiveIntensity: 1.3, roughness: 0.55 })
       : w.kind === 'ice' ? mat(0xdaf0fa, { roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.92 })
       : mat(0x3b8fd8, { roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.85 });
@@ -376,9 +378,13 @@ function setGolferAlpha(gf, a) {
   if (Math.abs((gf.alpha ?? 1) - a) < 0.005) return;
   gf.alpha = a;
   const solid = a > 0.995;
+  // Opaque materials compile with alpha forced to 1, so switching transparency needs a recompile.
+  const flip = gf.solid !== solid;
+  gf.solid = solid;
   gf.group.traverse((o) => {
     if (!o.isMesh) return;
     o.material.transparent = !solid; o.material.opacity = a; o.material.depthWrite = solid;
+    if (flip) o.material.needsUpdate = true;
     o.castShadow = solid;
   });
 }
@@ -387,7 +393,7 @@ function setGolferAlpha(gf, a) {
 function placeGolfer(gf, pos, aim, putter) {
   const d = dirOf(aim);
   const f = v3(-d.z, 0, d.x);               // facing the ball, target on the golfer's left
-  const stand = putter ? 0.55 : 0.75;
+  const stand = 0.75;                       // = club head reach in makeGolfer (pivot z 0.15 + head z 0.6), so the club meets the ball
   const gx = pos.x - f.x * stand, gz = pos.z - f.z * stand;
   gf.group.position.set(gx, Math.min(heightAt(G.hole, gx, gz), heightAt(G.hole, pos.x, pos.z)), gz);
   gf.group.rotation.y = Math.atan2(f.x, f.z);
@@ -1034,8 +1040,10 @@ function nextTurn() {
   for (const r of live) if (distToPin(r.pos) > distToPin(cur.pos) + 0.01) cur = r;
   if (G.cur && G.cur !== cur) G.cur.golfer.group.visible = false;
   G.cur = cur;
-  G.aim = Math.atan2(G.hole.pin[0] - cur.pos.x, G.hole.pin[1] - cur.pos.z);
-  G.clubIdx = pickClub(G.hole, cur.pos, surfaceAt(G.hole, cur.pos.x, cur.pos.z) === 'green' || surfaceAt(G.hole, cur.pos.x, cur.pos.z) === 'fringe');
+  // Aim along the hole: straight at the pin when it's in reach and in view, else round the dogleg.
+  const tgt = playLine(G.hole, cur.pos, CLUB_DISTANCES[0].total);
+  G.aim = Math.atan2(tgt.x - cur.pos.x, tgt.z - cur.pos.z);
+  G.clubIdx = pickClub(G.hole, cur.pos, surfaceAt(G.hole, cur.pos.x, cur.pos.z) === 'green' || surfaceAt(G.hole, cur.pos.x, cur.pos.z) === 'fringe', tgt);
   G.turnId++;
   golferReset(cur.golfer);
   placeGolfer(cur.golfer, cur.pos, G.aim, CLUBS[G.clubIdx].putter);
@@ -1596,8 +1604,10 @@ function updateCamera(dt) {
       const pv = previewHole && PREVIEW.get('view');
       if (pv === 'tee' || pv === 'green') {
         const at = pv === 'tee' ? tee : pin;
-        tPos.copy(at).addScaledVector(holeDir, pv === 'tee' ? -14 : -55); tPos.y = at.y + (pv === 'tee' ? 6 : 16);
-        tLook.copy(pv === 'tee' ? tee.clone().addScaledVector(holeDir, 120) : pin);
+        if (!h._teeDir) { const t = playLine(h, { x: h.tee[0], z: h.tee[1] }, CLUB_DISTANCES[0].total); h._teeDir = v3(t.x - h.tee[0], 0, t.z - h.tee[1]).normalize(); }
+        const dir = pv === 'tee' ? h._teeDir : holeDir;          // tee view looks down the first leg of a dogleg
+        tPos.copy(at).addScaledVector(dir, pv === 'tee' ? -14 : -55); tPos.y = at.y + (pv === 'tee' ? 6 : 16);
+        tLook.copy(pv === 'tee' ? tee.clone().addScaledVector(dir, 120) : pin);
         k = 50; break;
       }
       const t = performance.now() / 1000 * 0.05;
@@ -1727,7 +1737,9 @@ function frame(now) {
   updateFaceMeter(now);
   for (const r of G.roster) {
     updateGolfer(r.golfer, dt);
-    const target = r === G.cur && (G.aimHeld || G.padHeld) && G.phase === 'aim' ? 0.3 : 1;   // fade while aiming or holding the swing pad
+    // fade while aiming, holding the pad, and through the whole swing (incl. the follow-through after launch)
+    const swinging = G.phase === 'swing' || (G.phase === 'flight' && G.flightT < 1);
+    const target = r === G.cur && (((G.aimHeld || G.padHeld) && G.phase === 'aim') || swinging) ? 0.3 : 1;
     setGolferAlpha(r.golfer, (r.golfer.alpha ?? 1) + (target - (r.golfer.alpha ?? 1)) * Math.min(1, rdt * 12));
     const gy = groundY(r.pos.x, r.pos.z);
     if (!(G.phase === 'flight' && r === G.cur)) {

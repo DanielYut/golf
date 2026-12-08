@@ -106,6 +106,62 @@ The host picks a course on their phone in the lobby (and again on the final scre
 | Grand Tour | | All 28 holes |
 | Quick 3 / Random 9 | | 3 or 9 random holes from every course |
 
+## Hole maps
+
+The minimap of every hole (tee at the bottom, green at the top):
+
+<table>
+<tr><th colspan="4">Greenfield Park</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole01.png" width="150" alt="Meadow Opener"><br><b>1. Meadow Opener</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole02.png" width="150" alt="Lake Hop"><br><b>2. Lake Hop</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole03.png" width="150" alt="Long Winding"><br><b>3. Long Winding</b><br>Par 5</td>
+<td align="center"><img src="docs/minimaps/hole04.png" width="150" alt="Sandy Short"><br><b>4. Sandy Short</b><br>Par 3</td>
+</tr>
+<tr><th colspan="4">Sun Mesa</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole05.png" width="150" alt="Oasis Island"><br><b>5. Oasis Island</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole06.png" width="150" alt="Mesa Drop"><br><b>6. Mesa Drop</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole07.png" width="150" alt="Dry Wash"><br><b>7. Dry Wash</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole08.png" width="150" alt="Sidewinder"><br><b>8. Sidewinder</b><br>Par 5</td>
+</tr>
+<tr><th colspan="4">Maple Ridge</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole09.png" width="150" alt="Punchbowl"><br><b>9. Punchbowl</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole10.png" width="150" alt="Twin Creeks"><br><b>10. Twin Creeks</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole11.png" width="150" alt="Summit"><br><b>11. Summit</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole12.png" width="150" alt="Lakeside Bend"><br><b>12. Lakeside Bend</b><br>Par 5</td>
+</tr>
+<tr><th colspan="4">Gale Coast</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole13.png" width="150" alt="Pot Luck"><br><b>13. Pot Luck</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole14.png" width="150" alt="Sea Cliff"><br><b>14. Sea Cliff</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole15.png" width="150" alt="Humps & Hollows"><br><b>15. Humps &amp; Hollows</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole16.png" width="150" alt="Home Stretch"><br><b>16. Home Stretch</b><br>Par 5</td>
+</tr>
+<tr><th colspan="4">Frost Peak</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole17.png" width="150" alt="Ice Rink"><br><b>17. Ice Rink</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole18.png" width="150" alt="Avalanche"><br><b>18. Avalanche</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole19.png" width="150" alt="Glacier Run"><br><b>19. Glacier Run</b><br>Par 5</td>
+<td align="center"><img src="docs/minimaps/hole20.png" width="150" alt="Snow Globe"><br><b>20. Snow Globe</b><br>Par 3</td>
+</tr>
+<tr><th colspan="4">Ember Isle</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole21.png" width="150" alt="Lava Moat"><br><b>21. Lava Moat</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole22.png" width="150" alt="Caldera"><br><b>22. Caldera</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole23.png" width="150" alt="Obsidian Flow"><br><b>23. Obsidian Flow</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole24.png" width="150" alt="Eruption"><br><b>24. Eruption</b><br>Par 5</td>
+</tr>
+<tr><th colspan="4">Sakura Garden</th></tr>
+<tr>
+<td align="center"><img src="docs/minimaps/hole25.png" width="150" alt="Koi Pond"><br><b>25. Koi Pond</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole26.png" width="150" alt="Stone Bridge"><br><b>26. Stone Bridge</b><br>Par 4</td>
+<td align="center"><img src="docs/minimaps/hole27.png" width="150" alt="Zen Garden"><br><b>27. Zen Garden</b><br>Par 3</td>
+<td align="center"><img src="docs/minimaps/hole28.png" width="150" alt="Temple Path"><br><b>28. Temple Path</b><br>Par 5</td>
+</tr>
+</table>
+
 ## Course features
 
 - **Terrain**: rolling hills, uphill/downhill holes, raised tee boxes, bunkers set in bowls and water in sunken basins.
@@ -118,6 +174,9 @@ The host picks a course on their phone in the lobby (and again on the final scre
 - **Effects and crowd**: impact rings, turf/sand/water/lava sprays, carry-distance tags, slow motion on full swings, crowd reactions.
 - **Fringe**: a 2.5 m collar of short grass around each green, so balls roll on and off smoothly (you can putt from it).
 - **The cup** is a real hole. A slow ball drops in, and a fast one can lip out.
+- **Doglegs and S-curves**: most par 4s and 5s bend (about 30°–55°), and the inside of each corner is tree-lined out of bounds, so you can't simply cut it.
+  The default aim follows the hole round the corner: it goes straight at the pin only when the green is in reach and the line stays clear of the trees.
+  Otherwise it aims at the farthest reachable point on the fairway and picks a club that won't run through the corner. Landing zones also avoid water and lava.
 - **Minimap** in the bottom-right corner shows the hole, every player's ball, your aim, the predicted landing spot and the live ball path.
 
 ## Adding holes
@@ -129,7 +188,9 @@ higher the green is than the tee (`rise`), green height (`greenLift`), green slo
 a green tier (`tier`), bunker depth (`bunkerDepth`), tee height (`teeLift`) and hill size (`waveScale` < 1 = choppier).
 A water ellipse can have an island: `{ c, rx, rz, isle: { c: [x, z], r } }`, and `kind: 'ice'` or `kind: 'lava'`. Set `theme` to `desert`, `autumn`,
 `alpine`, `links`, `winter`, `volcano` or `sakura` (see `THEMES`), and list the hole in a `COURSES` entry so it can be picked.
-Holes run toward +z and distances are in metres.
+Lay a hole out roughly straight toward +z, then bend it with `bend: [{ s, deg }]`. Everything past `s` metres along the centre line
+(fairways, bunkers, water and islands, green, pin) turns `deg` degrees about that point (positive turns toward +x). Use several bends for an S-curve.
+Bent holes use a 32 m rough corridor instead of 38 m (override with `roughW`), so the inside of the corner is out of bounds. Distances are in metres.
 
 To look at a hole without starting a game, open `http://localhost:8000/?preview=5&view=tee` (`view` = `tee`, `green` or `orbit`; add `&fx=1` to loop the impact/landing effects).
 This page doesn't connect to the game, so it won't replace your real display.
