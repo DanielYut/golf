@@ -28,7 +28,7 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 3. 手機會跳出憑證警告，因為伺服器用的是自己產生的自簽憑證。
    Android 按「進階 → 繼續前往」，iPhone 按「顯示詳細資訊 → 造訪此網站」。
    動作感測器只能在 HTTPS 下使用，所以這一步省不掉。
-4. 第一個加入的玩家是主持人，按 **Start Game** 開始。
+4. 第一個加入的玩家是主持人，在手機上按 **開始遊戲**。
 
 手機連不上的話，請在 Windows 防火牆允許 Python 使用私人網路（連接埠 8000 和 8443）。
 
@@ -48,7 +48,7 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 - **推桿**沒有側旋，所以擊球面改成決定**出球方向**：
   擊球面每開或關 1°，球就往右推或往左拉約 0.6°（最多 5°）。推桿時要保持擊球面方正。
 - 瞄準按鈕下方的握桿提示會告訴你手機拿得對不對（要直立，像握桿一樣）。
-- **🧭 Hold & turn**：按住這個按鈕，左右轉動身體或手機來瞄準。
+- **🧭 按住轉向**：按住這個按鈕，左右轉動身體或手機來瞄準。
 - **觸控模式**（備用，電腦瀏覽器也能用）：在按鈕上往下拖決定力道，放開就擊球。拖的時候往旁邊偏會讓球轉彎。
 - ◀ ▶ 用來瞄準，‹ › 用來換球桿。每一桿都會自動選好球桿。
 - 手機的 ⚙ 可以調整靈敏度。全力揮桿卻打不遠的話，把它調高。
@@ -68,7 +68,7 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
    不需要 client secret。
 3. 如果登入用的 Spotify 帳號不是建立 App 的那個，要在 App 的 **User Management** 加入該帳號。
    開發模式的 App 只有名單上的使用者能用。
-4. 重新啟動 `python server.py`，在大廳按 **🎵 Connect Spotify** 並同意授權。
+4. 重新啟動 `python server.py`，在大廳按 **🎵 連接 Spotify** 並同意授權。
 5. 在 Spotify App 開始播放音樂。
 
 登入資料存在 `.spotify_token.json`，請勿外流，刪掉它就等於登出。
@@ -88,73 +88,73 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 
 ## 球場
 
-主持人在大廳用手機選球場（在結束畫面按 **Play again** 之前也能再選一次）：
+主持人在大廳用手機選球場（打完後在結束畫面按 **再玩一次** 之前也能重新選）：
 
 | 球場 | 風格 | 球洞 |
 |---|---|---|
-| Greenfield Park | 草原 | Meadow Opener（4）、Lake Hop（3）、Long Winding（5）、Sandy Short（3） |
-| Sun Mesa | 沙漠：沒有長草區，改成荒地，有棕櫚樹和仙人掌 | Oasis Island（3，島嶼果嶺）、Mesa Drop（4，發球台在高台上）、Dry Wash（4，球道中間有一條沙溝）、Sidewinder（5，S 型彎道加綠洲池塘） |
-| Maple Ridge | 秋天森林／高山 | Punchbowl（4，果嶺在窪地裡）、Twin Creeks（4，要越過兩條小溪）、Summit（3，發球台比果嶺高約 20 公尺）、Lakeside Bend（5，可以越過湖面抄近路） |
-| Gale Coast | 海濱林克斯：樹很少、地面起伏、深壺型沙坑、風 ×1.8 | Pot Luck（4）、Sea Cliff（3，果嶺旁就是大海）、Humps & Hollows（4）、Home Stretch（5，果嶺前有一條小溪） |
-| Frost Peak | 冬天：雪地、積雪的松樹、結冰的湖面是**冰**（可以打，球會滑） | Ice Rink（3）、Avalanche（4，陡下坡的狗腿洞）、Glacier Run（5，冰湖捷徑）、Snow Globe（3，被雪堆圍住的高起果嶺） |
-| Ember Isle | 火山：黑沙、**熔岩**障礙（跟水一樣：罰 1 桿重打）、地平線上有一座火山 | Lava Moat（3，島嶼果嶺）、Caldera（4，果嶺在火山口裡，有熔岩河）、Obsidian Flow（4，繞過熔岩湖的狗腿洞）、Eruption（5，上坡越過兩條熔岩流） |
-| Sakura Garden | 櫻花、錦鯉池、耙紋沙地、微風 | Koi Pond（3）、Stone Bridge（4，要越過溪流）、Zen Garden（3，到處都是沙）、Temple Path（5，上坡打到雙層果嶺） |
-| Grand Tour | | 全部 28 洞 |
-| Quick 3 / Random 9 | | 從所有球場隨機選 3 或 9 洞 |
+| 綠野公園 | 草原 | 草原開場（4）、跳湖（3）、蜿蜒長路（5）、沙坑短洞（3） |
+| 烈日高台 | 沙漠：沒有長草區，改成荒地，有棕櫚樹和仙人掌 | 綠洲島（3，島嶼果嶺）、高台直落（4，發球台在高台上）、乾河溝（4，球道中間有一條沙溝）、蛇行彎道（5，S 型彎道加綠洲池塘） |
+| 楓葉山脊 | 秋天森林／高山 | 碗形果嶺（4，果嶺在窪地裡）、雙溪（4，要越過兩條小溪）、山頂（3，發球台比果嶺高約 20 公尺）、湖畔彎道（5，可以越過湖面抄近路） |
+| 疾風海岸 | 海濱林克斯：樹很少、地面起伏、深壺型沙坑、風 ×1.8 | 壺坑碰運氣（4）、海崖（3，果嶺旁就是大海）、丘與窪（4）、最後衝刺（5，果嶺前有一條小溪） |
+| 霜雪峰 | 冬天：雪地、積雪的松樹、結冰的湖面是**冰**（可以打，球會滑） | 溜冰場（3）、雪崩（4，陡下坡的狗腿洞）、冰河滑道（5，冰湖捷徑）、雪花球（3，被雪堆圍住的高起果嶺） |
+| 餘燼島 | 火山：黑沙、**熔岩**障礙（跟水一樣：罰 1 桿重打）、地平線上有一座火山 | 熔岩護城河（3，島嶼果嶺）、火山口（4，果嶺在火山口裡，有熔岩河）、黑曜石流（4，繞過熔岩湖的狗腿洞）、火山爆發（5，上坡越過兩條熔岩流） |
+| 櫻花庭園 | 櫻花、錦鯉池、耙紋沙地、微風 | 錦鯉池（3）、石橋（4，要越過溪流）、禪庭（3，到處都是沙）、參道（5，上坡打到雙層果嶺） |
+| 全場巡禮 | | 全部 28 洞 |
+| 快速 3 洞／隨機 9 洞 | | 從所有球場隨機選 3 或 9 洞 |
 
 ## 球洞地圖
 
 每一洞的小地圖（發球台在下、果嶺在上）：
 
 <table>
-<tr><th colspan="4">Greenfield Park</th></tr>
+<tr><th colspan="4">綠野公園</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole01.png" width="150" alt="Meadow Opener"><br><b>1. Meadow Opener</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole02.png" width="150" alt="Lake Hop"><br><b>2. Lake Hop</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole03.png" width="150" alt="Long Winding"><br><b>3. Long Winding</b><br>5 桿</td>
-<td align="center"><img src="docs/minimaps/hole04.png" width="150" alt="Sandy Short"><br><b>4. Sandy Short</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole01.png" width="150" alt="草原開場"><br><b>1. 草原開場</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole02.png" width="150" alt="跳湖"><br><b>2. 跳湖</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole03.png" width="150" alt="蜿蜒長路"><br><b>3. 蜿蜒長路</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole04.png" width="150" alt="沙坑短洞"><br><b>4. 沙坑短洞</b><br>3 桿</td>
 </tr>
-<tr><th colspan="4">Sun Mesa</th></tr>
+<tr><th colspan="4">烈日高台</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole05.png" width="150" alt="Oasis Island"><br><b>5. Oasis Island</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole06.png" width="150" alt="Mesa Drop"><br><b>6. Mesa Drop</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole07.png" width="150" alt="Dry Wash"><br><b>7. Dry Wash</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole08.png" width="150" alt="Sidewinder"><br><b>8. Sidewinder</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole05.png" width="150" alt="綠洲島"><br><b>5. 綠洲島</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole06.png" width="150" alt="高台直落"><br><b>6. 高台直落</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole07.png" width="150" alt="乾河溝"><br><b>7. 乾河溝</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole08.png" width="150" alt="蛇行彎道"><br><b>8. 蛇行彎道</b><br>5 桿</td>
 </tr>
-<tr><th colspan="4">Maple Ridge</th></tr>
+<tr><th colspan="4">楓葉山脊</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole09.png" width="150" alt="Punchbowl"><br><b>9. Punchbowl</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole10.png" width="150" alt="Twin Creeks"><br><b>10. Twin Creeks</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole11.png" width="150" alt="Summit"><br><b>11. Summit</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole12.png" width="150" alt="Lakeside Bend"><br><b>12. Lakeside Bend</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole09.png" width="150" alt="碗形果嶺"><br><b>9. 碗形果嶺</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole10.png" width="150" alt="雙溪"><br><b>10. 雙溪</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole11.png" width="150" alt="山頂"><br><b>11. 山頂</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole12.png" width="150" alt="湖畔彎道"><br><b>12. 湖畔彎道</b><br>5 桿</td>
 </tr>
-<tr><th colspan="4">Gale Coast</th></tr>
+<tr><th colspan="4">疾風海岸</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole13.png" width="150" alt="Pot Luck"><br><b>13. Pot Luck</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole14.png" width="150" alt="Sea Cliff"><br><b>14. Sea Cliff</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole15.png" width="150" alt="Humps & Hollows"><br><b>15. Humps &amp; Hollows</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole16.png" width="150" alt="Home Stretch"><br><b>16. Home Stretch</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole13.png" width="150" alt="壺坑碰運氣"><br><b>13. 壺坑碰運氣</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole14.png" width="150" alt="海崖"><br><b>14. 海崖</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole15.png" width="150" alt="丘與窪"><br><b>15. 丘與窪</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole16.png" width="150" alt="最後衝刺"><br><b>16. 最後衝刺</b><br>5 桿</td>
 </tr>
-<tr><th colspan="4">Frost Peak</th></tr>
+<tr><th colspan="4">霜雪峰</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole17.png" width="150" alt="Ice Rink"><br><b>17. Ice Rink</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole18.png" width="150" alt="Avalanche"><br><b>18. Avalanche</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole19.png" width="150" alt="Glacier Run"><br><b>19. Glacier Run</b><br>5 桿</td>
-<td align="center"><img src="docs/minimaps/hole20.png" width="150" alt="Snow Globe"><br><b>20. Snow Globe</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole17.png" width="150" alt="溜冰場"><br><b>17. 溜冰場</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole18.png" width="150" alt="雪崩"><br><b>18. 雪崩</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole19.png" width="150" alt="冰河滑道"><br><b>19. 冰河滑道</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole20.png" width="150" alt="雪花球"><br><b>20. 雪花球</b><br>3 桿</td>
 </tr>
-<tr><th colspan="4">Ember Isle</th></tr>
+<tr><th colspan="4">餘燼島</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole21.png" width="150" alt="Lava Moat"><br><b>21. Lava Moat</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole22.png" width="150" alt="Caldera"><br><b>22. Caldera</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole23.png" width="150" alt="Obsidian Flow"><br><b>23. Obsidian Flow</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole24.png" width="150" alt="Eruption"><br><b>24. Eruption</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole21.png" width="150" alt="熔岩護城河"><br><b>21. 熔岩護城河</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole22.png" width="150" alt="火山口"><br><b>22. 火山口</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole23.png" width="150" alt="黑曜石流"><br><b>23. 黑曜石流</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole24.png" width="150" alt="火山爆發"><br><b>24. 火山爆發</b><br>5 桿</td>
 </tr>
-<tr><th colspan="4">Sakura Garden</th></tr>
+<tr><th colspan="4">櫻花庭園</th></tr>
 <tr>
-<td align="center"><img src="docs/minimaps/hole25.png" width="150" alt="Koi Pond"><br><b>25. Koi Pond</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole26.png" width="150" alt="Stone Bridge"><br><b>26. Stone Bridge</b><br>4 桿</td>
-<td align="center"><img src="docs/minimaps/hole27.png" width="150" alt="Zen Garden"><br><b>27. Zen Garden</b><br>3 桿</td>
-<td align="center"><img src="docs/minimaps/hole28.png" width="150" alt="Temple Path"><br><b>28. Temple Path</b><br>5 桿</td>
+<td align="center"><img src="docs/minimaps/hole25.png" width="150" alt="錦鯉池"><br><b>25. 錦鯉池</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole26.png" width="150" alt="石橋"><br><b>26. 石橋</b><br>4 桿</td>
+<td align="center"><img src="docs/minimaps/hole27.png" width="150" alt="禪庭"><br><b>27. 禪庭</b><br>3 桿</td>
+<td align="center"><img src="docs/minimaps/hole28.png" width="150" alt="參道"><br><b>28. 參道</b><br>5 桿</td>
 </tr>
 </table>
 
@@ -193,7 +193,7 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 發球台高度（`teeLift`）和丘陵大小（`waveScale`，小於 1 會更崎嶇）。
 水池橢圓可以有小島：`{ c, rx, rz, isle: { c: [x, z], r } }`，也可以設定 `kind: 'ice'` 或 `kind: 'lava'`。
 `theme` 可設為 `desert`、`autumn`、`alpine`、`links`、`winter`、`volcano` 或 `sakura`（見 `THEMES`），
-再把球洞加進 `COURSES` 的某個項目，才能在大廳選到。
+再把球洞加進 `COURSES` 的某個項目，才能在大廳選到；名稱要顯示中文的話，在 `static/i18n.js` 加上它的翻譯。
 球洞先沿 +z 方向畫成大致直線，再用 `bend: [{ s, deg }]` 把它彎起來：沿中心線 `s` 公尺之後的所有東西
 （球道、沙坑、水池與小島、果嶺、旗桿）都會繞那一點轉 `deg` 度（正數往 +x 轉），可以設多個做成 S 型。
 有彎的球洞，長草區寬度會從 38 公尺縮成 32 公尺（可用 `roughW` 自訂），讓彎角內側變成界外。距離單位是公尺。
@@ -202,10 +202,10 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 它們會在彎曲之後才計算位置，所以放在彎角的東西永遠在彎角上。
 
 - `props: [{ k: 'windmill', s: 150, off: 0, size: 1, yaw: 0 }]`：障礙物，有真的碰撞（球會彈開），
-  種類有 `rock`、`boulder`、`butte`（沙漠石柱）、`wall`（石牆）、`windmill`、`barn`、`cabin`、`lighthouse`、
-  `igloo`、`snowman`、`volcano`、`spire`（黑曜石尖柱）、`pagoda`（五重塔）、`torii`（鳥居，球可以從中間滾過去）、`lantern`（石燈籠）、
-  `hay`（乾草捆）、`cow`、`scarecrow`、`balloon`（熱氣球，浮在約 20 公尺高，只有高球會打到）、`arch`（沙漠石拱門，可以穿過去）、
-  `saguaro`（巨柱仙人掌）、`cairn`（石堆）、`pumpkins`、`logpile`、`boat`、`ruins`（石柱遺跡）、`crystal`（冰晶）、`skilift`（滑雪纜車）、
+  種類有 `rock`（石頭）、`boulder`（巨石）、`butte`（沙漠石柱）、`wall`（石牆）、`windmill`（風車）、`barn`（穀倉）、`cabin`（小木屋）、`lighthouse`（燈塔）、
+  `igloo`（冰屋）、`snowman`（雪人）、`volcano`（火山）、`spire`（黑曜石尖柱）、`pagoda`（五重塔）、`torii`（鳥居，球可以從中間滾過去）、`lantern`（石燈籠）、
+  `hay`（乾草捆）、`cow`（乳牛）、`scarecrow`（稻草人）、`balloon`（熱氣球，浮在約 20 公尺高，只有高球會打到）、`arch`（沙漠石拱門，可以穿過去）、
+  `saguaro`（巨柱仙人掌）、`cairn`（石堆）、`pumpkins`（南瓜）、`logpile`（木柴堆）、`boat`（小船）、`ruins`（石柱遺跡）、`crystal`（冰晶）、`skilift`（滑雪纜車）、
   `geyser`（間歇泉，大約每 10 秒噴發一次）、`lavarock`（發光熔岩石）、`bamboo`（竹林）、`bell`（鐘樓）。
   碰撞形狀定義在 `PROP_KINDS`。
 - `routes: [{ pts: [[s, off], ...], fw: 16 }]`：另一條球道（周圍會長出長草區），用來做分岔球道、切彎捷徑、繞路。
