@@ -14,7 +14,7 @@
 </tr>
 </table>
 
-![七座球場、七種風格](docs/screenshots/courses.png)
+![八座球場、八種風格](docs/screenshots/courses.png)
 
 ## 執行
 

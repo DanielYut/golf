@@ -3193,7 +3193,7 @@ if (previewHole) {
   G.hole = HOLES[previewHole - 1] || HOLES[0];
   buildHole(G.hole);
   $('lobby').classList.remove('on'); $('hud').classList.add('on');
-  $('hiHole').textContent = `Hole ${previewHole} · Par ${G.hole.par}`; $('hiLie').textContent = G.hole.name;
+  $('hiHole').textContent = tl('Hole {n} · Par {p}', { n: previewHole, p: G.hole.par }); $('hiLie').textContent = tl(G.hole.name);
   if (PREVIEW.get('fx')) {   // effects demo: impact at the tee + landings ahead, repeating
     const demo = () => {
       const h = G.hole, d = dirOf(Math.atan2(h.pin[0] - h.tee[0], h.pin[1] - h.tee[1]));

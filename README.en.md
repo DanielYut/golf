@@ -6,16 +6,16 @@ A party golf game for a big screen where each player's **phone is the golf club*
 The PC/TV shows a 3D course, and players scan a QR code to join. They swing their
 phone like a club, and the gyroscope measures the swing.
 
-![Mid-swing: the big screen shows the clubface angle live](docs/screenshots/swing.png)
+![Mid-swing: the big screen shows the clubface angle live](docs/screenshots/en/swing.png)
 
 <table>
 <tr>
-<td><img src="docs/screenshots/putting.png" alt="Putting: the grid and arrows show the green's slope"></td>
-<td width="200"><img src="docs/screenshots/phone.png" alt="Phone controller" width="190"></td>
+<td><img src="docs/screenshots/en/putting.png" alt="Putting: the grid and arrows show the green's slope"></td>
+<td width="200"><img src="docs/screenshots/en/phone.png" alt="Phone controller" width="190"></td>
 </tr>
 </table>
 
-![Seven courses, seven themes](docs/screenshots/courses.png)
+![Eight courses, eight themes](docs/screenshots/en/courses.png)
 
 ## Run
 
