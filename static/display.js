@@ -3106,8 +3106,11 @@ function banner(title, sub = '', ms = 2000, color = '#fff') {
 let previewWant = null;
 function previewCourse() {
   const C = COURSES[G.courseIdx];
-  if (G.phase !== 'lobby' || !C.holes) return;
-  const h = previewWant = HOLES[C.holes[0]];
+  if (G.phase !== 'lobby') return;
+  // a single course shows its first hole; the mixed ones (Grand Tour, random rounds) a random hole each time
+  const mixed = !C.holes || C.holes.length > 4;
+  const pool = HOLES.filter(x => x !== G.hole && x !== previewWant);
+  const h = previewWant = mixed ? pool[Math.floor(Math.random() * pool.length)] : HOLES[C.holes[0]];
   prepareGroundSoon(h, () => {
     if (previewWant !== h || G.phase !== 'lobby' || G.hole === h) return;
     G.hole = h; buildHole(h); warmUp();
