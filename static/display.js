@@ -2358,9 +2358,12 @@ const toPlayer = (id, msg) => rtcHost?.send('p:' + id, msg) || (ws?.readyState =
 function setRoom(code, qr) {
   ROOM = code;
   $('qr').src = qr ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr) : `/qr.svg?room=${ROOM}`;
-  if (!WATCH) history.replaceState(null, '', `/?room=${ROOM}&mode=${MODE}`);   // a reload reopens this room
+  setRoomUrl();
   refreshRoomLine();
 }
+
+/** A reload reopens this room (once a mode is picked: a room opened on the press alone stays out of the URL). */
+function setRoomUrl() { if (!WATCH && modeSet && ROOM) history.replaceState(null, '', `/?room=${ROOM}&mode=${MODE}`); }
 
 function refreshRoomLine() {
   const el = $('roomLine');
@@ -2486,6 +2489,7 @@ function viewerLanded() {
 function showModePick(err = '') {
   $('lobby').classList.remove('on');
   $('modePick').classList.remove('busy');
+  modeSet = false;
   $('modePick').classList.add('on');
   slideCourseIn('pickBrand');
   $('pickErr').textContent = err;
@@ -2494,19 +2498,25 @@ function showModePick(err = '') {
 }
 // The lobby opens once the server has given the room its number and QR code, so they appear together
 // with the rest of the panel instead of popping in a moment later (at most a short wait, then it opens anyway).
-let lobbyWait = 0;
+// The start panel slides out on the click and the lobby's slides in as soon as the room is there (the
+// connection is already opened on the press itself), so it reads as one movement, not a pause.
+let lobbyWait = 0, leaveT = 0, modeSet = !!ROOM;
+const LEAVE_MS = 200;
 function startMode(mode) {
-  MODE = mode;
+  MODE = mode; modeSet = true;
   refreshRoomLine();
   clearTimeout(lobbyWait);
   lobbyWait = setTimeout(showLobby, 2000);
   if (!$('modePick').classList.contains('on')) showLobby();   // opened straight from a link: nothing to wait behind
-  else $('modePick').classList.add('busy');
-  connect();
+  else { $('modePick').classList.add('busy'); leaveT = performance.now(); }
+  if (!ws || ws.readyState > 1) connect();
+  else if (ROOM) { setRoomUrl(); roomReady(); }              // opened on the press: the room is already here
 }
 function showLobby() {
   clearTimeout(lobbyWait);
   if ($('lobby').classList.contains('on') || G.phase !== 'lobby') return;
+  const wait = $('modePick').classList.contains('busy') ? LEAVE_MS - (performance.now() - leaveT) : 0;
+  if (wait > 0) { lobbyWait = setTimeout(showLobby, wait); return; }   // let the start panel finish leaving
   $('modePick').classList.remove('on', 'busy');
   $('lobby').classList.add('on');
   slideCourseIn();                                   // the course name comes in with the lobby, as on a new pick
@@ -2517,6 +2527,7 @@ function roomReady() {
   const img = $('qr');
   (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(showLobby);
 }
+for (const id of ['mLocal', 'mOnline']) $(id).addEventListener('pointerdown', () => { if (!ws && !WATCH) connect(); });
 $('mLocal').onclick = () => { unlockAudio(); startMode('local'); };
 $('mOnline').onclick = () => { unlockAudio(); startMode('online'); };
 $('mJoin').onclick = () => {
