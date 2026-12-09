@@ -52,15 +52,15 @@
 
   /* ---- join */
   #sJoin { padding: 20px 18px; justify-content: center; gap: 18px; }
-  .brand { text-align: center; }
-  .brand .logo { font-size: 44px; line-height: 1; }
-  .brand h1 { margin: 6px 0 4px; font-size: 26px; }
+  .brand { margin: 0 0 6px; font-size: 38px; font-weight: 900; line-height: 1.15; text-align: center; letter-spacing: .01em;
+           text-shadow: 0 2px 12px rgba(0,0,0,.3); }
   .card { background: rgba(10,30,19,.55); border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px;
           display: flex; flex-direction: column; gap: 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .field { display: flex; flex-direction: column; gap: 7px; }
   .lbl { font-size: 13px; font-weight: 700; letter-spacing: .06em; color: rgba(255,255,255,.62); padding-left: 2px; }
-  #roomIn { font-size: 30px; font-weight: 900; letter-spacing: .3em; text-align: center; padding: 12px; }
-  #scanBtn { font-size: 17px; padding: 12px; background: transparent; border-style: dashed; border-color: rgba(159,240,180,.55); color: var(--mint); }
+  .roomRow { display: flex; gap: 8px; }
+  #roomIn { flex: 1; min-width: 0; font-size: 30px; font-weight: 900; letter-spacing: .3em; text-align: center; padding: 12px; }
+  #scanBtn { flex: none; width: 30%; font-size: 17px; padding: 0 8px; background: rgba(159,240,180,.1); border-color: rgba(159,240,180,.55); color: var(--mint); }
   #roomField, #sJoin.askRoom #roomFixed, #sJoin:not(.askRoom) #scanBtn { display: none; }
   #sJoin.askRoom #roomField { display: flex; }
   #roomFixed { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
@@ -69,7 +69,6 @@
   #roomShow { flex: 1; font-size: 26px; font-weight: 900; letter-spacing: .18em; color: var(--mint); }
   #roomChange { padding: 8px 12px; font-size: 15px; background: transparent; }
   #nameIn { text-align: center; }
-  #sJoin .note { padding: 0 8px; }
 
   /* ---- QR scanner (fills in the room number) */
   #scanner { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center;
@@ -147,16 +146,14 @@
 <body>
   <!-- Join -->
   <div class="screen on" id="sJoin">
-    <div class="brand">
-      <div class="logo">⛳</div>
-      <h1>Pocket Swing Golf</h1>
-      <div class="sub">Your phone is the club!</div>
-    </div>
+    <h1 class="brand">Pocket Swing Golf</h1>
     <div class="card">
       <div class="field" id="roomField">
         <div class="lbl">Room number</div>
-        <input type="text" id="roomIn" maxlength="8" inputmode="numeric" placeholder="····" autocomplete="off">
-        <button id="scanBtn" type="button">📷 Scan QR code</button>
+        <div class="roomRow">
+          <input type="text" id="roomIn" maxlength="8" inputmode="numeric" placeholder="····" autocomplete="off">
+          <button id="scanBtn" type="button">Scan</button>
+        </div>
       </div>
       <div id="roomFixed">
         <div class="lbl">Room</div>
@@ -173,7 +170,6 @@
     <div id="secureWarn" class="warn" style="display:none" data-i18n="@secure">
       This page isn't on HTTPS, so motion sensors are disabled. You can still play with touch swipes.
     </div>
-    <div class="note" data-i18n="@tip">Tip: Use a wrist strap or grip firmly – swing with care and keep clear of people and TVs!</div>
   </div>
 
   <!-- QR scanner (fills in the room number) -->
