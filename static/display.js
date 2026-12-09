@@ -1501,13 +1501,6 @@ function buildHole(h) {
     }
   }
 
-  // Tee markers.
-  for (const s of [-3.5, 3.5]) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), mat(0xffffff));
-    m.position.set(h.tee[0] + s, heightAt(h, h.tee[0] + s, h.tee[1] + 1.5) + 0.15, h.tee[1] + 1.5);
-    courseGroup.add(m);
-  }
-
   // Cup + flag.
   const hp = heightAt(h, h.pin[0], h.pin[1]);
   const cup = new THREE.Group();
