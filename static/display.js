@@ -2454,10 +2454,12 @@ setTimeout(refreshOnline, 300);
 $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mJoin').click(); });
 // ← in the lobby: back to the start screen. The host's room is closed for everyone in it.
 // Done in place (no reload), so the 3D scene, the course and the compiled shaders stay ready for the next game.
-$('homeBtn').onclick = () => {
+$('homeBtn').onclick = async () => {
   if (WATCH) { replaced = true; return location.replace('/'); }   // a viewer page is a different page
   const n = [...G.players.values()].filter(p => p.connected).length;
-  if (n && !confirm(tl('Close room {code}? {n} player(s) will be disconnected.', { code: ROOM, n }))) return;
+  if (n && !await Dialog.ask(tl('Close room {code}? {n} player(s) will be disconnected.', { code: ROOM, n }),
+    { ok: 'Close room', danger: true })) return;
+  if (!ws && !ROOM) return;                              // already gone home (a second click)
   const old = ws; ws = null;
   if (old) {
     old.onmessage = null;

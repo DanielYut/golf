@@ -337,15 +337,16 @@
   // Settings
   $('gear').onclick = () => $('settings').classList.add('on');
   $('closeSettings').onclick = () => $('settings').classList.remove('on');
-  $('leaveBtn').onclick = () => {
-    if (!confirm(t('Leave this game? Your score will be removed.'))) return;
+  $('leaveBtn').onclick = async () => {
+    if (!await Dialog.ask(t('Leave this game? Your score will be removed.'), { ok: 'Leave', danger: true })) return;
+    if (!me) return;                                    // the room closed while the question was open
     wsSend({ type: 'leave' });          // the server forgets this player; joining again makes a new one
     store.set('token_' + room, null);
     toJoin(t('You left the game'), true);
   };
   $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
   $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };
-  $('modeMotion').onclick = () => { if (!motionAvailable) { alert(t('Motion sensors are not available on this device/page (HTTPS is required).')); return; } mode = 'motion'; store.set('mode', mode); updateModeUI(); };
+  $('modeMotion').onclick = () => { if (!motionAvailable) { Dialog.tell(t('Motion sensors are not available on this device/page (HTTPS is required).')); return; } mode = 'motion'; store.set('mode', mode); updateModeUI(); };
   $('modeTouch').onclick = () => { mode = 'touch'; store.set('mode', mode); updateModeUI(); };
 
   function updateModeUI() {

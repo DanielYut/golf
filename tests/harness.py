@@ -79,7 +79,6 @@ PAGE_PROBE = r"""
   const ael = window.addEventListener, rel = window.removeEventListener;
   window.addEventListener = function (t, ...a) { if (t in window.__sensors) window.__sensors[t]++; return ael.call(this, t, ...a); };
   window.removeEventListener = function (t, ...a) { if (t in window.__sensors) window.__sensors[t]--; return rel.call(this, t, ...a); };
-  window.confirm = () => true;   // tests accept every "are you sure?"
 })();
 """
 
@@ -136,6 +135,13 @@ class Tab:
 
     async def click(self, el_id):
         await self.ev(f"document.getElementById('{el_id}').click()")
+
+    async def click_confirm(self, el_id):
+        """Click a button that asks "are you sure?" in the in-game dialog, and answer yes."""
+        await self.click(el_id)
+        if not await self.wait("document.getElementById('dlg')?.classList.contains('on')", 5):
+            raise AssertionError(f"{el_id}: no confirmation dialog")
+        await self.click("dlgOk")
 
     async def pointer(self, kind, x, y):
         """Dispatch a pointer event at (x, y) on whatever element is there (touch-like, pointer id 1)."""
