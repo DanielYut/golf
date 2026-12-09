@@ -46,7 +46,10 @@ Open the URL and pick a mode:
 
 Every big screen opens its own room, so different groups can play at the same time.
 The host screen runs the game; viewer screens get every shot and fly the ball with the same physics, so they stay smooth.
-If the server restarts (for example on a redeploy), screens and phones reconnect by themselves.
+If the server restarts (for example on a redeploy), screens and phones reconnect by themselves, and everyone gets their own ball and score back.
+The ← in the lobby goes back to the start screen and closes the room (phones and viewer screens are told). Phones can quit mid-game under
+Settings → Leave game; when every player has left, the game disbands back to the lobby (also after 3 minutes with everyone disconnected).
+Tablets and phones used as a viewer screen lower their resolution and frame rate to stay cool.
 Phones, the host screen and viewer screens connect directly over WebRTC when they can, so swings skip the server; if the network blocks that, they fall back to the server.
 The big screen adjusts its render resolution to the GPU to hold about 60 fps.
 

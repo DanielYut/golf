@@ -2091,6 +2091,9 @@ function onViewer(m) {
     rtcPeer.start();
     setRoom(m.room);
     if (!m.display) banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
+  } else if (m.type === 'closed') {
+    replaced = true;
+    location.replace('/?msg=closed');
   } else if (m.type === 'noroom') {
     if (viewerJoined) { banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d'); return; }   // retry on close
     replaced = true;
@@ -2195,6 +2198,16 @@ $('mJoin').onclick = () => {
   location.href = `/watch?room=${code}`;
 };
 $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mJoin').click(); });
+// ← in the lobby: back to the start screen. The host's room is closed for everyone in it.
+$('homeBtn').onclick = () => {
+  const home = () => location.replace('/');
+  if (WATCH || !ws || ws.readyState !== 1) { replaced = true; return home(); }
+  const n = [...G.players.values()].filter(p => p.connected).length;
+  if (n && !confirm(tl('Close room {code}? {n} player(s) will be disconnected.', { code: ROOM, n }))) return;
+  replaced = true;
+  ws.onclose = home; setTimeout(home, 1500);           // go once the server has closed the room
+  ws.send(JSON.stringify({ type: 'close' }));
+};
 
 // =====================================================================  game state
 const G = {
@@ -2237,6 +2250,7 @@ function onServer(m) {
     rtcHost.handleSignal(m.from, m.data);
   } else if (m.type === 'player_joined') {
     G.players.set(m.player.id, m.player);
+    clearTimeout(G.emptyT); G.emptyT = null;
     const r = G.roster.find(p => p.id === m.player.id);
     if (r) {
       r.name = m.player.name;
@@ -2248,9 +2262,21 @@ function onServer(m) {
     if (G.phase === 'waiting') nextTurn();
     sendState(m.player.id);
     sendSync();
+  } else if (m.type === 'player_gone') {
+    const r = G.roster.find(q => q.id === m.id);
+    G.players.delete(m.id);
+    if (r) {
+      banner(`${r.name} left the game`, '', 1800, r.color);
+      removeFromRoster(r);
+    }
+    refreshLobby(); refreshRoster();
+    for (const q of G.players.values()) if (q.connected) sendState(q.id);   // host may have changed
+    sendSync();
+    checkEmpty();
   } else if (m.type === 'player_left') {
     const p = G.players.get(m.id);
     if (p) p.connected = false;
+    checkEmpty();
     refreshLobby(); refreshRoster();
     const r = G.roster.find(q => q.id === m.id);
     if (r && !r.awaySince) r.awaySince = Date.now();   // switching apps: keep their place, don't skip
@@ -2291,6 +2317,44 @@ function clearRoster() {
     disposeGolfer(r.golfer);
   }
   G.roster = [];
+}
+
+/** A player quit for good: take their ball and golfer off the course and carry on without them. */
+function removeFromRoster(r) {
+  const i = G.roster.indexOf(r);
+  if (i < 0) return;
+  G.roster.splice(i, 1);
+  for (const o of [r.ball, r.marker]) { scene.remove(o); disposeTree(o); }
+  disposeGolfer(r.golfer);
+  if (!G.roster.length) return;               // checkEmpty() ends the game
+  if (G.cur === r) {
+    // it was their turn (maybe mid-flight): drop the shot and move on to the next player
+    clearTimeout(G.timer); clearTimeout(G.awayTimer); stopDrama();
+    G.cur = null; G.liveSw = null; G.padHeld = G.aimHeld = false;
+    aimLine.visible = aimRing.visible = false;
+    if (!['intro', 'scorecard', 'final'].includes(G.phase)) { setPhase('waiting'); nextTurn(); }
+  } else if (G.phase === 'waiting') nextTurn();
+}
+
+/** No players left in a running game: end it and go back to the lobby (right away if the last one quit,
+ *  after a few minutes if everyone just disconnected and nobody came back). */
+function checkEmpty() {
+  if (G.phase === 'lobby' || WATCH) return;
+  if (!G.roster.length) return backToLobby();
+  if (hostId() == null && !G.emptyT) G.emptyT = setTimeout(() => { G.emptyT = null; if (hostId() == null) backToLobby(); }, 180000);
+}
+function backToLobby() {
+  clearTimeout(G.timer); clearTimeout(G.awayTimer); clearTimeout(G.emptyT); G.emptyT = null;
+  stopDrama();
+  clearRoster();
+  G.cur = null; G.liveSw = null; G.padHeld = G.aimHeld = false;
+  aimLine.visible = aimRing.visible = false;
+  setPhase('lobby');
+  $('hud').classList.remove('on'); $('scorecard').classList.remove('on'); $('lobby').classList.add('on');
+  previewCourse();
+  refreshLobby(); refreshRoster();
+  banner('Everyone left the game', 'Back in the lobby', 2500);
+  broadcastState();
 }
 
 function teeUp(r, i) {
@@ -3308,6 +3372,6 @@ if (previewHole) {
   refreshLobby();
   if (WATCH && !ROOM) location.href = '/';
   else if (WATCH || ROOM) { if (ROOM) $('qr').src = `/qr.svg?room=${ROOM}`; startMode(MODE); }
-  else showModePick();
+  else showModePick(QS.get('msg') === 'closed' ? tl('The host closed the room') : '');
 }
 requestAnimationFrame(frame);

@@ -50,12 +50,10 @@
           m.display ? 'Waiting for the game to start' : 'Open the display page on the big screen');
       } else if (m.type === 'noroom') {
         if (me) { $('conn').textContent = t('reconnecting…'); return; }   // was in this room: the server restarted, keep retrying
-        // wrong room number: back to the join screen
-        replaced = true; joined = false;
-        $('sGame').classList.remove('on'); $('sJoin').classList.add('on');
-        $('roomIn').style.display = '';
-        $('joinErr').textContent = t('Room {code} not found. Check the number on the big screen.', { code: room });
-        $('joinErr').style.display = 'block';
+        toJoin(t('Room {code} not found. Check the number on the big screen.', { code: room }));   // wrong room number
+      } else if (m.type === 'closed') {
+        store.set('token_' + room, null);
+        toJoin(t('The big screen closed this room'));
       } else if (m.type === 'replaced') {
         replaced = true; link.stop();
         showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
@@ -66,6 +64,17 @@
       } else if (m.type === 'music') {
         lastMusic = m; renderMusic(m);
       }
+  }
+  /** Back to the join screen (room box shown so another number can be typed), with a note. */
+  function toJoin(note) {
+    replaced = true; joined = false; me = null; state = null;
+    link.stop(); clearTimeout(reconnectT);
+    if (ws) { ws.onclose = null; try { ws.close(); } catch {} ws = null; }
+    $('settings').classList.remove('on');
+    $('sGame').classList.remove('on'); $('sJoin').classList.add('on');
+    $('roomIn').style.display = ''; $('roomIn').value = room;
+    $('joinErr').textContent = note || '';
+    $('joinErr').style.display = note ? 'block' : 'none';
   }
   const wsSend = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
   // Direct phone -> screen link (WebRTC): swings skip the server. Falls back to the WebSocket.
@@ -218,6 +227,12 @@
   // Settings
   $('gear').onclick = () => $('settings').classList.add('on');
   $('closeSettings').onclick = () => $('settings').classList.remove('on');
+  $('leaveBtn').onclick = () => {
+    if (!confirm(t('Leave this game? Your score will be removed.'))) return;
+    wsSend({ type: 'leave' });          // the server forgets this player; joining again makes a new one
+    store.set('token_' + room, null);
+    toJoin(t('You left the game'));
+  };
   $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
   $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };
   $('modeMotion').onclick = () => { if (!motionAvailable) { alert(t('Motion sensors are not available on this device/page (HTTPS is required).')); return; } mode = 'motion'; store.set('mode', mode); updateModeUI(); };

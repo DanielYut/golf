@@ -50,6 +50,10 @@
   .card { background: rgba(255,255,255,.95); color: #17351f; border-radius: 24px; padding: 28px 36px; box-shadow: 0 10px 40px rgba(0,0,0,.4); max-width: 92vw; }
   #lobby .card { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 28px 40px 32px; }
   #lobby h1 { margin: 0; font-size: 46px; text-align: center; }
+  #lobby .card { position: relative; }
+  #homeBtn { position: absolute; left: 14px; top: 14px; width: 48px; height: 48px; border: 0; border-radius: 50%;
+    background: rgba(0,0,0,.08); color: inherit; font: 700 26px/48px system-ui, sans-serif; cursor: pointer; }
+  #homeBtn:hover { background: rgba(0,0,0,.16); }
   #lobby .row { display: flex; gap: 36px; align-items: center; }
   #lobby p { margin: 6px 0; font-size: 18px; line-height: 1.45; }
   #qr { width: 260px; height: 260px; background: #fff; border-radius: 12px; image-rendering: pixelated; }
@@ -149,6 +153,7 @@
 
   <div id="lobby" class="overlay">
     <div class="card">
+      <button id="homeBtn" aria-label="Back" title="Back">←</button>
       <h1>⛳ Pocket Swing Golf</h1>
       <div class="row">
         <img id="qr" alt="">

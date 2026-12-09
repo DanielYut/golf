@@ -284,6 +284,19 @@ async def ws_handler(request: web.Request):
                     await hub.to_peer(data.get("to"), {"type": "rtc", "data": data.get("data")})
                 elif kind == "restore":
                     hub.restore(data.get("players"))
+                elif kind == "close":
+                    # the host went back to the start screen: end the room for everyone
+                    rooms.rooms.pop(hub.code, None)
+                    for p in list(hub.players.values()):
+                        sock, p["ws"] = p["ws"], None
+                        if sock is not None:
+                            await hub.send(sock, {"type": "closed"})
+                            await sock.close()
+                    for sock in list(hub.viewers.values()):
+                        await hub.send(sock, {"type": "closed"})
+                        await sock.close()
+                    hub.players.clear(); hub.tokens.clear()
+                    break
         finally:
             hub.displays.discard(ws)
             if not hub.displays:
@@ -370,6 +383,13 @@ async def ws_handler(request: web.Request):
                 await hub.to_displays({"type": "player_joined", "player": hub.public(player)})
             elif data.get("type") == "rtc":
                 await hub.to_displays({"type": "rtc", "from": f"p:{player['id']}", "data": data.get("data")})
+            elif data.get("type") == "leave":
+                # the player quit the game for good: forget them (a later join is a new player)
+                hub.players.pop(player["id"], None)
+                hub.tokens.pop(player["token"], None)
+                player["ws"] = None
+                await hub.to_displays({"type": "player_gone", "id": player["id"]})
+                break
             else:
                 await hub.to_displays({"type": "input", "id": player["id"], "msg": data})
     finally:
