@@ -70,13 +70,19 @@
   #homeBtn:hover { background: rgba(255,255,255,.26); }
   #lobby .row { display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
   #lobby p { margin: 0; font-size: 16px; line-height: 1.45; text-align: center; }
-  #lobbyCourse { text-align: center; }
-  #lobbyCourse b { display: block; font-size: 22px; }
-  #lobbyCourse span { font-size: 15px; opacity: .8; }
+  /* the chosen course, big in the top right corner over the course itself */
+  #lobbyCourse { position: absolute; top: 28px; right: 40px; max-width: 46vw; text-align: right; pointer-events: none;
+                 color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.45), 0 4px 24px rgba(0,0,0,.35); }
+  #lobbyCourse b { display: block; font-size: 64px; font-weight: 900; line-height: 1.1; letter-spacing: .02em; }
+  #lobbyCourse span { display: block; margin-top: 8px; font-size: 22px; font-weight: 600; color: rgba(255,255,255,.78); }
+  #lobbyCourse.swap { animation: courseIn .35s ease-out; }
+  @keyframes courseIn { from { opacity: 0; transform: translateY(-8px); } }
   #qr { width: 210px; height: 210px; background: #fff; border-radius: 12px; padding: 6px; image-rendering: pixelated; }
   @media (max-height: 780px) {                 /* short screens (720p): everything still fits without scrolling */
     #lobby .card { gap: 10px; padding-top: 54px; }
-    #lobby h1, #modePick h1 { font-size: 26px; }
+    #modePick h1 { font-size: 26px; }
+    #lobbyCourse b { font-size: 48px; }
+    #lobbyCourse span { font-size: 19px; }
     #qr { width: 170px; height: 170px; }
     #roomLine .num { font-size: 30px; }
     .slot { padding: 6px 12px; }
@@ -84,6 +90,7 @@
   @media (max-width: 600px) {                  /* a phone held upright as a viewer screen */
     #lobby, #modePick { justify-content: center; padding: 12px; }
     #lobby .card, #modePick .card { width: 100%; }
+    #lobbyCourse { display: none; }
   }
   #joinUrl { font-family: ui-monospace, Consolas, monospace; font-size: 18px; background: #e8f3ea; padding: 6px 10px; border-radius: 8px; display: inline-block; }
   #slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
@@ -184,10 +191,9 @@
   <div id="toast"></div>
 
   <div id="lobby" class="overlay">
+    <div id="lobbyCourse"></div>
     <div class="card">
       <button id="homeBtn" aria-label="Back" title="Back">←</button>
-      <h1>⛳ Pocket Swing Golf</h1>
-      <p id="lobbyCourse"></p>
       <div class="row">
         <img id="qr" alt="">
         <p id="roomLine"></p>

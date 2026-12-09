@@ -993,18 +993,18 @@ export function playLine(h, pos, reach) {
 }
 
 export const COURSES = [
-  { name: 'Greenfield Park', desc: 'Meadows, a lake and a long par 5', holes: [0, 1, 2, 3] },
-  { name: 'Sun Mesa', desc: 'Desert: island green, mesa drop, sandy washes', holes: [4, 5, 6, 7] },
-  { name: 'Maple Ridge', desc: 'Autumn woods, creeks and a mountain-top tee', holes: [8, 9, 10, 11] },
-  { name: 'Gale Coast', desc: 'Windy links, pot bunkers and a sea cliff', holes: [12, 13, 14, 15] },
-  { name: 'Frost Peak', desc: 'Winter: frozen lakes you can skate a ball across', holes: [16, 17, 18, 19] },
-  { name: 'Ember Isle', desc: 'Volcano: lava moats, a crater green, lava rivers', holes: [20, 21, 22, 23] },
-  { name: 'Sakura Garden', desc: 'Cherry blossoms, koi ponds and raked sand', holes: [24, 25, 26, 27] },
-  { name: 'Candy Kingdom', desc: 'Lollipop forests, a chocolate river and sugar bunkers', holes: [28, 29, 30, 31] },
-  { name: 'Maya Jungle', desc: 'Rainforest, a sacred cenote, a ball court and step pyramids', holes: [32, 33, 34, 35] },
-  { name: 'Grand Tour', desc: `All ${HOLES.length} holes`, holes: HOLES.map((_, i) => i) },
-  { name: 'Quick 3', desc: '3 random holes', holes: null, random: 3 },
-  { name: 'Random 9', desc: '9 random holes from every course', holes: null, random: 9 },
+  { name: 'Greenfield Park', desc: 'Easy meadows to warm up on. Keep it out of the lake!', holes: [0, 1, 2, 3] },
+  { name: 'Sun Mesa', desc: 'Blazing desert: tee off from a mesa and hit an island green', holes: [4, 5, 6, 7] },
+  { name: 'Maple Ridge', desc: 'Red maples everywhere, creeks across the fairway and a tee up on the mountain', holes: [8, 9, 10, 11] },
+  { name: 'Gale Coast', desc: 'The sea wind pushes your ball around. The cliff hole takes nerve', holes: [12, 13, 14, 15] },
+  { name: 'Frost Peak', desc: 'The lakes are frozen. Land on the ice and the ball slides a long way', holes: [16, 17, 18, 19] },
+  { name: 'Ember Isle', desc: 'Lava all around. Miss and it burns, and one green sits in the crater', holes: [20, 21, 22, 23] },
+  { name: 'Sakura Garden', desc: 'Falling cherry blossoms, koi ponds and neatly raked sand', holes: [24, 25, 26, 27] },
+  { name: 'Candy Kingdom', desc: 'All made of sweets: lollipop trees, a chocolate river, even sugar bunkers', holes: [28, 29, 30, 31] },
+  { name: 'Maya Jungle', desc: 'Deep in the rainforest, past a sacred well and between the pyramids', holes: [32, 33, 34, 35] },
+  { name: 'Grand Tour', desc: `Every course back to back: all ${HOLES.length} holes`, holes: HOLES.map((_, i) => i) },
+  { name: 'Quick 3', desc: 'Three random holes, for a quick round', holes: null, random: 3 },
+  { name: 'Random 9', desc: 'Nine surprise holes from every course', holes: null, random: 9 },
 ];
 
 /** Look & feel per theme (display uses the colours/sky, physics uses `waste`, game uses `wind`). */

@@ -3077,10 +3077,15 @@ function previewCourse() {
 }
 function refreshLobby() {
   const C = COURSES[G.courseIdx], cl = $('lobbyCourse');            // the course shown behind the panel
-  cl.innerHTML = '';
-  const b = document.createElement('b'), s = document.createElement('span');
-  b.textContent = tl(C.name); s.textContent = tl(C.desc);
-  cl.append(b, s);
+  if (cl.dataset.c !== `${G.courseIdx}${I18N.lang}`) {
+    const fresh = cl.dataset.c != null;            // not the first fill: animate the change
+    cl.dataset.c = `${G.courseIdx}${I18N.lang}`;
+    cl.innerHTML = '';
+    const b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = tl(C.name); s.textContent = tl(C.desc);
+    cl.append(b, s);
+    if (fresh) { cl.classList.remove('swap'); void cl.offsetWidth; cl.classList.add('swap'); }   // slides in on a new pick
+  }
   const slots = $('slots');
   slots.innerHTML = '';
   const ps = [...G.players.values()].filter(p => p.connected);
