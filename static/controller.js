@@ -70,7 +70,7 @@
   const wsSend = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
   // Direct phone -> screen link (WebRTC): swings skip the server. Falls back to the WebSocket.
   const link = RTCLink.peer({ sendSignal: (data) => wsSend({ type: 'rtc', data }), onMessage: onMsg });
-  const send = (msg) => { if (!link.send(msg)) wsSend(msg); };
+  const send = (msg, quick = false) => { if (!link.send(msg, quick)) wsSend(msg); };
 
   // ------------------------------------------------------------------ join
   $('nameIn').value = store.get('name', '');
@@ -249,15 +249,15 @@
     setPower(0);
   }
 
-  // ---- live club pose -> display (about 30 per second)
+  // ---- live club pose -> display (about 60 per second, newest wins: s = send time)
   // f = live clubface angle in degrees, signed by where the ball would go (+ = right), so the
   // big screen can show a face meter while you swing (nobody looks at the phone mid-swing).
   let lastPoseSent = 0, lastPoseVal = 0, lastFaceVal = 0;
   function sendPose(a, force = false, f = 0) {
     const now = performance.now();
-    if (!force && (now - lastPoseSent < 33 || (Math.abs(a - lastPoseVal) < 0.01 && Math.abs(f - lastFaceVal) < 0.5))) return;
+    if (!force && (now - lastPoseSent < 15 || (Math.abs(a - lastPoseVal) < 0.01 && Math.abs(f - lastFaceVal) < 0.5))) return;
     lastPoseSent = now; lastPoseVal = a; lastFaceVal = f;
-    send({ type: 'pose', a: Math.round(a * 1000) / 1000, f: Math.round(f * 10) / 10, l: lefty });
+    send({ type: 'pose', a: Math.round(a * 1000) / 1000, f: Math.round(f * 10) / 10, l: lefty, s: Math.round(performance.timeOrigin + now) }, !force);
   }
 
   // ---- phone attitude from the OS sensor fusion (deviceorientation).
@@ -474,7 +474,8 @@
     sendPose(Math.max(-2.6, -cur * Math.PI / 180), false, faceAngle() * (lefty ? -1 : 1));
     const full = (putter ? 320 : 950) / sens;
     if (rate > 0) setPower(rate / full);
-    if (swing.maxBack >= minBack && cur <= swing.maxBack * 0.04 && rate > 0) {
+    // impact: the club is back at the ball, or will be before the next sensor reading arrives (half a tick ahead)
+    if (swing.maxBack >= minBack && cur - rate * dt * 0.5 <= swing.maxBack * 0.04 && rate > 0) {
       const face = faceAngle() * (lefty ? -1 : 1);       // + = open (slice for a right-hander)
       const curve = Math.abs(face) < (putter ? 1.5 : 2.5) ? 0 : face / 14;
       const { cap, why } = powerCap(putter);

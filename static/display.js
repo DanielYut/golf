@@ -1765,7 +1765,7 @@ function updateGolfer(gf, dt) {
     if (u >= 1) { gf.seg = null; s.onEnd?.(); }
   } else if (liveActive(gf)) {
     // follow the phone's live club angle (smoothed)
-    gf.angle += (gf.live - gf.angle) * (1 - Math.exp(-22 * dt));
+    gf.angle += (gf.live - gf.angle) * (1 - Math.exp(-40 * dt));
   }
   gf.swing.rotation.z = gf.angle;
   gf.upper.rotation.y = -gf.angle * 0.22;
@@ -2210,9 +2210,9 @@ const rtcPeer = WATCH ? RTCLink.peer({
   sendSignal: (data) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'rtc', data })),
   onMessage: (m) => onViewer(m),
 }) : null;
-const toViewers = (msg) => {
+const toViewers = (msg, quick = false) => {
   if (WATCH || !viewerIds.length) return;
-  const direct = viewerIds.filter(id => rtcHost.send('v:' + id, msg));
+  const direct = viewerIds.filter(id => rtcHost.send('v:' + id, msg, quick));
   if (direct.length < viewerIds.length && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg, skip: direct }));
 };
 function mirrorFx(fn, a) { if (!fxLocal) toViewers({ type: 'vfx', fn, a }); }
@@ -2538,7 +2538,7 @@ function handleInput(id, m) {
   if (m.type === 'again' && G.phase === 'final' && isHost) return startGame();
   if (m.type === 'music' && isHost) return musicCommand(String(m.action || ''));
   if (!G.cur || G.cur.id !== id) return;
-  if (!WATCH && m.type !== 'shot') toViewers({ type: 'vin', msg: m });
+  if (!WATCH && m.type !== 'shot') toViewers({ type: 'vin', msg: m }, m.type === 'pose');
   if (m.type === 'pad') { G.padHeld = !!m.held; return; }
   if (m.type === 'aiming') { G.aimHeld = !!m.on; return; }
   const putter = !!CLUBS[G.clubIdx].putter;
@@ -2554,6 +2554,8 @@ function handleInput(id, m) {
       placeGolfer(G.cur.golfer, G.cur.pos, G.aim, putter);
       updateAimGuide();
     } else if (m.type === 'pose') {
+      if (m.s && m.s <= (G.poseS || 0)) return;              // arrived out of order on the fast channel: older than one we used
+      G.poseS = m.s || 0;
       const gf = G.cur.golfer;
       const a = +m.a;
       if (Number.isFinite(a)) { gf.live = Math.max(-2.7, Math.min(0.6, a)); gf.liveT = performance.now(); gf.queue = []; gf.seg = null; liveWhoosh(a, putter); }
@@ -2703,11 +2705,10 @@ function swingShot(power, curve, lefty) {
   const heard = G.liveSw?.done;                // the whoosh already started from the phone's live downswing
   G.liveSw = null;
   if (wasLive) {
-    // The phone already swung through impact: strike right away so the ball leaves in sync.
-    // Without an early whoosh (e.g. a drag on the swing pad) the short one just rides along with the strike.
-    const down = Math.min(0.12, 0.02 + Math.abs(gf.angle) * 0.08);
-    golferTo(gf, 0, down, (t) => t * t, () => launchBall(power, curve, lefty));
-    if (!heard) whoosh(0, power, !!club.putter, Math.max(0.03, down - 0.02), 0.25);
+    // The phone already swung through impact: the ball leaves now, the club snaps through the last bit.
+    // Without an early whoosh (e.g. a drag on the swing pad) a short one rides along with the strike.
+    golferTo(gf, 0, 0.03, (t) => t * t);
+    if (!heard) whoosh(0, power, !!club.putter, 0.03, 0.25);
   } else {
     // no live pose: a canned backswing and downswing, whoosh peaking just before contact
     const down = club.putter ? 0.22 : 0.2;
@@ -2722,6 +2723,7 @@ function swingShot(power, curve, lefty) {
   }
   golferTo(gf, club.putter ? 0.6 : 2.6, club.putter ? 0.3 : 0.35, (t) => 1 - (1 - t) * (1 - t));
   broadcastState();
+  if (wasLive) launchBall(power, curve, lefty);
 }
 
 // Putts have no sidespin, so the face angle steers the start line instead

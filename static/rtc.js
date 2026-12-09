@@ -13,6 +13,9 @@
     dc.onerror = onClose;
     dc.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMessage(m); };
   }
+  // 'g': reliable and ordered (state, shots). 'p': unordered, no resends (live pose: only the newest matters,
+  // and a lost packet must not hold up the ones after it).
+  const FAST = { ordered: false, maxRetransmits: 0 };
   const sendOn = (dc, msg) => {
     if (!dc || dc.readyState !== 'open') return false;
     try { dc.send(JSON.stringify(msg)); return true; } catch { return false; }
@@ -20,12 +23,12 @@
 
   /** Phone or viewer side: makes the offer, retries while the screen is reachable. */
   function peer({ sendSignal, onMessage }) {
-    let pc = null, dc = null, gen = 0, timer = null, stopped = !ok;
+    let pc = null, dc = null, fast = null, gen = 0, timer = null, stopped = !ok;
     const reset = () => {
       clearTimeout(timer);
-      if (dc) { dc.onopen = dc.onclose = dc.onerror = dc.onmessage = null; try { dc.close(); } catch {} }
+      for (const c of [dc, fast]) if (c) { c.onopen = c.onclose = c.onerror = c.onmessage = null; try { c.close(); } catch {} }
       if (pc) { pc.onicecandidate = null; try { pc.close(); } catch {} }
-      pc = dc = null;
+      pc = dc = fast = null;
     };
     const retry = (ms = RETRY) => { clearTimeout(timer); if (!stopped) timer = setTimeout(start, ms); };
     async function start() {
@@ -35,6 +38,8 @@
       pc = new RTCPeerConnection({ iceServers: ICE });
       dc = pc.createDataChannel('g', { ordered: true });
       wireChannel(dc, onMessage, () => clearTimeout(timer), () => { if (g === gen) retry(); });
+      fast = pc.createDataChannel('p', FAST);
+      wireChannel(fast, onMessage, () => {}, () => {});
       pc.onicecandidate = (e) => { if (e.candidate && g === gen) sendSignal({ g, cand: e.candidate.toJSON() }); };
       try {
         await pc.setLocalDescription(await pc.createOffer());
@@ -54,7 +59,7 @@
       start: () => { if (!ok) return; stopped = false; if (!dc || dc.readyState !== 'open') start(); },
       stop: () => { stopped = true; reset(); },
       handleSignal,
-      send: (msg) => sendOn(dc, msg),
+      send: (msg, quick = false) => (quick && sendOn(fast, msg)) || sendOn(dc, msg),
       get open() { return dc?.readyState === 'open'; },
     };
   }
@@ -66,7 +71,7 @@
       const l = links.get(key);
       if (!l) return;
       links.delete(key);
-      if (l.dc) l.dc.onopen = l.dc.onclose = l.dc.onerror = l.dc.onmessage = null;
+      for (const c of [l.dc, l.fast]) if (c) c.onopen = c.onclose = c.onerror = c.onmessage = null;
       try { l.pc.close(); } catch {}
     }
     let chain = Promise.resolve();                        // apply setup messages strictly in order
@@ -79,6 +84,7 @@
         const l = { pc, dc: null, g: d.g };
         links.set(key, l);
         pc.ondatachannel = (e) => {
+          if (e.channel.label === 'p') { l.fast = e.channel; wireChannel(l.fast, (m) => onMessage(key, m), () => {}, () => {}); return; }
           l.dc = e.channel;
           wireChannel(l.dc, (m) => onMessage(key, m), () => {}, () => { if (links.get(key) === l) drop(key); });
         };
@@ -95,7 +101,7 @@
     }
     return {
       handleSignal, drop,
-      send: (key, msg) => sendOn(links.get(key)?.dc, msg),
+      send: (key, msg, quick = false) => (quick && sendOn(links.get(key)?.fast, msg)) || sendOn(links.get(key)?.dc, msg),
       isOpen: (key) => links.get(key)?.dc?.readyState === 'open',
     };
   }
