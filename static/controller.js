@@ -65,8 +65,10 @@
         lastMusic = m; renderMusic(m);
       }
   }
-  /** Back to the join screen (room box shown so another number can be typed), with a note. */
-  function toJoin(note) {
+  /** Back to the join screen (room box shown so another number can be typed), with a note.
+   *  forget: the player quit this room, so the box starts empty (and a reload doesn't refill it). */
+  function toJoin(note, forget = false) {
+    if (forget) { room = ''; store.set('room', ''); history.replaceState(null, '', '/play'); }
     replaced = true; joined = false; me = null; state = null;
     link.stop(); clearTimeout(reconnectT);
     if (ws) { ws.onclose = null; try { ws.close(); } catch {} ws = null; }
@@ -233,7 +235,7 @@
     if (!confirm(t('Leave this game? Your score will be removed.'))) return;
     wsSend({ type: 'leave' });          // the server forgets this player; joining again makes a new one
     store.set('token_' + room, null);
-    toJoin(t('You left the game'));
+    toJoin(t('You left the game'), true);
   };
   $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
   $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };
