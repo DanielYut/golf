@@ -1271,19 +1271,45 @@ function updateOcclusion(dt) {
   if (occU.uOccOn.value < 0.01) occU.uOccOn.value = 0;
 }
 
+function makeProp(h, q, i) {
+  const g = new THREE.Group();
+  PROP_BUILD[q.k]?.(g, q, h, h.seed * 0.37 + i * 1.91);
+  g.position.set(q.x, q.y, q.z);
+  g.rotation.y = q.yaw;
+  g.scale.setScalar(q.size);
+  g.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
+  occludable(g);
+  return g;
+}
 function buildProps(h) {
   propAnim.length = 0;
   obstaclesOf(h);                            // sets each prop's base height
-  (h.propsW || []).forEach((q, i) => {
-    const g = new THREE.Group();
-    PROP_BUILD[q.k]?.(g, q, h, h.seed * 0.37 + i * 1.91);
-    g.position.set(q.x, q.y, q.z);
-    g.rotation.y = q.yaw;
-    g.scale.setScalar(q.size);
-    g.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
-    occludable(g);
-    courseGroup.add(g);
-  });
+  (h.propsW || []).forEach((q, i) => courseGroup.add(makeProp(h, q, i)));
+}
+/**
+ * In quiet moments on the start screen and in the lobby, compile every course's own shaders ahead (its
+ * props and water, on the driver's threads), so the first pick of a course swaps as quickly as a return to
+ * it. Their materials are kept: three.js drops a compiled program once no material uses it.
+ */
+const warmKept = [];
+let warmQueue = null;
+function warmCourses() {
+  if (warmQueue) return;
+  warmQueue = COURSES.filter(c => c.holes && c.holes.length <= 4).map(c => HOLES[c.holes[0]]);
+  const next = () => {
+    if (!warmQueue.length) return;
+    if (G.phase !== 'lobby' || warming || lobbyCompiling || snapEl.classList.contains('on')) { setTimeout(next, 500); return; }
+    const h = warmQueue.shift(), sc = new THREE.Scene(), anims = propAnim.length;
+    obstaclesOf(h);
+    (h.propsW || []).forEach((q, i) => sc.add(makeProp(h, q, i)));
+    propAnim.length = anims;                   // not animated: nothing here is ever drawn
+    const look = { ...DEFAULT_LOOK, ...themeOf(h) };
+    for (const w of h.water) sc.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), waterMaterial(w, look)));
+    sc.traverse(o => { if (o.material) warmKept.push(...[].concat(o.material)); });
+    const go = () => setTimeout(next, 150);
+    renderer.compileAsync(sc, camera, scene).then(go, go);   // the real scene's lights, fog and environment
+  };
+  setTimeout(next, 1200);
 }
 function updateProps(dt, now) { for (const f of propAnim) f(dt, now); }
 
@@ -1355,7 +1381,7 @@ function groundEntry(h) {
   if (!e) {
     e = { res: null };
     groundCache.set(h, e);
-    if (groundCache.size > 3) groundCache.delete(groundCache.keys().next().value);   // the built hole + what's next
+    if (groundCache.size > 4) groundCache.delete(groundCache.keys().next().value);   // the built hole + what's next (or the last few picks)
   }
   return e;
 }
@@ -3209,16 +3235,30 @@ function previewCourse() {
   const mixed = !C.holes || C.holes.length > 4;
   const pool = HOLES.filter(x => x !== G.hole && x !== previewWant);
   const h = previewWant = mixed ? pool[Math.floor(Math.random() * pool.length)] : HOLES[C.holes[0]];
-  prepareGroundSoon(h, () => {                               // worked out off the page: the old course keeps flying
-    if (previewWant !== h) return;                         // a newer pick is on its way
-    if (G.phase === 'lobby' && G.hole !== h) {
-      // the old course's last picture covers the swap and the pause while the new shaders get ready,
-      // then dissolves into the new course
-      snapCover();
-      G.hole = h; buildHole(h); warmUp(() => requestAnimationFrame(() => { if (previewWant === h) snapReveal(); }));
-      broadcastState();                      // viewer screens switch along
-    } else snapReveal();
-  });
+  prepareGroundSoon(h, () => { if (previewWant === h) lobbySwap(h); });   // worked out off the page meanwhile
+}
+/** The old course's last picture covers the swap. Shaders the new course is the first to need compile on
+ *  the driver's threads meanwhile (instant when they're all known); then it's drawn once under the picture
+ *  (uploading its ground) and dissolves in on the next frame. A pick made while shaders compile waits for
+ *  them (its build would pull the materials out from under the compile). */
+let lobbyCompiling = 0, lobbyNext = null;   // while compiling, frame() doesn't draw (it would wait for them)
+function lobbySwap(h) {
+  if (G.phase !== 'lobby' || G.hole === h) { snapReveal(); return; }
+  if (lobbyCompiling) { lobbyNext = h; return; }
+  snapCover();
+  G.hole = h; buildHole(h);
+  broadcastState();                          // viewer screens switch along
+  const tok = lobbyCompiling = Math.random() + 1, done = () => {
+    if (lobbyCompiling !== tok) return;
+    lobbyCompiling = 0;
+    const n = lobbyNext; lobbyNext = null;
+    if (n && n === previewWant && n !== h) { lobbySwap(n); return; }
+    if (previewWant !== h || G.hole !== h) return;
+    renderer.render(scene, camera);
+    requestAnimationFrame(() => { if (previewWant === h) snapReveal(); });
+  };
+  renderer.compileAsync(scene, camera).then(done, done);
+  setTimeout(done, 3000);                    // never hold the picture for long, whatever happens
 }
 /** Cover the 3D view with a still of what's on screen now (including what's left of a dissolve still
  *  running); it keeps drifting slowly, on the compositor, however busy the page gets underneath. */
@@ -3235,7 +3275,7 @@ function snapCover() {
   }
   const k = op > 0.01 && cs.transform !== 'none' ? new DOMMatrix(cs.transform).a : 1;
   if (snapEl.width !== w || snapEl.height !== hh) { snapEl.width = w; snapEl.height = hh; }
-  if (!warming) renderer.render(scene, camera);   // a WebGL canvas can only be copied right after drawing it
+  if (!warming && !lobbyCompiling) renderer.render(scene, camera);   // a WebGL canvas can only be copied right after drawing it
   snapCtx.globalAlpha = 1;
   snapCtx.drawImage(src, 0, 0);
   if (op > 0.01) {
@@ -3252,7 +3292,7 @@ function snapReveal() {
   snapTimer = setTimeout(() => {                       // done: let the full-size copies go
     snapEl.classList.remove('on', 'out');
     snapEl.width = snapEl.height = snapPrev.width = snapPrev.height = 0;
-  }, 350);
+  }, 250);
 }
 /** The big corner title (course name in the lobby, game name on the start screen) slides in. */
 function slideCourseIn(id = 'lobbyCourse') {
@@ -3841,7 +3881,7 @@ function frame(now) {
   updateMusicProgress(now);
   skyMat.uniforms.time.value = now / 1000;
   waterTime.value = now / 1000;
-  if (!warming) renderer.render(scene, camera);
+  if (!warming && !lobbyCompiling) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
@@ -3869,6 +3909,7 @@ if (previewHole) {
   G.hole = HOLES[COURSES[G.courseIdx].holes?.[0] ?? 0];   // the kept course pick after a reload, else the first
   buildHole(G.hole);
   warmUp();
+  warmCourses();
   refreshLobby();
   if (WATCH && !ROOM) location.href = '/';
   else if (WATCH || ROOM) { if (ROOM) $('qr').src = `/qr.svg?room=${ROOM}`; startMode(MODE); }
