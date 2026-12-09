@@ -88,6 +88,8 @@ sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
 const SUN_OFFSET = new THREE.Vector3(-40, 90, -30);      // sun sits here relative to what the camera looks at
 const SUN_DIR = SUN_OFFSET.clone().normalize();
+// the shadow camera's own x / y axes (it looks along -SUN_DIR with y up), for snapping it to whole texels
+const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize(), SUN_Y = SUN_DIR.clone().cross(SUN_X);
 
 function lightLevels() {
   sun.intensity = sun.userData.base ?? 2.4;
@@ -3530,9 +3532,20 @@ function updateCamera(dt) {
   camera.position.copy(camPos);
   camera.lookAt(camLook);
 
-  // Keep the shadow map centred where we look.
-  sun.target.position.copy(camLook);
-  sun.position.copy(sun.target.position).add(SUN_OFFSET);
+  // Keep the shadow map centred where we look, sized to what the camera can see (the lobby's wide orbit
+  // needs a much bigger box than a turn), and moved only in whole shadow-map texels so edges don't shimmer.
+  const half = G.phase === 'lobby' ? 150 : G.phase === 'final' || G.phase === 'scorecard' ? 90 : 50;
+  const sc = sun.shadow.camera;
+  if (sc.right !== half) {
+    Object.assign(sc, { left: -half, right: half, top: half, bottom: -half, far: half * 2 + 260 });
+    sc.updateProjectionMatrix();
+  }
+  const texel = half * 2 / sun.shadow.mapSize.x;
+  const sx = SUN_X.dot(camLook), sy = SUN_Y.dot(camLook);
+  sun.target.position.copy(camLook)
+    .addScaledVector(SUN_X, Math.round(sx / texel) * texel - sx)
+    .addScaledVector(SUN_Y, Math.round(sy / texel) * texel - sy);
+  sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, half + 130);
 
   // Wind arrow relative to the view direction.
   const camYaw = Math.atan2(camLook.x - camPos.x, camLook.z - camPos.z);
