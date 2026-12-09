@@ -1766,7 +1766,7 @@ function disposeGolfer(gf) {
  * in the middle of a turn: golfers (solid and faded), balls, markers, aim guides, trail, impact rings,
  * particles and the close-up depth of field.
  */
-let warming = false, warmAgain = false;
+let warming = false, warmAgain = false, warmDone = [];
 /** Make everything a turn can show visible and un-culled, run fn, then put it all back. */
 function withEverything(fn) {
   const shown = [];
@@ -1789,11 +1789,14 @@ function withEverything(fn) {
 /** Both golfer looks (solid and faded while swinging) get compiled. */
 function bothLooks(fn) {
   fn();
+  if (!G.roster.length) return;                // no golfers (the lobby): one look is all there is
   for (const r of G.roster) setGolferLook(r.golfer, false, 0.3);
   fn();
   for (const r of G.roster) setGolferLook(r.golfer, (r.golfer.alpha ?? 1) > 0.995, r.golfer.alpha ?? 1);
 }
-function warmUp() {
+/** ready(): called once the shaders are ready and the screen draws again. */
+function warmUp(ready) {
+  if (ready) warmDone.push(ready);
   if (warming) { warmAgain = true; return; }
   warming = true;                              // frame() holds the last picture until the shaders are ready
   // 1) start compiling every program on the GPU driver's own threads (KHR_parallel_shader_compile):
@@ -1812,7 +1815,9 @@ function warmUp() {
     });
     renderer.setScissorTest(false);
     warming = false;
-    if (warmAgain) { warmAgain = false; warmUp(); }
+    if (warmAgain) { warmAgain = false; warmUp(); return; }
+    const cbs = warmDone; warmDone = [];
+    for (const f of cbs) f();
   };
   Promise.all(pending).then(finish, finish);
   setTimeout(finish, 5000);                    // never hold the screen for long, whatever happens
@@ -3196,11 +3201,13 @@ function previewCourse() {
   if (h !== G.hole && $('lobby').classList.contains('on')) $('swapFade').classList.add('on');
   prepareGroundSoon(h, () => {
     if (previewWant !== h) return;                         // a newer pick is on its way
+    const back = () => requestAnimationFrame(() => { if (previewWant === h) $('swapFade').classList.remove('on'); });
     if (G.phase === 'lobby' && G.hole !== h) {
-      G.hole = h; buildHole(h); warmUp();
+      // swapped while dimmed; the scene comes back once its shaders are ready (the screen holds still
+      // until then), so neither the swap nor that pause shows
+      G.hole = h; buildHole(h); warmUp(back);
       broadcastState();                      // viewer screens switch along
-    }
-    requestAnimationFrame(() => $('swapFade').classList.remove('on'));   // fade back in on the new course
+    } else back();
   });
 }
 /** The big corner title (course name in the lobby, game name on the start screen) slides in. */
