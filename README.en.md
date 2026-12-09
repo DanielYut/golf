@@ -120,7 +120,7 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 
 ```bash
 python tests/run_tests.py            # everything (about 4 minutes)
-python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth power scan
+python tests/run_tests.py rooms      # just some: rooms restart update isolation leave smooth power scan
 ```
 
 Needs Chrome (or `CHROME=<path>`). Each test starts its own server on a free port and removes its temporary files.

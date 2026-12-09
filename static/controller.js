@@ -42,6 +42,7 @@
   function onMsg(m) {
       if (m.type === 'rtc') { link.handleSignal(m.data); return; }
       if (m.type === 'welcome') {
+        checkBuild(m.build);
         me = m; store.set('token_' + room, m.token);
         link.start();
         document.documentElement.style.setProperty('--pc', m.color);
@@ -60,7 +61,7 @@
       } else if (m.type === 'full') {
         showInfo('Game is full', t('Only {n} players can play at once.', { n: m.max }));
       } else if (m.type === 'state') {
-        state = m; render();
+        state = m; render(); reloadIfStale();
       } else if (m.type === 'music') {
         lastMusic = m; renderMusic(m);
       }
@@ -77,6 +78,19 @@
     $('roomIn').style.display = ''; $('roomIn').value = room;
     $('joinErr').textContent = note || '';
     $('joinErr').style.display = note ? 'block' : 'none';
+  }
+  // A deploy while this page stays open: reload into the new version at a quiet moment (not during your own
+  // turn), and join straight back - same room, same player - without a tap.
+  let build = null, staleBuild = false;
+  function checkBuild(b) {
+    if (!b) return;
+    if (build == null) build = b;
+    else if (b !== build) staleBuild = true;
+  }
+  function reloadIfStale() {
+    if (!staleBuild || state?.phase === 'turn' || swing.armed || $('dlg')?.classList.contains('on')) return;
+    try { sessionStorage.setItem('golf_autojoin', room); } catch {}
+    replaced = true; link.stop(); location.reload();
   }
   const wsSend = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
   // Direct phone -> screen link (WebRTC): swings skip the server. Falls back to the WebSocket.
@@ -653,4 +667,9 @@
   langUI();
 
   updateModeUI();
+
+  // reloaded into a new version mid-game (see reloadIfStale): straight back into the same room
+  let autojoin = null;
+  try { autojoin = sessionStorage.getItem('golf_autojoin'); sessionStorage.removeItem('golf_autojoin'); } catch {}
+  if (autojoin && autojoin === room) $('joinBtn').click();
 })();

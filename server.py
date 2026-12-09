@@ -28,6 +28,10 @@ from spotify import Spotify, load_client_id
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
+# A fingerprint of the game's files: pages still running an older version (left open across a deploy)
+# see it change when they reconnect and reload themselves at a quiet moment.
+BUILD = os.environ.get("GOLF_BUILD") or hashlib.sha1(
+    b"".join(p.read_bytes() for p in sorted(STATIC.rglob("*")) if p.is_file())).hexdigest()[:12]
 CERT_DIR = ROOT / "certs"
 HTTP_PORT = int(os.environ.get("GOLF_HTTP_PORT", 8000))
 HTTPS_PORT = int(os.environ.get("GOLF_HTTPS_PORT", 8443))
@@ -272,7 +276,7 @@ async def ws_handler(request: web.Request):
         hub.displays.clear()
         hub.displays.add(ws)
         join_url = rooms.join_url(request, hub.code)
-        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": join_url,
+        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": join_url, "build": BUILD,
                             "qr": make_qr(join_url),   # inline, so the lobby shows it with the room number
                             "owner": hub.owner,
                             "players": [hub.public(p) for p in hub.players.values()],
@@ -335,7 +339,7 @@ async def ws_handler(request: web.Request):
         hub.viewers[vid] = ws
         join_url = rooms.join_url(request, hub.code)
         await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": join_url, "qr": make_qr(join_url),
-                            "display": bool(hub.displays), "id": vid})
+                            "display": bool(hub.displays), "id": vid, "build": BUILD})
         await hub.to_displays(hub.viewer_info())
         try:
             async for msg in ws:
@@ -396,7 +400,7 @@ async def ws_handler(request: web.Request):
                     hub.players[player["id"]] = player
                     hub.tokens[token] = player["id"]
                 player["ws"] = ws
-                await hub.send(ws, {"type": "welcome", "id": player["id"], "name": player["name"],
+                await hub.send(ws, {"type": "welcome", "build": BUILD, "id": player["id"], "name": player["name"],
                                     "color": player["color"], "token": player["token"], "room": hub.code,
                                     "display": bool(hub.displays)})
                 await hub.to_displays({"type": "player_joined", "player": hub.public(player)})

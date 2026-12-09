@@ -2278,6 +2278,26 @@ for (const [name, obj] of [['sfx', sfx], ['crowd', crowd]]) {
   }
 }
 
+function keptCourse() {
+  let i = 0;
+  try { i = +sessionStorage.getItem('golf_course') || 0; sessionStorage.removeItem('golf_course'); } catch {}
+  return COURSES[i] ? i : 0;
+}
+// A deploy while this page stays open: the server's build changes, and the page reloads itself once it is
+// on the start screen or in a lobby (never mid-game; the room and its players come straight back).
+let build = null, staleBuild = false;
+function checkBuild(b) {
+  if (!b) return;
+  if (build == null) build = b;
+  else if (b !== build) staleBuild = true;
+  reloadIfStale();
+}
+function reloadIfStale() {
+  if (!staleBuild || (G.phase !== 'lobby' && !WATCH) || $('dlg')?.classList.contains('on')) return;
+  try { sessionStorage.setItem('golf_course', G.courseIdx); } catch {}   // the reloaded lobby keeps the pick
+  replaced = true; location.reload();
+}
+
 function connect() {
   // the room's owner key (stored when the server opened the room for this browser) lets a reload or a
   // reconnect after a server restart get the same room back; without it the server opens a new one
@@ -2328,6 +2348,7 @@ function onViewer(m) {
   if (m.type === 'rtc') { rtcPeer.handleSignal(m.data); return; }
   if (m.type === 'hello') {
     viewerJoined = true;
+    checkBuild(m.build);
     rtcPeer.start();
     setRoom(m.room, m.qr); roomReady();
     if (!m.display) banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
@@ -2507,7 +2528,7 @@ const G = {
   phase: 'lobby',           // lobby | intro | aim | swing | flight | result | scorecard | final | waiting
   players: new Map(),       // id -> {id, name, color, connected}
   roster: [],               // players in the current game
-  holeIdx: 0, hole: HOLES[0], courseIdx: 0, round: COURSES[0].holes.map(i => HOLES[i]),
+  holeIdx: 0, hole: HOLES[0], courseIdx: keptCourse(), round: COURSES[0].holes.map(i => HOLES[i]),
   wind: { x: 0, z: 0, speed: 0 },
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
@@ -2524,6 +2545,7 @@ function onServer(m) {
     if (ROOM && m.room !== ROOM) { G.players.clear(); clearTimeout(G.emptyT); if (G.phase !== 'lobby') backToLobby(); }   // not our room any more: start clean
     setRoom(m.room, m.qr);
     if (!$('lobby').classList.contains('on') && $('modePick').classList.contains('busy')) roomReady();
+    checkBuild(m.build);
     if (m.owner) try { localStorage.setItem('golf_owner_' + m.room, m.owner); } catch {}
     viewerIds = m.viewerIds || [];
     // If the server restarted it has forgotten the room's players while our game still has them: hand
@@ -2654,6 +2676,7 @@ function backToLobby() {
   refreshLobby(); refreshRoster();
   banner('Everyone left the game', 'Back in the lobby', 2500);
   broadcastState();
+  reloadIfStale();
 }
 
 function teeUp(r, i) {
@@ -3714,7 +3737,8 @@ if (previewHole) {
     demo(); setInterval(demo, 2500);
   }
 } else {
-  buildHole(HOLES[0]);
+  G.hole = HOLES[COURSES[G.courseIdx].holes?.[0] ?? 0];   // the kept course pick after a reload, else the first
+  buildHole(G.hole);
   warmUp();
   refreshLobby();
   if (WATCH && !ROOM) location.href = '/';

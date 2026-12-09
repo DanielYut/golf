@@ -114,7 +114,7 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 
 ```bash
 python tests/run_tests.py            # 全部（約 4 分鐘）
-python tests/run_tests.py rooms      # 只跑某幾項：rooms isolation restart leave smooth power scan
+python tests/run_tests.py rooms      # 只跑某幾項：rooms restart update isolation leave smooth power scan
 ```
 
 需要 Chrome（或用 `CHROME=<路徑>` 指定）。每項測試會在空的連接埠自己開伺服器，結束後清掉暫存檔。

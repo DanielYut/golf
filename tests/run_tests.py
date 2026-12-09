@@ -93,6 +93,38 @@ async def test_restart():
 
 
 @test
+async def test_update():
+    """A deploy while pages stay open: they reload into the new version at a quiet moment, same room and player."""
+    async with Env() as env:
+        host, phone = await env.tab(), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "甲")
+        pid = (await phone.ev("window.__welcome"))[-1]
+        for t in (host, phone):
+            await t.ev("window.__old = 1")
+        env.stop_server()
+        await asyncio.sleep(1)
+        await env.start_server(GOLF_BUILD="next")
+        check(await host.wait("!window.__old && document.getElementById('lobby').classList.contains('on')", 20),
+              "the lobby did not reload into the new version")
+        check((await host.ev("location.search")).startswith(f"?room={room}"), "the reloaded lobby lost its room")
+        check(await phone.wait("!window.__old && window.__welcome.length", 20), "the phone did not reload into the new version")
+        check((await phone.ev("window.__welcome"))[-1] == pid, "the phone came back as a different player")
+        check(await phone.wait("document.getElementById('sGame').classList.contains('on')", 5), "the phone did not join straight back")
+        check(await host.wait("document.getElementById('slots').textContent.includes('甲')", 10), "the player is missing from the lobby")
+        # mid-game the big screen keeps playing on the old version (it reloads back in the lobby)
+        await phone.click("hostBtn")
+        check(await phone.wait("document.getElementById('pTurn').classList.contains('on')", 60), "no turn")
+        await host.ev("window.__old = 1")
+        env.stop_server()
+        await asyncio.sleep(1)
+        await env.start_server(GOLF_BUILD="third")
+        await asyncio.sleep(8)
+        check(await host.ev("window.__old === 1"), "the big screen reloaded in the middle of a game")
+        no_errors(host, phone)
+
+
+@test
 async def test_isolation():
     """A second big screen opening someone else's room link gets a room of its own: no takeover, no mixing."""
     async with Env() as env:

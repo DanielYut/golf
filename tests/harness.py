@@ -175,8 +175,8 @@ class Env:
     async def __aexit__(self, *exc):
         await self.close()
 
-    async def start_server(self):
-        env = dict(os.environ, PORT=str(self.port))
+    async def start_server(self, **extra_env):
+        env = dict(os.environ, PORT=str(self.port), **extra_env)
         self.server = subprocess.Popen([sys.executable, "server.py", "--no-browser"], cwd=ROOT, env=env,
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(100):
