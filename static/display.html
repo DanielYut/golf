@@ -19,8 +19,11 @@
   #view { position: fixed; inset: 0; }
   #view canvas { display: block; }
   /* a quick dip while the lobby swaps the course behind the panel: the pick shows at once, the swap doesn't pop */
-  #swapFade { position: fixed; inset: 0; pointer-events: none; background: #0b1f14; opacity: 0; transition: opacity .45s ease-in; }
-  #swapFade.on { opacity: .62; transition: opacity .14s ease-out; }
+  /* course swap in the lobby: the last picture of the old course drifts on while the new one dissolves in */
+  #swapSnap { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; visibility: hidden; }
+  #swapSnap.on { visibility: visible; opacity: 1; animation: snapDrift 1.8s cubic-bezier(.25,.6,.4,1) forwards; }
+  #swapSnap.on.out { opacity: 0; transition: opacity .6s ease-in-out; }
+  @keyframes snapDrift { from { transform: scale(1); } to { transform: scale(1.04); } }
   .panel { background: rgba(10, 30, 20, .62); border-radius: 16px; padding: 12px 18px; backdrop-filter: blur(4px);
            box-shadow: 0 4px 18px rgba(0,0,0,.25); }
   #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
@@ -171,7 +174,7 @@
 </head>
 <body>
   <div id="view"></div>
-  <div id="swapFade"></div>
+  <canvas id="swapSnap"></canvas>
 
   <div id="hud">
     <div id="holeInfo" class="panel">

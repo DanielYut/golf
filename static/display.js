@@ -5,6 +5,7 @@ import {
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor,
   heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN,
 } from './course.js';
+import { groundArrays } from './ground.js';
 
 const $ = (id) => document.getElementById(id);
 const tl = I18N.t;   // language pack (static/i18n.js)
@@ -1313,135 +1314,96 @@ function chunkInstances(im, cell) {
   return out;
 }
 
-// ---- the ground of a hole (surface texture + terrain mesh) is the slow part of building it, so it can
-// be prepared ahead in small slices while the previous hole's scorecard is on screen.
-const groundCache = new Map();   // hole -> { it: generator, res }
+// ---- the ground of a hole (surface texture + terrain mesh) is the slow part of building it, so a worker
+// (static/ground.js) works it out ahead - while the previous hole's scorecard is up, or the moment a course
+// is picked in the lobby - and the page keeps drawing meanwhile.
+const groundCache = new Map();   // hole -> { res, done: [callbacks], asked }
 let terrainGrid = null;          // heights of the built hole's terrain mesh, for groundFast()
-function* groundJob(h) {
-  // Paint the surface map into a texture.
-  const b = holeBounds(h, 95);
-  const W = b.maxX - b.minX, D = b.maxZ - b.minZ;
-  const ppm = Math.min(3, 2048 / Math.max(W, D));
-  const cw = Math.ceil(W * ppm), ch = Math.ceil(D * ppm);
-  const canvas = document.createElement('canvas');
-  canvas.width = cw; canvas.height = ch;
-  const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(cw, ch);
-  // Surfaces on a coarse grid (every 4 px) first; a pixel is looked up on its own only near a boundary
-  // (where its block's corners disagree): ~10x fewer surfaceAt calls, identical apart from a few slivers.
-  const S = 4, gw = Math.ceil(cw / S) + 1, gh = Math.ceil(ch / S) + 1, coarse = new Array(gw * gh);
-  for (let j = 0; j < gh; j++) {
-    const z = b.minZ + (Math.min(j * S, ch - 1) + 0.5) / ppm;
-    for (let i = 0; i < gw; i++) coarse[j * gw + i] = surfaceAt(h, b.minX + (Math.min(i * S, cw - 1) + 0.5) / ppm, z);
+let groundWorker = null, groundBusy = null, groundNext = null;   // the hole being worked out / the one waiting
+try {
+  groundWorker = new Worker(new URL('./ground.js', import.meta.url), { type: 'module' });
+  groundWorker.onmessage = ({ data }) => {
+    const e = groundCache.get(HOLES[data.id]);
+    if (e && !e.res) groundReady(e, data.res);
+    groundBusy = null;
+    const n = groundNext; groundNext = null;
+    if (n) askWorker(n);
+  };
+  groundWorker.onerror = (ev) => {             // no module workers here: work in idle time on the page instead
+    ev.preventDefault?.();
+    groundWorker = null;
+    for (const h of [groundBusy, groundNext]) { const e = h && groundCache.get(h); if (e && !e.res) { e.asked = false; prepareGroundSoon(h); } }
+    groundBusy = groundNext = null;
+  };
+} catch { groundWorker = null; }
+function askWorker(h) {
+  const e = groundCache.get(h);
+  if (!e || e.res) return;
+  if (groundBusy) {                            // only the newest waits: a quick run of picks skips the ones between
+    const old = groundNext && groundCache.get(groundNext);
+    if (old && groundNext !== h) old.asked = false;
+    groundNext = h; return;
   }
-  const colors = {};
-  let k = 0;
-  for (let py = 0; py < ch; py++) {
-    const z = b.minZ + (py + 0.5) / ppm, r0 = ((py / S) | 0) * gw, r1 = r0 + gw;
-    for (let px = 0; px < cw; px++) {
-      const x = b.minX + (px + 0.5) / ppm;
-      const i = (px / S) | 0, a = coarse[r0 + i];
-      const s = a === coarse[r0 + i + 1] && a === coarse[r1 + i] && a === coarse[r1 + i + 1] ? a : surfaceAt(h, x, z);
-      const c = colors[s] ??= surfaceColor(h, s);
-      let g = Math.imul(px, 374761393) + Math.imul(py, 668265263) | 0;        // grain: integer hash, -10..10
-      g = Math.imul(g ^ (g >>> 13), 1274126177);
-      let n = ((g ^ (g >>> 16)) / 2147483648) * 10;
-      if (s === 'fairway' || s === 'tee') n += (Math.floor((z + x * 0.15) / 8) % 2 ? 9 : -3);
-      else if (s === 'green') n += (Math.floor((x - z * 0.3) / 2.5) % 2 ? 7 : 0);
-      else if (s === 'rough' || s === 'ob' || s === 'waste') n += Math.sin(x * 0.21) * Math.cos(z * 0.17) * 8;
-      else if (s === 'sand') {                // bunker walls lit toward the sun and shaded away, so the hollow reads
-        const { gx, gz } = slopeAt(h, x, z);
-        n += Math.max(-46, Math.min(46, (gx * 0.8 + gz * 0.6) * 110));
-      }
-      img.data[k++] = c[0] + n; img.data[k++] = c[1] + n; img.data[k++] = c[2] + n * 0.6; img.data[k++] = 255;
-    }
-    if (py % 8 === 7) yield;
-  }
-  ctx.putImageData(img, 0, 0);
-  // Terrain mesh: a grid displaced by the height field.
-  const cx0 = (b.minX + b.maxX) / 2, cz0 = (b.minZ + b.maxZ) / 2;
-  const segX = Math.ceil(W / 1.0), segZ = Math.ceil(D / 1.0);
-  const geo = new THREE.PlaneGeometry(W, D, segX, segZ).rotateX(-Math.PI / 2);
-  const gp = geo.attributes.position;
-  for (let i = 0; i < gp.count; i++) {
-    gp.setY(i, heightAt(h, gp.getX(i) + cx0, gp.getZ(i) + cz0, true));
-    if (i % 3000 === 2999) yield;
-  }
-  // Normals straight from the height grid (central differences), in slices: three's computeVertexNormals
-  // does the whole mesh in one go, a long stall on a slow machine.
-  {
-    const nx = segX + 1, dx = W / segX, dz = D / segZ, nrm = new Float32Array(gp.count * 3);
-    for (let iz = 0; iz <= segZ; iz++) {
-      const z0 = Math.max(0, iz - 1), z1 = Math.min(segZ, iz + 1);
-      for (let ix = 0; ix <= segX; ix++) {
-        const x0 = Math.max(0, ix - 1), x1 = Math.min(segX, ix + 1);
-        const gx = (gp.getY(iz * nx + x1) - gp.getY(iz * nx + x0)) / ((x1 - x0) * dx);
-        const gz = (gp.getY(z1 * nx + ix) - gp.getY(z0 * nx + ix)) / ((z1 - z0) * dz);
-        const k = 1 / Math.hypot(gx, 1, gz), o = (iz * nx + ix) * 3;
-        nrm[o] = -gx * k; nrm[o + 1] = k; nrm[o + 2] = -gz * k;
-      }
-      if (iz % 40 === 39) yield;
-    }
-    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  }
-  // the same heights as a lookup table, for things that only need to look right (wind particles)
-  const y = new Float32Array(gp.count);
-  for (let i = 0; i < gp.count; i++) y[i] = gp.getY(i);
-  const grid = { x0: b.minX, z0: b.minZ, sx: W / segX, sz: D / segZ, nx: segX + 1, nz: segZ + 1, y };
-  // Split the mesh into ~48 m blocks that share the vertex data (so normals and seams are exactly the same)
-  // but each has its own triangles and bounds: blocks behind the camera or off-screen aren't drawn at all.
-  const B = 48, src = geo.index.array, parts = [];
-  for (let z0 = 0; z0 < segZ; z0 += B) for (let x0 = 0; x0 < segX; x0 += B) {
-    const z1 = Math.min(segZ, z0 + B), x1 = Math.min(segX, x0 + B);
-    const idx = new Uint32Array((z1 - z0) * (x1 - x0) * 6);
-    let n = 0, lo = Infinity, hi = -Infinity;
-    for (let iz = z0; iz < z1; iz++) {
-      const q = (iz * segX + x0) * 6;
-      idx.set(src.subarray(q, q + (x1 - x0) * 6), n); n += (x1 - x0) * 6;
-    }
-    for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) { const v = y[iz * (segX + 1) + ix]; if (v < lo) lo = v; if (v > hi) hi = v; }
-    const part = new THREE.BufferGeometry();
-    for (const k of ['position', 'normal', 'uv']) part.setAttribute(k, geo.attributes[k]);
-    part.setIndex(new THREE.BufferAttribute(idx, 1));
-    const box = new THREE.Box3(v3(-W / 2 + x0 * W / segX, lo, -D / 2 + z0 * D / segZ), v3(-W / 2 + x1 * W / segX, hi, -D / 2 + z1 * D / segZ));
-    part.boundingBox = box; part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    parts.push(part);
-    yield;
-  }
-  return { b, cx0, cz0, parts, canvas, grid };
+  groundBusy = h;
+  groundWorker.postMessage({ id: HOLES.indexOf(h), hole: HOLES.indexOf(h) });
 }
 function groundEntry(h) {
   let e = groundCache.get(h);
   if (!e) {
-    e = { it: groundJob(h), res: null };
+    e = { res: null };
     groundCache.set(h, e);
-    if (groundCache.size > 2) groundCache.delete(groundCache.keys().next().value);   // keep this hole + the next
+    if (groundCache.size > 3) groundCache.delete(groundCache.keys().next().value);   // the built hole + what's next
   }
   return e;
 }
-/** The ground for hole h, finishing (or doing) the work now if it isn't ready. */
+/** The worker's arrays as three.js geometry (blocks sharing one set of vertices) and texture pixels;
+ *  then whoever was waiting for them. */
+function groundReady(e, a) {
+  if (a) groundObjects(e, a);
+  const cbs = e.done || []; e.done = null;
+  for (const f of cbs) f();
+}
+function groundObjects(e, a) {
+  const attrs = { position: new THREE.BufferAttribute(a.pos, 3), normal: new THREE.BufferAttribute(a.nrm, 3), uv: new THREE.BufferAttribute(a.uv, 2) };
+  const parts = a.parts.map(({ idx, box }) => {
+    const part = new THREE.BufferGeometry();
+    for (const k in attrs) part.setAttribute(k, attrs[k]);
+    part.setIndex(new THREE.BufferAttribute(idx, 1));
+    part.boundingBox = new THREE.Box3(v3(box[0], box[1], box[2]), v3(box[3], box[4], box[5]));
+    part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
+    return part;
+  });
+  e.res = { b: a.b, cx0: a.cx0, cz0: a.cz0, parts, image: new ImageData(a.px4, a.cw, a.ch), grid: a.grid };
+  e.it = null;
+}
+/** The ground for hole h, working it out now if it isn't ready (the worker's answer, if any, is dropped). */
 function prepareGround(h) {
   const e = groundEntry(h);
-  while (!e.res) { const r = e.it.next(); if (r.done) e.res = r.value; }
+  if (!e.res) {
+    const it = e.it || groundArrays(h);
+    let r; do r = it.next(); while (!r.done);
+    groundReady(e, r.value);
+  }
   return e.res;
 }
-/** Start preparing hole h's ground in the background, only in the idle time the browser reports between
- *  frames (a few ms where it has no idle callbacks), so frames keep flowing even on a slow machine.
- *  done() runs once it's ready (right away if it already is). */
+/** Get hole h's ground ready in the background; done() runs once it is (right away if it already is). */
 function prepareGroundSoon(h, done) {
   if (!h) return;
   const e = groundEntry(h);
   if (done) (e.done ||= []).push(done);
-  const finish = () => { const cbs = e.done || []; e.done = null; for (const f of cbs) f(); };
-  if (e.res) { finish(); return; }
-  if (e.bg) return;
-  e.bg = true;
+  if (e.res) { groundReady(e, null); return; }
+  if (e.asked) return;
+  e.asked = true;
+  if (groundWorker) return askWorker(h);
+  // no worker: small slices in the idle time the browser reports between frames
+  e.it = groundArrays(h);
   const idle = window.requestIdleCallback;
   const next = () => (idle ? idle(step, { timeout: 120 }) : setTimeout(step, 4));
   const step = (dl) => {
+    if (e.res || !e.it) return;
     const t0 = performance.now(), budget = dl && !dl.didTimeout ? Math.min(10, dl.timeRemaining() - 1) : 3;
-    do { const r = e.it.next(); if (r.done) e.res = r.value; } while (!e.res && performance.now() - t0 < budget);
-    if (!e.res) next(); else finish();
+    let r; do r = e.it.next(); while (!r.done && performance.now() - t0 < budget);
+    if (r.done) groundReady(e, r.value); else next();
   };
   next();
 }
@@ -1466,7 +1428,8 @@ function buildHole(h) {
   const gnd = prepareGround(h);             // usually ready: built ahead while the previous scorecard was up
   const { b, cx0, cz0, parts } = gnd;
   terrainGrid = gnd.grid;
-  const tex = new THREE.CanvasTexture(gnd.canvas);
+  const tex = new THREE.Texture(gnd.image);
+  tex.needsUpdate = true;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const courseMat = mat(0xffffff, { map: tex, roughness: 0.95 });
@@ -3198,17 +3161,47 @@ function previewCourse() {
   const mixed = !C.holes || C.holes.length > 4;
   const pool = HOLES.filter(x => x !== G.hole && x !== previewWant);
   const h = previewWant = mixed ? pool[Math.floor(Math.random() * pool.length)] : HOLES[C.holes[0]];
-  if (h !== G.hole && $('lobby').classList.contains('on')) $('swapFade').classList.add('on');
-  prepareGroundSoon(h, () => {
+  prepareGroundSoon(h, () => {                               // worked out off the page: the old course keeps flying
     if (previewWant !== h) return;                         // a newer pick is on its way
-    const back = () => requestAnimationFrame(() => { if (previewWant === h) $('swapFade').classList.remove('on'); });
     if (G.phase === 'lobby' && G.hole !== h) {
-      // swapped while dimmed; the scene comes back once its shaders are ready (the screen holds still
-      // until then), so neither the swap nor that pause shows
-      G.hole = h; buildHole(h); warmUp(back);
+      // the old course's last picture covers the swap and the pause while the new shaders get ready,
+      // then dissolves into the new course
+      snapCover();
+      G.hole = h; buildHole(h); warmUp(() => requestAnimationFrame(() => { if (previewWant === h) snapReveal(); }));
       broadcastState();                      // viewer screens switch along
-    } else back();
+    } else snapReveal();
   });
+}
+/** Cover the 3D view with a still of what's on screen now (including what's left of a dissolve still
+ *  running); it keeps drifting slowly, on the compositor, however busy the page gets underneath. */
+const snapEl = $('swapSnap'), snapCtx = snapEl.getContext('2d'), snapPrev = document.createElement('canvas');
+let snapTimer = 0;
+function snapCover() {
+  clearTimeout(snapTimer);
+  if (snapEl.classList.contains('on') && !snapEl.classList.contains('out')) return;   // still fully covered
+  const src = renderer.domElement, w = src.width, hh = src.height;
+  const cs = getComputedStyle(snapEl), op = snapEl.classList.contains('on') ? +cs.opacity : 0;
+  if (op > 0.01) {                             // a dissolve is under way: keep its picture to lay over the scene
+    snapPrev.width = snapEl.width; snapPrev.height = snapEl.height;
+    snapPrev.getContext('2d').drawImage(snapEl, 0, 0);
+  }
+  const k = op > 0.01 && cs.transform !== 'none' ? new DOMMatrix(cs.transform).a : 1;
+  if (snapEl.width !== w || snapEl.height !== hh) { snapEl.width = w; snapEl.height = hh; }
+  if (!warming) renderer.render(scene, camera);   // a WebGL canvas can only be copied right after drawing it
+  snapCtx.globalAlpha = 1;
+  snapCtx.drawImage(src, 0, 0);
+  if (op > 0.01) {
+    snapCtx.globalAlpha = op;
+    snapCtx.setTransform(k, 0, 0, k, w / 2 * (1 - k), hh / 2 * (1 - k));   // its drift, scaled about the middle
+    snapCtx.drawImage(snapPrev, 0, 0, w, hh);
+    snapCtx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  snapEl.classList.remove('on', 'out'); void snapEl.offsetWidth; snapEl.classList.add('on');   // restart the drift
+}
+function snapReveal() {
+  if (!snapEl.classList.contains('on') || snapEl.classList.contains('out')) return;
+  snapEl.classList.add('out');
+  snapTimer = setTimeout(() => snapEl.classList.remove('on', 'out'), 700);
 }
 /** The big corner title (course name in the lobby, game name on the start screen) slides in. */
 function slideCourseIn(id = 'lobbyCourse') {
