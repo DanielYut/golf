@@ -1226,7 +1226,8 @@ function landHeight(h, tc, x, z) {
   const depth = tc.T.bunkerDepth ?? 0.6;
   for (const b of h.bunkers) {
     const u = Math.hypot(x - b[0], z - b[1]) / b[2];
-    if (u < 1) y -= depth * Math.pow(1 - u * u, 1.5);
+    // like a real bunker: a lip drops down near the edge, then the floor dips a little more toward the middle
+    if (u < 1) y -= depth * (0.6 * (1 - smoothstep(0.72, 1, u)) + 0.55 * (1 - u * u) ** 2);
   }
   const B = tc.bounds;
   return y * smoothstep(0, 45, Math.min(x - B.minX, B.maxX - x, z - B.minZ, B.maxZ - z));

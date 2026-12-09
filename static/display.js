@@ -1302,6 +1302,10 @@ function* groundJob(h) {
       if (s === 'fairway' || s === 'tee') n += (Math.floor((z + x * 0.15) / 8) % 2 ? 9 : -3);
       else if (s === 'green') n += (Math.floor((x - z * 0.3) / 2.5) % 2 ? 7 : 0);
       else if (s === 'rough' || s === 'ob' || s === 'waste') n += Math.sin(x * 0.21) * Math.cos(z * 0.17) * 8;
+      else if (s === 'sand') {                // bunker walls lit toward the sun and shaded away, so the hollow reads
+        const { gx, gz } = slopeAt(h, x, z);
+        n += Math.max(-46, Math.min(46, (gx * 0.8 + gz * 0.6) * 110));
+      }
       img.data[k++] = c[0] + n; img.data[k++] = c[1] + n; img.data[k++] = c[2] + n * 0.6; img.data[k++] = 255;
     }
     if (py % 24 === 23) yield;
