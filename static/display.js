@@ -1362,16 +1362,20 @@ function prepareGround(h) {
   while (!e.res) { const r = e.it.next(); if (r.done) e.res = r.value; }
   return e.res;
 }
-/** Start preparing hole h's ground in the background, at most ~6 ms at a time so frames keep flowing. */
-function prepareGroundSoon(h) {
+/** Start preparing hole h's ground in the background, at most ~6 ms at a time so frames keep flowing.
+ *  done() runs once it's ready (right away if it already is). */
+function prepareGroundSoon(h, done) {
   if (!h) return;
   const e = groundEntry(h);
-  if (e.res || e.bg) return;
+  if (done) (e.done ||= []).push(done);
+  const finish = () => { const cbs = e.done || []; e.done = null; for (const f of cbs) f(); };
+  if (e.res) { finish(); return; }
+  if (e.bg) return;
   e.bg = true;
   const step = () => {
     const t0 = performance.now();
     while (!e.res && performance.now() - t0 < 6) { const r = e.it.next(); if (r.done) e.res = r.value; }
-    if (!e.res) setTimeout(step, 0);
+    if (!e.res) setTimeout(step, 0); else finish();
   };
   setTimeout(step, 0);
 }
@@ -1581,7 +1585,7 @@ function buildHole(h) {
 
   greenGrid = buildGreenGrid(h);
   courseGroup.add(greenGrid);
-  buildMinimap(h);
+  mm.bg = null; mm.hole = h;                 // drawn the first time the HUD shows it (not in the lobby)
 }
 
 /** Putting grid on the green: 1 m grid lines plus arrows pointing downhill (blue = gentle, red = steep). */
@@ -3036,9 +3040,18 @@ function banner(title, sub = '', ms = 2000, color = '#fff') {
   bannerTimer = setTimeout(() => el.classList.remove('on'), ms);
 }
 
+/** Lobby background: the chosen course's first hole. Its ground is prepared in small slices while the
+ *  current one keeps flying by, then it swaps in (picking courses quickly only builds the last one). */
+let previewWant = null;
 function previewCourse() {
   const C = COURSES[G.courseIdx];
-  if (G.phase === 'lobby' && C.holes) { G.hole = HOLES[C.holes[0]]; buildHole(G.hole); warmUp(); }
+  if (G.phase !== 'lobby' || !C.holes) return;
+  const h = previewWant = HOLES[C.holes[0]];
+  prepareGroundSoon(h, () => {
+    if (previewWant !== h || G.phase !== 'lobby' || G.hole === h) return;
+    G.hole = h; buildHole(h); warmUp();
+    broadcastState();                        // viewer screens switch along
+  });
 }
 function refreshLobby() {
   const C = COURSES[G.courseIdx], cl = $('lobbyCourse');            // the course shown behind the panel
@@ -3337,7 +3350,9 @@ function buildMinimap(h) {
 }
 
 function drawMinimap() {
-  if (!mm.bg || !$('hud').classList.contains('on')) return;
+  if (!$('hud').classList.contains('on')) return;
+  if (!mm.bg && mm.hole) buildMinimap(mm.hole);
+  if (!mm.bg) return;
   const el = $('minimap'), ctx = el.getContext('2d');
   ctx.setTransform(mm.dpr, 0, 0, mm.dpr, 0, 0);
   ctx.imageSmoothingEnabled = true;
