@@ -191,13 +191,14 @@ class Env:
             except subprocess.TimeoutExpired:
                 self.server.kill()
 
-    async def tab(self, kind="display", width=1280, height=720):
-        """A new headless Chrome with one page: kind 'display' (desktop), 'phone' or 'tablet' (touch)."""
+    async def tab(self, kind="display", width=1280, height=720, flags=()):
+        """A new headless Chrome with one page: kind 'display' (desktop), 'phone' or 'tablet' (touch).
+        `flags`: extra Chrome switches (e.g. a fake camera)."""
         port = free_port()
         prof = self.tmp / f"chrome{len(self.procs)}"
         args = [self.chrome, "--headless=new", f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
                 f"--window-size={width},{height}", "--enable-gpu", "--ignore-gpu-blocklist", "--no-first-run",
-                "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "about:blank"]
+                "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", *flags, "about:blank"]
         if sys.platform == "win32":
             args.insert(-1, "--use-angle=d3d11")
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

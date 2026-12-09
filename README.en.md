@@ -42,7 +42,7 @@ Open the URL and pick a mode:
 - **Play together here**: everyone watches one screen and joins by scanning its QR code.
 - **Play online**: opens a room with a 4-digit room number. Friends somewhere else:
   - open the same URL on a computer or tablet and enter the number under *Friend's room number* to watch the same game (as many screens as you like);
-  - open `<url>/play` on their phone and enter the room number and their name, or scan the QR code on their screen.
+  - open `<url>/play` on their phone and enter the room number and their name, or scan the QR code on their screen (with the phone's camera app, or the page's 📷 Scan QR code button, which fills in the number).
 
 Every big screen opens its own room, so different groups can play at the same time.
 The host screen runs the game; viewer screens get every shot and fly the ball with the same physics, so they stay smooth.
@@ -113,20 +113,20 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 | `static/controller.html/.js` | Phone UI and swing detection |
 | `static/course.js` | Hole layouts, clubs, surfaces and ball physics (shared, testable in Node) |
 | `static/i18n.js` | Language pack: Traditional Chinese strings and switching (shared by display and phones) |
-| `static/vendor/` | three.js r170 (official minified build) |
+| `static/vendor/` | three.js r170 (official minified build), jsQR 1.4.0 (QR scanning on iPhones, Apache-2.0) |
 | `tests/` | End-to-end tests: a real server, big screen, viewer screen and phones in headless Chrome |
 
 ### Tests
 
 ```bash
 python tests/run_tests.py            # everything (about 4 minutes)
-python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth power
+python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth power scan
 ```
 
 Needs Chrome (or `CHROME=<path>`). Each test starts its own server on a free port and removes its temporary files.
 Covers: viewer screens in sync shot by shot over the direct link, rooms kept apart, identities kept across a server
-restart, leaving and disbanding, no shader compiles mid-swing, no stall on hole changes, frame-rate caps, and phone
-sensors running only on the player's own turn.
+restart, leaving and disbanding, no shader compiles mid-swing, no stall on hole changes, frame-rate caps, phone
+sensors running only on the player's own turn, and scanning the QR code with the phone camera to fill in the room number.
 
 ## Courses
 

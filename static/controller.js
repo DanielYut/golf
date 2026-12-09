@@ -89,6 +89,69 @@
   $('roomIn').value = room || store.get('room', '');
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
 
+  // ---- scan the big screen's QR code with the camera: fills in the room number (joining stays a tap,
+  // as iPhones only grant the motion sensors from one). Chrome/Android decode natively; others load jsQR.
+  let scanStream = null, scanTimer = 0;
+  if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) $('scanBtn').hidden = true;
+  function roomFromText(s) {
+    try {
+      const u = new URL(s);
+      return u.origin === location.origin ? cleanRoom(u.searchParams.get('room')) : '';
+    } catch {}
+    return /^\s*[0-9a-z]{3,8}\s*$/i.test(s) ? cleanRoom(s) : '';
+  }
+  function stopScan() {
+    clearTimeout(scanTimer);
+    scanStream?.getTracks().forEach((tr) => tr.stop()); scanStream = null;
+    $('scanVideo').srcObject = null;
+    $('scanner').classList.remove('on');
+  }
+  const loadScript = (src) => new Promise((ok, fail) => {
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+  });
+  async function qrReader(video) {
+    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats?.().catch(() => []) ?? []).includes('qr_code')) {
+      const bd = new BarcodeDetector({ formats: ['qr_code'] });
+      return async () => (await bd.detect(video))[0]?.rawValue;
+    }
+    if (!window.jsQR) await loadScript('/static/vendor/jsQR.js');
+    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+    return async () => {
+      const w = video.videoWidth, h = video.videoHeight;
+      if (!w) return null;
+      const k = Math.min(1, 640 / Math.max(w, h));            // small frames decode fast enough
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      x.drawImage(video, 0, 0, c.width, c.height);
+      return jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' })?.data;
+    };
+  }
+  $('scanBtn').onclick = async () => {
+    $('scanNote').textContent = t('Point the camera at the QR code on the big screen');
+    $('scanner').classList.add('on');
+    const video = $('scanVideo');
+    let read;
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      if (!$('scanner').classList.contains('on')) { stopScan(); return; }   // cancelled while asking
+      video.srcObject = scanStream; await video.play().catch(() => {});
+    } catch { $('scanNote').textContent = t('Could not open the camera. Allow camera access, or type the room number.'); return; }
+    try { read = await qrReader(video); } catch { stopScan(); $('scanner').classList.add('on'); $('scanNote').textContent = t('Could not load the scanner. Type the room number instead.'); return; }
+    const tick = async () => {
+      if (!scanStream) return;
+      let text = null;
+      try { text = await read(); } catch {}
+      const r = text ? roomFromText(text) : '';
+      if (!r) { scanTimer = setTimeout(tick, 150); return; }
+      stopScan();
+      $('roomIn').value = r; $('joinErr').style.display = 'none';
+      buzz(30);
+      ($('nameIn').value.trim() ? $('joinBtn') : $('nameIn')).focus();
+    };
+    tick();
+  };
+  $('scanCancel').onclick = stopScan;
+  document.addEventListener('visibilitychange', () => { if (document.hidden && scanStream) stopScan(); });
+
   $('joinBtn').onclick = async () => {
     if ($('roomIn').style.display !== 'none') {
       room = cleanRoom($('roomIn').value);

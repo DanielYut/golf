@@ -112,7 +112,10 @@
     '🧭 Hold & turn': '🧭 按住轉向', 'Control mode': '操作方式', 'Motion swing': '體感揮桿', 'Touch swipe': '觸控滑動',
     'Handedness': '慣用手', 'Right-handed': '右手', 'Left-handed': '左手', 'Swing sensitivity': '揮桿靈敏度',
     'Raise sensitivity if your full swings come out weak; lower it if gentle swings go too far.': '全力揮桿卻打不遠就調高靈敏度；輕輕揮卻打太遠就調低。',
-    'Done': '完成', 'Language': '語言',
+    'Done': '完成', 'Language': '語言', '📷 Scan QR code': '📷 掃描 QR Code', 'Cancel': '取消',
+    'Point the camera at the QR code on the big screen': '把相機對準大螢幕上的 QR Code',
+    'Could not open the camera. Allow camera access, or type the room number.': '無法開啟相機。請允許使用相機，或直接輸入房號。',
+    'Could not load the scanner. Type the room number instead.': '無法載入掃描功能，請直接輸入房號。',
 
     // ---- whole HTML blocks (data-i18n="@key"), may contain markup
     '@secure': '這個頁面不是 HTTPS，所以動作感測器無法使用。你還是可以用觸控滑動來玩。',

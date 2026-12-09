@@ -220,6 +220,44 @@ async def test_power():
         no_errors(host, *phones)
 
 
+@test
+async def test_scan():
+    """QR scan on the phone: a camera pointed at the big screen's join code fills in the room number
+    (decoded with jsQR, as on iPhones), then the camera is switched off."""
+    import base64
+    import io
+    import qrcode
+    import qrcode.image.svg
+    async with Env() as env:
+        room = await env.open_room(await env.tab())
+        buf = io.BytesIO()
+        qrcode.make(f"{env.base}/play?room={room}", image_factory=qrcode.image.svg.SvgPathFillImage).save(buf)
+        svg = base64.b64encode(buf.getvalue()).decode()
+        cam = await env.tab("display", 640, 480)             # draws the code to make the fake camera's picture
+        await cam.goto(env.base + "/online", 0.5)
+        await cam.ev("document.documentElement.innerHTML = '<body style=\"margin:0;background:#fff;display:flex;"
+                     "align-items:center;justify-content:center;height:480px\"><img src=\"data:image/svg+xml;base64,"
+                     + svg + "\" style=\"height:300px\"></body>'")
+        await asyncio.sleep(0.5)
+        frame = base64.b64decode((await cam.call("Page.captureScreenshot", format="jpeg", quality=90))["result"]["data"])
+        video = env.tmp / "qr.mjpeg"
+        video.write_bytes(frame * 30)
+        phone = await env.tab("phone", flags=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                                               f"--use-file-for-fake-video-capture={video}"])
+        await phone.goto(env.base + "/play", 2)
+        check(await phone.ev("getComputedStyle(document.getElementById('scanBtn')).display !== 'none'"), "no scan button")
+        await phone.ev("document.getElementById('nameIn').value = '掃'")
+        await phone.click("scanBtn")
+        got = await phone.wait("!document.getElementById('scanner').classList.contains('on') && document.getElementById('roomIn').value", 15)
+        check(got == room, f"scanned room {got!r}, expected {room}")
+        check(await phone.ev("!document.getElementById('scanVideo').srcObject"), "camera left on after scanning")
+        await phone.click("joinBtn")
+        check(await phone.wait("window.__welcome.length", 10), "could not join with the scanned room")
+        await phone.goto(f"{env.base}/play?room={room}", 2)      # came in through the QR link: nothing to scan
+        check(await phone.ev("getComputedStyle(document.getElementById('scanBtn')).display === 'none'"), "scan button shown with a room in the link")
+        no_errors(phone)
+
+
 async def main(names):
     unknown = [n for n in names if n not in TESTS]
     if unknown:

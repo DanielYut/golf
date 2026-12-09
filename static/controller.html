@@ -44,6 +44,16 @@
   #choiceBox button small { display: block; font-size: 13px; font-weight: 400; opacity: .8; margin-top: 2px; }
   #choiceBox button.sel { background: #fff; color: #14532d; }
   .note { font-size: 13px; opacity: .8; text-align: center; line-height: 1.4; }
+  #scanBtn { background: rgba(255,255,255,.18); color: #fff; font-size: 18px; padding: 12px; }
+  #roomIn[style*="none"] + #scanBtn { display: none; }      /* only when the room number is asked for */
+  #scanner { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center;
+             justify-content: center; gap: 16px; padding: 24px; z-index: 6; }
+  #scanner.on { display: flex; }
+  #scanBox { position: relative; width: min(80vw, 60vh); aspect-ratio: 1; border-radius: 18px; overflow: hidden; }
+  #scanBox video { width: 100%; height: 100%; object-fit: cover; }
+  #scanBox::after { content: ''; position: absolute; inset: 12%; border: 3px solid rgba(255,255,255,.9); border-radius: 14px;
+                    box-shadow: 0 0 0 999px rgba(0,0,0,.35); }
+  #scanNote { text-align: center; font-size: 16px; line-height: 1.4; max-width: 320px; }
   .warn { background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px; font-size: 14px; line-height: 1.4; }
   #bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(0,0,0,.25); }
   #chip { width: 22px; height: 22px; border-radius: 50%; background: var(--pc); border: 2px solid #fff; flex: none; }
@@ -101,6 +111,7 @@
     <div class="sub">Your phone is the club!</div>
     <div style="flex:1"></div>
     <input type="text" id="roomIn" maxlength="8" inputmode="numeric" placeholder="Room number" autocomplete="off" style="display:none">
+    <button id="scanBtn" type="button">📷 Scan QR code</button>
     <input type="text" id="nameIn" maxlength="12" placeholder="Your name" autocomplete="off">
     <button class="big" id="joinBtn">Join Game</button>
     <div id="joinErr" class="warn" style="display:none"></div>
@@ -109,6 +120,13 @@
     </div>
     <div class="note" data-i18n="@tip">Tip: Use a wrist strap or grip firmly – swing with care and keep clear of people and TVs!</div>
     <div style="flex:1"></div>
+  </div>
+
+  <!-- QR scanner (fills in the room number) -->
+  <div id="scanner">
+    <div id="scanBox"><video id="scanVideo" playsinline muted autoplay></video></div>
+    <div id="scanNote"></div>
+    <button id="scanCancel" type="button">Cancel</button>
   </div>
 
   <!-- Game -->
