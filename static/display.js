@@ -2015,7 +2015,7 @@ const sfx = {
 };
 
 
-// ---- crowd (synthesised: a chorus of detuned voices through a vowel filter + applause claps) ----
+// ---- crowd (synthesised: a chorus of detuned voices through a vowel filter) ----
 function crowdVoices({ n = 9, f0 = 200, f1 = 160, dur = 1.4, vowel0 = 700, vowel1 = 500, vol = 0.12, attack = 0.18 } = {}) {
   if (!actx || actx.state !== 'running') return;
   const t = actx.currentTime;
@@ -2034,28 +2034,11 @@ function crowdVoices({ n = 9, f0 = 200, f1 = 160, dur = 1.4, vowel0 = 700, vowel
     o.connect(g).connect(f); o.start(t + d); o.stop(t + dur + 0.05);
   }
 }
-function applause(dur = 2, vol = 0.35, density = 90) {
-  if (!actx || actx.state !== 'running') return;
-  const sr = actx.sampleRate, len = Math.floor(sr * dur);
-  const buf = actx.createBuffer(1, len, sr), d = buf.getChannelData(0);
-  const claps = Math.floor(density * dur);
-  for (let c = 0; c < claps; c++) {
-    const at = Math.floor(Math.pow(Math.random(), 1.6) * len);         // denser at the start
-    const L = Math.floor(sr * (0.004 + Math.random() * 0.01)), a = 0.4 + Math.random() * 0.6;
-    for (let i = 0; i < L && at + i < len; i++) d[at + i] += (Math.random() * 2 - 1) * a * (1 - i / L) ** 3;
-  }
-  for (let i = 0; i < len; i++) d[i] *= Math.min(1, (len - i) / (sr * 0.6));  // fade out
-  const src = actx.createBufferSource(); src.buffer = buf;
-  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.6;
-  const g = actx.createGain(); g.gain.value = vol;
-  src.connect(f).connect(g).connect(actx.destination); src.start();
-}
 const crowd = {
   ooh: () => crowdVoices({ f0: 230, f1: 150, dur: 1.5, vowel0: 650, vowel1: 380, vol: 0.13 }),     // water / OB: sympathy
   aah: () => crowdVoices({ f0: 260, f1: 170, dur: 1.2, vowel0: 1300, vowel1: 650, vol: 0.12, attack: 0.08 }), // so close!
   whoa: () => crowdVoices({ f0: 170, f1: 260, dur: 1.4, vowel0: 600, vowel1: 1100, vol: 0.1 }),   // big hit in the air
-  clap: (k = 1) => applause(1.4 + k, 0.22 + 0.12 * k, 50 + 50 * k),
-  roar: (k = 1) => { crowdVoices({ n: 14, f0: 240, f1: 330, dur: 1.6 + k, vowel0: 900, vowel1: 1500, vol: 0.12 + 0.05 * k, attack: 0.1 }); applause(2 + k, 0.3 + 0.1 * k, 110); },
+  roar: (k = 1) => crowdVoices({ n: 14, f0: 240, f1: 330, dur: 1.6 + k, vowel0: 900, vowel1: 1500, vol: 0.12 + 0.05 * k, attack: 0.1 }),
 };
 
 // =====================================================================  effects
@@ -3141,7 +3124,6 @@ function resolveShot() {
     r.pos = { x: G.hole.pin[0], z: G.hole.pin[1] };
     title = scoreName(r.strokes, G.hole.par);
     if (r.strokes < G.hole.par || r.strokes === 1) { color = '#ffd84d'; sfx.cheer(); crowd.roar(r.strokes === 1 ? 2 : 1); }
-    else crowd.clap(r.strokes === G.hole.par ? 0.7 : 0.3);
     sub = `${r.name} · ${r.strokes} stroke${r.strokes > 1 ? 's' : ''}`;
   } else {
     const s = b.state === 'water' ? 'water' : surfaceAt(G.hole, b.p.x, b.p.z);
@@ -3158,8 +3140,6 @@ function resolveShot() {
       const d = distToPin(r.pos);
       title = { green: d < 3 ? 'Great shot!' : 'On the green', fairway: 'Fairway', tee: 'Fairway', rough: 'Rough', sand: 'Bunker!' }[s] || SURFACES[s].label;
       if (club.putter && d < 0.8) crowd.aah();                       // so close
-      else if (!club.putter && s === 'green') crowd.clap(d < 3 ? 1 : 0.5);   // stuck it on the green
-      else if (!club.putter && G.bigHit && (s === 'fairway' || s === 'tee')) crowd.clap(0.4);
       if (club.putter) sub = d < 0.01 ? '' : `${d.toFixed(1)} m left`;
       else sub += ` · ${Math.round(d)} m to the pin`;
     }
