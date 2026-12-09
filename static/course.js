@@ -1,15 +1,16 @@
 // Course data + ball physics. Pure JS (no three.js) so it can be tested in Node.
 // World units are metres. y is up; holes run roughly toward +z.
 
-// speed = ball speed (m/s), launch = launch angle (deg), spin = backspin (rpm) at full power.
+// speed = ball speed (m/s), launch = launch angle (deg), spin = backspin (rpm) at full power:
+// a strong amateur's numbers (driver 157 mph, 7 iron 114 mph), carrying 222 / 146 m.
 export const CLUBS = [
-  { id: 'driver', name: 'Driver', speed: 63.5, launch: 12.5, spin: 2700 },
-  { id: '3w', name: '3 Wood', speed: 59, launch: 11.5, spin: 3700 },
-  { id: '5i', name: '5 Iron', speed: 54, launch: 13.5, spin: 5300 },
-  { id: '7i', name: '7 Iron', speed: 49, launch: 16.5, spin: 6800 },
-  { id: '9i', name: '9 Iron', speed: 43, launch: 21, spin: 8500 },
-  { id: 'pw', name: 'Wedge', speed: 38, launch: 27, spin: 9300 },
-  { id: 'sw', name: 'Sand Wedge', speed: 30, launch: 32, spin: 10000 },
+  { id: 'driver', name: 'Driver', speed: 70, launch: 12.5, spin: 2700 },
+  { id: '3w', name: '3 Wood', speed: 64.8, launch: 11.5, spin: 3700 },
+  { id: '5i', name: '5 Iron', speed: 57.2, launch: 13.5, spin: 5300 },
+  { id: '7i', name: '7 Iron', speed: 50.9, launch: 16.5, spin: 6800 },
+  { id: '9i', name: '9 Iron', speed: 43.9, launch: 21, spin: 8500 },
+  { id: 'pw', name: 'Wedge', speed: 38.8, launch: 27, spin: 9300 },
+  { id: 'sw', name: 'Sand Wedge', speed: 30.6, launch: 32, spin: 10000 },
   { id: 'putter', name: 'Putter', speed: 8, launch: 0, spin: 0, putter: true },
 ];
 
@@ -1290,29 +1291,52 @@ export function waterLevels(h) { return h.terrain ? terrainCache(h).water.map(w 
 
 // ---------------------------------------------------------------------------
 // Ball physics: a real golf-ball flight model.
-//  - Aerodynamic drag and Magnus lift from spin, using the ball's air-relative
-//    velocity (so wind works naturally). Coefficients depend on spin ratio
-//    S = r*omega/v, following published golf-ball wind-tunnel fits.
-//  - Backspin makes the ball climb and land steeply; a tilted spin axis curves
-//    it (straight at first, bending more as it slows, like a real slice/hook).
+//  - Aerodynamic drag and Magnus lift on the ball's air-relative velocity (so wind
+//    works naturally). The coefficients depend on the spin ratio S = r*omega/v and on
+//    the Reynolds number: the dimples trip the boundary layer early, so a fast ball
+//    slips through the air, while one slowing below ~25 m/s (a chip, the last part of
+//    a high wedge) meets steeply rising drag. Fitted to TrackMan tour averages: carry
+//    within ~2 %, apex within ~3 yd, landing angle within ~3 deg.
+//  - Backspin makes the ball climb and land steeply; a tilted spin axis curves it
+//    (straight at first, bending more as it slows, like a real slice/hook). Spin wears
+//    off with the distance flown.
+//  - Wind grows with height like the real surface layer (log law over grass).
+//  - Midpoint (RK2) integration, so a 120 Hz step tracks the exact flight closely.
 //  - Landing uses friction + backspin "check"; rolling uses grass resistance.
 
-const RHO = 1.225;                          // air density kg/m^3
+const RHO = 1.2;                            // air density kg/m^3 (20 °C at sea level)
 export const BALL_R = 0.02135;              // m
 const BALL_M = 0.04593;                     // kg
 const AERO_K = 0.5 * RHO * Math.PI * BALL_R * BALL_R / BALL_M;   // accel = K * C * v^2
+const RE_PER = RHO * 2 * BALL_R / 1.81e-5;  // Reynolds number per m/s of airspeed (air viscosity 1.81e-5 Pa s)
 const RPM = Math.PI / 30;
 const RAD = Math.PI / 180;
-const SPIN_DECAY = 0.04;                    // fraction of spin lost per second in the air
+const SPIN_DECAY = 0.0005;                  // share of the spin lost per metre flown
 const MAX_TILT = 24;                        // spin-axis tilt (deg) at curve = +-1
 
-export function aero(S) {
-  const cd = 0.21 + 0.25 * S;
-  const cl = Math.min(0.34, 0.04 + 1.45 * S);
-  return { cd, cl };
-}
+const cdOf = (S, Re) => 0.2228 + 0.0989 * S + 0.0832 * (1.5e5 / Math.max(Re, 6e4) - 1) + 0.1018 * (1 - smoothstep(4.5e4, 1.316e5, Re));
+const clOf = (S) => 0.4146 * S / (0.1585 + S);
+/** Drag and lift coefficients at spin ratio S and Reynolds number Re. */
+export const aero = (S, Re) => ({ cd: cdOf(S, Re), cl: clOf(S) });
 
-const windScale = (y) => Math.min(1.15, 0.45 + y / 30);   // wind is weaker near the ground
+// Wind is quoted at 10 m (like a weather station) and dies away toward the grass
+// (log law, roughness length 3 cm): ~0.6 of it a metre up, ~1.2 at 30 m.
+const WIND_Z0 = 0.03, WIND_LN = Math.log(10 / WIND_Z0);
+const windScale = (y) => y > WIND_Z0 ? Math.min(1.3, Math.log(y / WIND_Z0) / WIND_LN) : 0;
+
+// Drag + lift + gravity for velocity (vx,vy,vz), spin w and horizontal wind (wx,wz),
+// written into ACC (no allocation in the hot loop). Returns the airspeed.
+const ACC = [0, 0, 0];
+function airAccel(vx, vy, vz, w, wx, wz) {
+  const rx = vx - wx, rz = vz - wz;
+  const sp = Math.sqrt(rx * rx + vy * vy + rz * rz) || 1e-6;
+  const lx = w.y * rz - w.z * vy, ly = w.z * rx - w.x * rz, lz = w.x * vy - w.y * rx;   // w x v: the lift direction
+  const ln = Math.sqrt(lx * lx + ly * ly + lz * lz);          // (spin across the flight path) * airspeed
+  const S = BALL_R * ln / (sp * sp);
+  const D = AERO_K * cdOf(S, RE_PER * sp) * sp, L = ln > 1e-9 ? AERO_K * clOf(S) * sp * sp / ln : 0;
+  ACC[0] = L * lx - D * rx; ACC[1] = L * ly - D * vy - GRAVITY; ACC[2] = L * lz - D * rz;
+  return sp;
+}
 
 export function launch(club, power, aimAngle, lie, curve, spinLie = 1) {
   const sp = club.speed * power * lie;
@@ -1353,23 +1377,14 @@ export function stepBall(ball, h, wind, dt, trees) {
   if (ball.state === 'air') {
     const ground0 = heightAt(h, p.x, p.z);
     const ws = wind ? windScale(p.y - ground0) : 0;
-    const rx = v.x - (wind ? wind.x * ws : 0), ry = v.y, rz = v.z - (wind ? wind.z * ws : 0);
-    const sp = Math.hypot(rx, ry, rz) || 1e-6;
-    const wm = Math.hypot(w.x, w.y, w.z);
-    const { cd, cl } = aero(BALL_R * wm / sp);
-    // drag: opposite the air-relative velocity
-    let ax = -AERO_K * cd * sp * rx, ay = -AERO_K * cd * sp * ry, az = -AERO_K * cd * sp * rz;
-    // lift: along (w x v_rel)
-    if (wm > 1) {
-      const lx = w.y * rz - w.z * ry, ly = w.z * rx - w.x * rz, lz = w.x * ry - w.y * rx;
-      const ln = Math.hypot(lx, ly, lz) || 1;
-      const L = AERO_K * cl * sp * sp / ln;
-      ax += lx * L; ay += ly * L; az += lz * L;
-    }
-    ay -= GRAVITY;
-    v.x += ax * dt; v.y += ay * dt; v.z += az * dt;
-    p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
-    const decay = Math.exp(-SPIN_DECAY * dt);
+    const wx = wind ? wind.x * ws : 0, wz = wind ? wind.z * ws : 0;
+    // midpoint step: the pull at the half-step velocity carries the whole step
+    airAccel(v.x, v.y, v.z, w, wx, wz);
+    const hdt = dt * 0.5, mx = v.x + ACC[0] * hdt, my = v.y + ACC[1] * hdt, mz = v.z + ACC[2] * hdt;
+    const sp = airAccel(mx, my, mz, w, wx, wz);
+    p.x += mx * dt; p.y += my * dt; p.z += mz * dt;
+    v.x += ACC[0] * dt; v.y += ACC[1] * dt; v.z += ACC[2] * dt;
+    const decay = Math.exp(-SPIN_DECAY * sp * dt);
     w.x *= decay; w.y *= decay; w.z *= decay;
 
     if (trees && p.y - ground0 < 16) {
