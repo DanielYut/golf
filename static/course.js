@@ -701,81 +701,119 @@ for (const h of HOLES) for (const b of h.bend || []) applyBend(h, b);
 //   routes: [{ pts: [[s, off], ...], fw: 18 }]  an extra mown corridor (with rough around it)
 // Collision shapes in the prop's own frame (x = across, z = along the hole), metres at size 1:
 //   dome: ellipsoid cap (r, h)   cone: truncated cone (r0 at the bottom, r1 at height h)
-//   box: (hx, hz half sizes, y0..y1)
+//   box: (hx, hz half sizes, y0..y1, optional ry: its own yaw in radians)   sph: sphere (r, centre height y)
+//   cone h and every y0 are heights above the prop's base
+// Boxes approximating a prism roof (gable): half-width `hw` across the slopes, half-length `hl` along
+// the ridge, eaves at y0, ridge `hgt` higher; `ridge` is the local axis the ridge runs along.
+function gableBoxes(hl, hw, y0, hgt, ridge, n = 3) {
+  return Array.from({ length: n }, (_, i) => {
+    const w = hw * (1 - (i + 0.5) / n), b = { t: 'box', y0: y0 + hgt * i / n, y1: y0 + hgt * (i + 1) / n };
+    return ridge === 'x' ? { ...b, hx: hl, hz: w } : { ...b, hx: w, hz: hl };
+  });
+}
+// Boxes approximating an upright disc facing along the hole (radius r, centre height y, half thickness t).
+function discBoxes(r, y, t) {
+  return [0.45, 0.8, 0.97].map(f => ({ t: 'box', hx: r * f, hz: t, y0: y - r * Math.sqrt(1 - f * f) - 0.05, y1: y + r * Math.sqrt(1 - f * f) + 0.05 }));
+}
 export const PROP_KINDS = {
   rock:      { prims: [{ t: 'dome', r: 2.4, h: 1.8 }] },
-  boulder:   { prims: [{ t: 'dome', r: 4.2, h: 3.6 }] },
-  butte:     { prims: [{ t: 'cone', r0: 9, r1: 6.5, h: 22 }] },                       // desert rock pillar
-  wall:      { prims: [{ t: 'box', hx: 9, hz: 0.6, y0: 0, y1: 1.3 }] },               // dry-stone wall
-  windmill:  { prims: [{ t: 'cone', r0: 4.4, r1: 2.8, h: 12 }] },
-  barn:      { prims: [{ t: 'box', hx: 6, hz: 4.5, y0: 0, y1: 7.5 }] },
-  cabin:     { prims: [{ t: 'box', hx: 4.5, hz: 3.5, y0: 0, y1: 5.5 }] },
-  lighthouse:{ prims: [{ t: 'cone', r0: 3.4, r1: 2.3, h: 20 }] },
-  igloo:     { prims: [{ t: 'dome', r: 4.6, h: 3.4 }] },
-  snowman:   { prims: [{ t: 'dome', r: 1.1, h: 2.6 }] },
+  boulder:   { prims: [{ t: 'dome', r: 4.2, h: 3.6 }, { t: 'dome', x: 3.4, z: 1.6, r: 2.2, h: 1.6 }] },
+  butte:     { prims: [{ t: 'cone', r0: 9, r1: 6.5, h: 22 }, { t: 'dome', y0: 22, r: 6.6, h: 0.8 }] },   // desert rock pillar
+  wall:      { prims: [{ t: 'box', hx: 9, hz: 0.55, y0: 0, y1: 1.35 }] },             // dry-stone wall
+  windmill:  { prims: [{ t: 'cone', r0: 4.4, r1: 2.8, h: 12 }, { t: 'cone', y0: 11.9, r0: 3.4, r1: 0.3, h: 15.9 }] },
+  barn:      { prims: [{ t: 'box', hx: 6, hz: 4.5, y0: 0, y1: 5 }, ...gableBoxes(4.9, 6.5, 5, 2.8, 'x')] },
+  cabin:     { prims: [{ t: 'box', hx: 4.75, hz: 3.75, y0: 0, y1: 3.8 }, ...gableBoxes(4.3, 5.2, 3.8, 2.3, 'z'),
+                       { t: 'box', x: 2.6, z: 1.5, hx: 0.5, hz: 0.5, y0: 4.2, y1: 6.6 }] },          // + chimney
+  lighthouse:{ prims: [{ t: 'cone', r0: 3.4, r1: 2.3, h: 20 }, { t: 'cone', y0: 20, r0: 3, r1: 3, h: 20.4 },
+                       { t: 'cone', y0: 20.4, r0: 1.9, r1: 0.3, h: 24.4 }] },                    // gallery, lamp room, cap
+  igloo:     { prims: [{ t: 'dome', r: 4.6, h: 3.4 }, { t: 'box', z: -4.6, hx: 1.3, hz: 1.3, y0: 0, y1: 1.3 }] },   // + entrance tunnel
+  snowman:   { prims: [{ t: 'sph', y: 0.9, r: 1.1 }, { t: 'sph', y: 2.2, r: 0.8 }, { t: 'sph', y: 3.2, r: 0.55 },
+                       { t: 'cone', y0: 3.65, r0: 0.38, r1: 0.38, h: 4.25 }] },
   volcano:   { prims: [{ t: 'cone', r0: 22, r1: 5, h: 16 }] },
-  spire:     { prims: [{ t: 'cone', r0: 2.2, r1: 0.25, h: 8 }] },                      // obsidian spike
-  pagoda:    { prims: [{ t: 'box', hx: 4.6, hz: 4.6, y0: 0, y1: 15 }] },
-  torii:     { prims: [{ t: 'cone', x: -4.2, r0: 0.45, r1: 0.4, h: 7.4 }, { t: 'cone', x: 4.2, r0: 0.45, r1: 0.4, h: 7.4 },
-                       { t: 'box', hx: 6.2, hz: 0.5, y0: 6.2, y1: 7.8 }] },              // the ball can run through the gate
-  lantern:   { prims: [{ t: 'cone', r0: 0.8, r1: 0.7, h: 2.6 }] },
+  spire:     { prims: [{ t: 'cone', r0: 2.2, r1: 0.25, h: 8 }, { t: 'cone', x: 1.8, z: 0.6, r0: 1.1, r1: 0.15, h: 3.9 }] },   // obsidian spike
+  pagoda:    { prims: [{ t: 'box', hx: 4.8, hz: 4.8, y0: 0, y1: 0.8 },
+                       { t: 'box', hx: 3.8, hz: 3.8, y0: 0, y1: 3.8 }, { t: 'box', hx: 4.6, hz: 4.6, y0: 3.8, y1: 5.1 },
+                       { t: 'box', hx: 2.95, hz: 2.95, y0: 0, y1: 7.6 }, { t: 'box', hx: 3.5, hz: 3.5, y0: 7.6, y1: 8.9 },
+                       { t: 'box', hx: 2.1, hz: 2.1, y0: 0, y1: 11.1 }, { t: 'box', hx: 2.5, hz: 2.5, y0: 11.1, y1: 12.4 },
+                       { t: 'cone', r0: 0.22, r1: 0.08, h: 15.4 }] },                              // tiers with wide eaves
+  torii:     { prims: [{ t: 'cone', x: -4.2, r0: 0.55, r1: 0.4, h: 7.2 }, { t: 'cone', x: 4.2, r0: 0.55, r1: 0.4, h: 7.2 },
+                       { t: 'box', hx: 5.5, hz: 0.25, y0: 6.05, y1: 6.55 }, { t: 'box', hx: 6.8, hz: 0.5, y0: 6.55, y1: 7.75 }] },   // the ball can run through the gate
+  lantern:   { prims: [{ t: 'cone', r0: 0.9, r1: 0.8, h: 0.35 }, { t: 'cone', r0: 0.3, r1: 0.25, h: 1.55 },
+                       { t: 'cone', y0: 1.52, r0: 0.6, r1: 0.6, h: 2.33 }, { t: 'cone', y0: 2.33, r0: 0.85, r1: 0.05, h: 2.9 }] },
   // farm
-  hay:       { prims: [{ t: 'cone', x: -1.2, r0: 0.9, r1: 0.9, h: 1.5 }, { t: 'cone', x: 1.0, z: 0.4, r0: 0.9, r1: 0.9, h: 1.5 }, { t: 'cone', z: -1.6, r0: 0.9, r1: 0.9, h: 1.5 }] },
-  cow:       { prims: [{ t: 'box', hx: 0.5, hz: 1.2, y0: 0, y1: 1.5 }] },
-  scarecrow: { prims: [{ t: 'cone', r0: 0.25, r1: 0.25, h: 2.6 }] },
-  balloon:   { prims: [{ t: 'sph', r: 4, y: 24 }, { t: 'sph', r: 0.9, y: 18.6 }] },               // floats: only high shots hit it
+  hay:       { prims: [[-1.2, 0, 0.3], [1.0, 0.4, -0.5], [0, -1.6, 1.2]].map(([x, z, ry]) => ({ t: 'box', x, z, ry, hx: 0.75, hz: 0.9, y0: 0, y1: 1.8 })) },  // bales on their sides
+  cow:       { prims: [{ t: 'box', hx: 0.5, hz: 1.05, y0: 0, y1: 1.65 }, { t: 'box', z: 1.35, hx: 0.3, hz: 0.42, y0: 1.0, y1: 1.8 }] },
+  scarecrow: { prims: [{ t: 'cone', r0: 0.1, r1: 0.08, h: 2.6 }, { t: 'box', hx: 1.1, hz: 0.2, y0: 1.3, y1: 2.2 }, { t: 'cone', y0: 2.2, r0: 0.6, r1: 0.1, h: 3.1 }] },
+  balloon:   { prims: [{ t: 'sph', r: 4, y: 23 }, { t: 'sph', r: 4, y: 25 }, { t: 'sph', r: 1.2, y: 19.8 }, { t: 'sph', r: 0.9, y: 18.1 }] },   // floats: only high shots hit it
   // desert
   arch:      { prims: [{ t: 'cone', x: -7, r0: 3, r1: 2.2, h: 11 }, { t: 'cone', x: 7, r0: 3, r1: 2.2, h: 11 },
-                       { t: 'box', hx: 9.2, hz: 2.4, y0: 9.5, y1: 13 }] },                         // fly or roll through the arch
-  saguaro:   { prims: [{ t: 'cone', r0: 0.75, r1: 0.6, h: 7 }] },
-  cairn:     { prims: [{ t: 'cone', r0: 1.4, r1: 0.4, h: 2.8 }] },
+                       { t: 'box', hx: 9.6, hz: 2.5, y0: 10.4, y1: 13.1 }] },                       // fly or roll through the arch
+  saguaro:   { prims: [{ t: 'cone', r0: 0.62, r1: 0.62, h: 7.2 },
+                       { t: 'box', x: -1.0, hx: 0.9, hz: 0.38, y0: 2.22, y1: 2.98 }, { t: 'cone', x: -1.6, y0: 2.2, r0: 0.38, r1: 0.38, h: 5.4 },
+                       { t: 'box', x: 1.0, hx: 0.9, hz: 0.38, y0: 3.22, y1: 3.98 }, { t: 'cone', x: 1.6, y0: 3.2, r0: 0.38, r1: 0.38, h: 6.0 }] },
+  cairn:     { prims: [{ t: 'cone', r0: 1.35, r1: 0.45, h: 4.0 }] },
   // autumn
-  pumpkins:  { prims: [{ t: 'dome', r: 1.0, h: 0.9 }, { t: 'dome', x: 1.7, z: 0.6, r: 0.8, h: 0.7 }, { t: 'dome', x: -1.4, z: 1.1, r: 0.7, h: 0.6 }] },
-  logpile:   { prims: [{ t: 'box', hx: 2.6, hz: 1.3, y0: 0, y1: 1.7 }] },
+  pumpkins:  { prims: [{ t: 'dome', r: 1.0, h: 1.55 }, { t: 'dome', x: 1.7, z: 0.6, r: 0.8, h: 1.25 }, { t: 'dome', x: -1.4, z: 1.1, r: 0.7, h: 1.1 }] },
+  logpile:   { prims: [{ t: 'box', hx: 2.5, hz: 1.55, y0: 0, y1: 0.68 }, { t: 'box', hx: 2.5, hz: 1.15, y0: 0, y1: 1.26 }, { t: 'box', hx: 2.5, hz: 0.75, y0: 0, y1: 1.84 }] },
   // links
-  boat:      { prims: [{ t: 'box', hx: 1.5, hz: 4.2, y0: 0, y1: 1.6 }] },
+  boat:      { prims: [{ t: 'box', hx: 1.45, hz: 3.7, y0: 0, y1: 1.3 }] },
   ruins:     { prims: [{ t: 'cone', x: -4, r0: 0.9, r1: 0.8, h: 7 }, { t: 'cone', x: 0, z: 1.5, r0: 0.9, r1: 0.8, h: 3.5 }, { t: 'cone', x: 4, r0: 0.9, r1: 0.8, h: 7 },
-                       { t: 'box', x: 0, hx: 5, hz: 0.8, y0: 6.6, y1: 7.6 }] },
+                       { t: 'box', x: 0, hx: 5.1, hz: 0.8, y0: 6.6, y1: 7.6 },
+                       { t: 'box', x: 0.37, z: -2.98, ry: 0.4, hx: 1.6, hz: 0.85, y0: 0, y1: 1.65 }] },     // + the fallen column
   // winter
-  crystal:   { prims: [{ t: 'cone', r0: 1.6, r1: 0.1, h: 6.5 }, { t: 'cone', x: 1.6, z: 0.5, r0: 0.9, r1: 0.1, h: 3.6 }] },
-  skilift:   { prims: [{ t: 'cone', r0: 0.45, r1: 0.35, h: 13 }] },
+  crystal:   { prims: [{ t: 'cone', r0: 1.6, r1: 0.1, h: 6.5 }, { t: 'cone', x: 1.6, z: 0.5, r0: 0.9, r1: 0.1, h: 3.6 }, { t: 'cone', x: -1.1, z: 0.7, r0: 0.7, r1: 0.1, h: 2.8 }] },
+  skilift:   { prims: [{ t: 'cone', r0: 0.45, r1: 0.35, h: 13 }, { t: 'box', hx: 2.5, hz: 0.25, y0: 12.8, y1: 13.2 }] },
   // volcano
   geyser:    { prims: [{ t: 'dome', r: 2.4, h: 1.2 }] },
   lavarock:  { prims: [{ t: 'dome', r: 3.2, h: 2.6 }] },
   // sakura
-  bamboo:    { prims: [{ t: 'cone', r0: 2.3, r1: 1.6, h: 10 }] },
-  bell:      { prims: [{ t: 'box', hx: 2.4, hz: 2.4, y0: 0, y1: 6.2 }] },
+  bamboo:    { prims: [{ t: 'cone', r0: 2.1, r1: 1.6, h: 10 }] },
+  bell:      { prims: [{ t: 'box', hx: 2.3, hz: 2.3, y0: 0, y1: 0.3 },
+                       ...[[-2, -2], [-2, 2], [2, -2], [2, 2]].map(([x, z]) => ({ t: 'cone', x, z, r0: 0.22, r1: 0.2, h: 4.4 })),
+                       { t: 'cone', y0: 2.7, r0: 0.85, r1: 0.5, h: 4.4 },
+                       { t: 'box', hx: 2.55, hz: 2.55, y0: 4.4, y1: 5.1 }, { t: 'box', hx: 1.6, hz: 1.6, y0: 5.1, y1: 5.8 }] },   // open belfry: posts, bell, roof
   // candy
-  lollipop:  { prims: [{ t: 'cone', r0: 0.35, r1: 0.3, h: 8.2 }, { t: 'box', hx: 2.7, hz: 0.5, y0: 7.4, y1: 13.6 }] },
+  lollipop:  { prims: [{ t: 'cone', r0: 0.35, r1: 0.3, h: 8.4 }, ...discBoxes(3.2, 10.4, 0.45)] },
   candycane: { prims: [{ t: 'cone', x: -4.5, r0: 0.55, r1: 0.55, h: 6.5 }, { t: 'cone', x: 4.5, r0: 0.55, r1: 0.55, h: 6.5 },
-                       { t: 'box', hx: 5.2, hz: 0.6, y0: 6.5, y1: 9.6 }] },                       // roll under the arch
+                       ...Array.from({ length: 13 }, (_, i) => ({ t: 'sph', x: Math.cos(i / 12 * Math.PI) * 4.5, y: 6.5 + Math.sin(i / 12 * Math.PI) * 4.5, r: 0.6 })),
+                       { t: 'sph', y: 11.0, z: -0.4, r: 0.9 }] },                                  // play under the hooked arch
   gumdrop:   { prims: [{ t: 'dome', r: 2.3, h: 2.8 }] },
-  cupcake:   { prims: [{ t: 'cone', r0: 2.3, r1: 3.0, h: 2.6 }, { t: 'cone', y0: 2.6, r0: 3.1, r1: 0.8, h: 5.0 }] },
-  donut:     { prims: Array.from({ length: 12 }, (_, i) => ({ t: 'sph', x: Math.cos(i / 12 * Math.PI * 2) * 3.6, y: 5.4 + Math.sin(i / 12 * Math.PI * 2) * 3.6, r: 1.5 })) }, // fly through the hole
-  gingerhouse: { prims: [{ t: 'box', hx: 5, hz: 4, y0: 0, y1: 8.6 }] },
-  icecream:  { prims: [{ t: 'cone', r0: 0.4, r1: 2.3, h: 5.6 }, { t: 'sph', y: 7.0, r: 2.6 }] },
-  cake:      { prims: [{ t: 'cone', r0: 4.2, r1: 4.2, h: 2.4 }, { t: 'cone', r0: 3.1, r1: 3.1, h: 4.6 }, { t: 'cone', r0: 2.0, r1: 2.0, h: 6.8 }] },
-  cookie:    { prims: [{ t: 'box', hx: 3.2, hz: 0.5, y0: 0, y1: 7.4 }] },
-  jellybeans:{ prims: [{ t: 'dome', r: 2.8, h: 1.5 }] },
-  chocobar:  { prims: [{ t: 'box', hx: 7, hz: 1.1, y0: 0, y1: 3.4 }] },
-  macaron:   { prims: [{ t: 'cone', r0: 2.0, r1: 2.0, h: 4.4 }] },
+  cupcake:   { prims: [{ t: 'cone', r0: 2.3, r1: 3.0, h: 2.6 }, { t: 'cone', y0: 2.25, r0: 3.45, r1: 1.0, h: 6.2 }, { t: 'sph', y: 6.6, r: 0.55 }] },
+  // a ring of small spheres hugging the tube, a little slimmer than the drawn donut so a ball through the middle stays clear
+  donut:     { prims: Array.from({ length: 24 }, (_, i) => ({ t: 'sph', x: Math.cos(i / 24 * Math.PI * 2) * 3.6, y: 5.4 + Math.sin(i / 24 * Math.PI * 2) * 3.6, r: 1.25 })) },
+  gingerhouse: { prims: [{ t: 'box', hx: 5.15, hz: 4.15, y0: 0, y1: 6 }, ...gableBoxes(5.7, 4.7, 6, 2.8, 'x'),
+                       { t: 'box', hx: 4.9, hz: 0.45, y0: 8.4, y1: 9.25 }, { t: 'box', x: 2.8, z: 2.0, hx: 0.65, hz: 0.65, y0: 6.5, y1: 9.3 },
+                       { t: 'cone', x: -5.4, z: -4.4, r0: 0.32, r1: 0.32, h: 6.4 }, { t: 'cone', x: 5.4, z: -4.4, r0: 0.32, r1: 0.32, h: 6.4 }] },
+  icecream:  { prims: [{ t: 'cone', r0: 0.3, r1: 2.3, h: 5.6 }, { t: 'cone', y0: 5.15, r0: 2.8, r1: 2.8, h: 6.05 }, { t: 'sph', y: 7.0, r: 2.6 }, { t: 'sph', y: 9.8, r: 0.5 }] },
+  cake:      { prims: [{ t: 'cone', r0: 4.25, r1: 4.25, h: 2.6 }, { t: 'cone', r0: 3.15, r1: 3.15, h: 4.8 }, { t: 'cone', r0: 2.05, r1: 2.05, h: 7.0 },
+                       ...Array.from({ length: 5 }, (_, i) => ({ t: 'cone', x: Math.cos(i / 5 * Math.PI * 2) * 1.3, z: Math.sin(i / 5 * Math.PI * 2) * 1.3, r0: 0.12, r1: 0.12, h: 8.2 }))] },
+  cookie:    { prims: [{ t: 'box', hx: 1.2, hz: 0.8, y0: 0, y1: 0.5 }, ...discBoxes(3.6, 3.7, 0.6)] },
+  jellybeans:{ prims: [{ t: 'dome', r: 2.85, h: 1.8 }] },
+  chocobar:  { prims: [{ t: 'box', hx: 7, hz: 0.95, y0: 0, y1: 3.4 }, { t: 'box', x: 4.8, hx: 2.3, hz: 1.18, y0: 0, y1: 3.6 }] },
+  macaron:   { prims: [{ t: 'cone', r0: 2.05, r1: 2.05, h: 4.5 }] },
   // maya
   pyramid:   { prims: [{ t: 'box', hx: 18, hz: 18, y0: 0, y1: 4.4 }, { t: 'box', hx: 15, hz: 15, y0: 0, y1: 8.8 }, { t: 'box', hx: 12, hz: 12, y0: 0, y1: 13.2 },
-                       { t: 'box', hx: 9, hz: 9, y0: 0, y1: 17.6 }, { t: 'box', hx: 6, hz: 6, y0: 0, y1: 22 }, { t: 'box', hx: 3.6, hz: 3, y0: 0, y1: 27.5 }] },
-  shrine:    { prims: [{ t: 'box', hx: 6, hz: 6, y0: 0, y1: 3 }, { t: 'box', hx: 4.5, hz: 4.5, y0: 0, y1: 6 }, { t: 'box', hx: 3, hz: 2.6, y0: 0, y1: 11 }] },
-  stela:     { prims: [{ t: 'box', hx: 1.0, hz: 0.45, y0: 0, y1: 4.6 }] },
-  ballcourt: { base: 'mean', prims: [{ t: 'box', x: -9, hx: 1.8, hz: 13, y0: -3, y1: 4.4 }, { t: 'box', x: 9, hx: 1.8, hz: 13, y0: -3, y1: 4.4 }] },  // play between the walls; long, so it sits on the average ground
-  serpent:   { prims: [{ t: 'box', hx: 1.5, hz: 2.3, y0: 0, y1: 2.8 }] },
-  sunstone:  { prims: [{ t: 'box', hx: 3.4, hz: 1.2, y0: 0, y1: 0.9 }, { t: 'box', hx: 3.0, hz: 0.6, y0: 0, y1: 7.6 }] },
-  jaguar:    { prims: [{ t: 'box', hx: 1.2, hz: 2.0, y0: 0, y1: 3.6 }] },
-  mayaarch:  { prims: [{ t: 'box', x: -4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 7.6 }, { t: 'box', x: 4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 7.6 },
-                       { t: 'box', hx: 6.2, hz: 1.5, y0: 6.2, y1: 9.6 }] },                       // corbel arch: play through it
-  brazier:   { prims: [{ t: 'cone', r0: 0.7, r1: 1.2, h: 2.2 }] },
-  macaw:     { prims: [{ t: 'cone', r0: 0.25, r1: 0.2, h: 3.6 }] },
+                       { t: 'box', hx: 9, hz: 9, y0: 0, y1: 17.6 }, { t: 'box', hx: 6, hz: 6, y0: 0, y1: 22 }, { t: 'box', hx: 3.7, hz: 3.1, y0: 0, y1: 27.5 },
+                       { t: 'box', z: 0.6, hx: 2.5, hz: 0.4, y0: 27.5, y1: 30.5 }] },                     // + roof comb
+  shrine:    { prims: [{ t: 'box', hx: 6, hz: 6, y0: 0, y1: 3 }, { t: 'box', hx: 4.5, hz: 4.5, y0: 0, y1: 6 }, { t: 'box', hx: 3.1, hz: 2.7, y0: 0, y1: 10.85 },
+                       { t: 'box', z: 0.6, hx: 2, hz: 0.3, y0: 10.8, y1: 13.2 }] },
+  stela:     { prims: [{ t: 'box', hx: 1.0, hz: 0.45, y0: 0, y1: 4.6 }, { t: 'cone', z: -1.5, r0: 0.8, r1: 0.75, h: 0.5 }] },   // + altar stone
+  // play between the walls; long, so it sits on the average ground. The inner faces slope like the drawn benches.
+  ballcourt: { base: 'mean', prims: [-1, 1].flatMap(sx => [{ t: 'box', x: sx * 9.6, hx: 1.2, hz: 13, y0: -3, y1: 4.7 },
+                       { t: 'box', x: sx * 8.0, hx: 0.4, hz: 13, y0: -3, y1: 2.9 }, { t: 'box', x: sx * 7.4, hx: 0.2, hz: 13, y0: -3, y1: 0.75 }]) },
+  serpent:   { prims: [{ t: 'box', z: 0.2, hx: 1.5, hz: 2.2, y0: 0, y1: 2.8 }, { t: 'box', z: 2.1, hx: 1.4, hz: 0.45, y0: 2.5, y1: 4.3 }] },   // + feather crest
+  sunstone:  { prims: [{ t: 'box', hx: 3.4, hz: 1.2, y0: 0, y1: 0.9 }, ...discBoxes(3.3, 4.2, 0.5)] },
+  jaguar:    { prims: [{ t: 'box', hx: 1.2, hz: 2.0, y0: 0, y1: 1.0 }, { t: 'box', z: 0.2, hx: 0.72, hz: 1.75, y0: 1.0, y1: 2.72 },
+                       { t: 'sph', y: 2.55, z: -1.5, r: 0.66 }] },
+  mayaarch:  { prims: [{ t: 'box', x: -4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 6.2 }, { t: 'box', x: 4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 6.2 },
+                       ...[-1, 1].flatMap(sx => [0, 1, 2].map(k => ({ t: 'box', x: sx * (3.3 - k * 0.6), hx: 0.3, hz: 1.52, y0: 4.3 + k * 0.6, y1: 4.9 + k * 0.6 }))),
+                       { t: 'box', hx: 6.4, hz: 1.65, y0: 6.2, y1: 9.9 }] },                       // corbel arch: play through it
+  brazier:   { prims: [{ t: 'cone', r0: 0.7, r1: 0.5, h: 1.2 }, { t: 'cone', y0: 1.2, r0: 0.6, r1: 1.2, h: 2.2 }] },
+  macaw:     { prims: [{ t: 'cone', r0: 0.25, r1: 0.18, h: 3.6 }, { t: 'box', hx: 0.8, hz: 0.1, y0: 3.32, y1: 3.48 }, { t: 'sph', x: 0.3, y: 3.85, r: 0.42 }] },
 };
 // bounding radius and top of each kind (for aiming and tree placement)
 for (const K of Object.values(PROP_KINDS)) {
-  K.R = Math.max(...K.prims.map(q => Math.hypot(q.x || 0, q.z || 0) + (q.t === 'box' ? Math.hypot(q.hx, q.hz) : q.r ?? q.r0)));
+  K.R = Math.max(...K.prims.map(q => Math.hypot(q.x || 0, q.z || 0) + (q.t === 'box' ? Math.hypot(q.hx, q.hz) : q.r ?? Math.max(q.r0, q.r1))));
   K.H = Math.max(...K.prims.map(q => q.t === 'sph' ? q.y + q.r : q.h ?? q.y1));
   // floating things (balloons) leave room underneath: aiming only cares about the band they occupy
   K.low = Math.min(...K.prims.map(q => q.t === 'sph' ? q.y - q.r : q.y0 ?? 0));
@@ -823,7 +861,7 @@ export function obstaclesOf(h) {
     for (const P of PROP_KINDS[q.k].prims) {
       // local (x across, z along) -> world: along = (sin yaw, cos yaw), across = (cos yaw, -sin yaw)
       const lx = (P.x || 0) * k, lz = (P.z || 0) * k;
-      const o = { t: P.t, x: q.x + lx * c + lz * sn, z: q.z - lx * sn + lz * c, y0: q.y + (P.y0 ?? 0) * k, yaw: q.yaw };
+      const o = { t: P.t, x: q.x + lx * c + lz * sn, z: q.z - lx * sn + lz * c, y0: q.y + (P.y0 ?? 0) * k, yaw: q.yaw + (P.ry ?? 0) };
       if (P.t === 'dome') Object.assign(o, { r: P.r * k, h: P.h * k });
       else if (P.t === 'sph') Object.assign(o, { r: P.r * k, y0: q.y + P.y * k });
       else if (P.t === 'cone') Object.assign(o, { r0: P.r0 * k, r1: P.r1 * k, y1: q.y + P.h * k });

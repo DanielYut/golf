@@ -1238,6 +1238,34 @@ function updateProps(dt, now) { for (const f of propAnim) f(dt, now); }
 
 let courseGroup = null, flagGroup = null, trees = [];
 
+/**
+ * Split an instanced mesh into one per `cell`-metre square of the course. One mesh for the whole hole
+ * has one bounding sphere round everything, so every tree is drawn every frame - twice, with the shadow
+ * pass. Per-cell meshes let three.js skip whole blocks outside the view and outside the sun's shadow box.
+ */
+function chunkInstances(im, cell) {
+  if (!im.count) return [];
+  const groups = new Map(), M = new THREE.Matrix4(), col = new THREE.Color();
+  for (let i = 0; i < im.count; i++) {
+    im.getMatrixAt(i, M);
+    const k = Math.floor(M.elements[12] / cell) + ',' + Math.floor(M.elements[14] / cell);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(i);
+  }
+  const out = [];
+  for (const idx of groups.values()) {
+    const c = new THREE.InstancedMesh(im.geometry, im.material, idx.length);
+    idx.forEach((i, j) => {
+      im.getMatrixAt(i, M); c.setMatrixAt(j, M);
+      if (im.instanceColor) { im.getColorAt(i, col); c.setColorAt(j, col); }
+    });
+    c.computeBoundingSphere();
+    c.boundingSphere.radius += 1.5;          // room for the wind sway done in the shader
+    out.push(c);
+  }
+  return out;
+}
+
 // ---- the ground of a hole (surface texture + terrain mesh) is the slow part of building it, so it can
 // be prepared ahead in small slices while the previous hole's scorecard is on screen.
 const groundCache = new Map();   // hole -> { it: generator, res }
@@ -1293,7 +1321,27 @@ function* groundJob(h) {
   const y = new Float32Array(gp.count);
   for (let i = 0; i < gp.count; i++) y[i] = gp.getY(i);
   const grid = { x0: b.minX, z0: b.minZ, sx: W / segX, sz: D / segZ, nx: segX + 1, nz: segZ + 1, y };
-  return { b, cx0, cz0, geo, canvas, grid };
+  // Split the mesh into ~48 m blocks that share the vertex data (so normals and seams are exactly the same)
+  // but each has its own triangles and bounds: blocks behind the camera or off-screen aren't drawn at all.
+  const B = 48, src = geo.index.array, parts = [];
+  for (let z0 = 0; z0 < segZ; z0 += B) for (let x0 = 0; x0 < segX; x0 += B) {
+    const z1 = Math.min(segZ, z0 + B), x1 = Math.min(segX, x0 + B);
+    const idx = new Uint32Array((z1 - z0) * (x1 - x0) * 6);
+    let n = 0, lo = Infinity, hi = -Infinity;
+    for (let iz = z0; iz < z1; iz++) {
+      const q = (iz * segX + x0) * 6;
+      idx.set(src.subarray(q, q + (x1 - x0) * 6), n); n += (x1 - x0) * 6;
+    }
+    for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) { const v = y[iz * (segX + 1) + ix]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const part = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv']) part.setAttribute(k, geo.attributes[k]);
+    part.setIndex(new THREE.BufferAttribute(idx, 1));
+    const box = new THREE.Box3(v3(-W / 2 + x0 * W / segX, lo, -D / 2 + z0 * D / segZ), v3(-W / 2 + x1 * W / segX, hi, -D / 2 + z1 * D / segZ));
+    part.boundingBox = box; part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    parts.push(part);
+    yield;
+  }
+  return { b, cx0, cz0, parts, canvas, grid };
 }
 function groundEntry(h) {
   let e = groundCache.get(h);
@@ -1342,7 +1390,7 @@ function buildHole(h) {
   buildWindFx(h);
 
   const gnd = prepareGround(h);             // usually ready: built ahead while the previous scorecard was up
-  const { b, cx0, cz0, geo } = gnd;
+  const { b, cx0, cz0, parts } = gnd;
   terrainGrid = gnd.grid;
   const tex = new THREE.CanvasTexture(gnd.canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1357,10 +1405,12 @@ function buildHole(h) {
     sh.fragmentShader = 'uniform vec2 uCup;\nuniform float uCupR;\nvarying vec3 vWPos;\n' + sh.fragmentShader.replace('void main() {',
       'void main() {\n  if (distance(vWPos.xz, uCup) < uCupR) discard;');
   };
-  const course = new THREE.Mesh(geo, courseMat);
-  course.position.set(cx0, 0, cz0);
-  course.receiveShadow = true;
-  courseGroup.add(course);
+  for (const part of parts) {
+    const course = new THREE.Mesh(part, courseMat);
+    course.position.set(cx0, 0, cz0);
+    course.receiveShadow = true;
+    courseGroup.add(course);
+  }
   // Flat surroundings outside the course (terrain fades to height 0 at its edges).
   const FAR = 3000;
   for (const [x0, x1, z0, z1] of [[b.minX - FAR, b.maxX + FAR, b.maxZ, b.maxZ + FAR], [b.minX - FAR, b.maxX + FAR, b.minZ - FAR, b.minZ],
@@ -1446,7 +1496,9 @@ function buildHole(h) {
   });
   cones.count = nc; blobs.count = nb; fronds.count = nf; cacti.count = nk; trunks.count = nt;
   caps.count = ns;
-  for (const m of [trunks, cones, blobs, fronds, cacti, caps]) { m.castShadow = true; m.receiveShadow = true; occludable(m); courseGroup.add(m); }
+  for (const m of [trunks, cones, blobs, fronds, cacti, caps]) {
+    for (const c of chunkInstances(m, 70)) { c.castShadow = true; c.receiveShadow = true; occludable(c); courseGroup.add(c); }
+  }
 
   buildProps(h);
 
