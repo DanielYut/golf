@@ -91,8 +91,10 @@
     <h1>⛳ Pocket Swing Golf</h1>
     <div class="sub">Your phone is the club!</div>
     <div style="flex:1"></div>
+    <input type="text" id="roomIn" maxlength="8" inputmode="numeric" placeholder="Room number" autocomplete="off" style="display:none">
     <input type="text" id="nameIn" maxlength="12" placeholder="Your name" autocomplete="off">
     <button class="big" id="joinBtn">Join Game</button>
+    <div id="joinErr" class="warn" style="display:none"></div>
     <div id="secureWarn" class="warn" style="display:none" data-i18n="@secure">
       This page isn't on HTTPS, so motion sensors are disabled. You can still play with touch swipes.
     </div>

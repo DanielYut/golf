@@ -5,6 +5,16 @@
 // by matching it against the templates below.
 (() => {
   const ZH = {
+    // modes, rooms and remote viewers
+    'Play together here': '本地一起玩', 'Everyone is in the room: scan the QR code with your phone': '大家在現場，掃 QR Code 加入',
+    'Play online': '線上連線', 'Open a room: friends anywhere join with the room number': '開房間，朋友在各地用房號加入',
+    "Friend's room number": '朋友的房號', 'Join': '加入', 'On a phone? Open /play to use it as your club.': '用手機？打開 /play 當球桿。',
+    'Room {code}': '房號 {code}', 'Room {code} not found': '找不到房號 {code}',
+    'Friends elsewhere: on a computer or tablet open {host} and enter this number': '其他地方的朋友：電腦或平板打開 {host}，輸入這個房號',
+    'Phones: open {host}/play and enter the room number': '手機：打開 {host}/play，輸入房號和名字',
+    "Watching a friend's game · players here can scan the QR code": '正在觀看朋友的遊戲・這裡的玩家可以掃 QR Code 加入',
+    "The host's screen isn't connected": '主畫面還沒連線', 'Waiting for it…': '等待中…',
+    'Room number': '房號', 'Room {code} not found. Check the number on the big screen.': '找不到房號 {code}，請確認大螢幕上的號碼。',
     // ---- clubs, lies, scores
     'Driver': '1 號木', '3 Wood': '3 號木', '5 Iron': '5 號鐵', '7 Iron': '7 號鐵', '9 Iron': '9 號鐵',
     'Wedge': '劈起桿', 'Sand Wedge': '沙坑桿', 'Putter': '推桿',

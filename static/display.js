@@ -39,6 +39,7 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 40
 const GFX_KEY = 'golf.gfx';
 let HQ = (new URLSearchParams(location.search).get('gfx') || localStorage.getItem(GFX_KEY) || 'high') !== 'low';
 addEventListener('keydown', (e) => {
+  if (e.target?.tagName === 'INPUT') return;
   if (e.key === 'l' || e.key === 'L') { switchLang(); return; }   // L: 中文 / English
   if (e.key !== 'g' && e.key !== 'G') return;
   HQ = !HQ; localStorage.setItem(GFX_KEY, HQ ? 'high' : 'low');
@@ -2140,12 +2141,178 @@ function stopDrama() { drama.on = false; clearInterval(drama.beat); drama.beat =
 
 // =====================================================================  networking
 let ws = null, replaced = false;
+// =====================================================================  rooms, modes and remote viewers
+// Local: one big screen, everyone scans its QR code. Online: the same game in a numbered room; friends
+// elsewhere open /watch?room=N (or type N on the start screen) and see it on their own screen. The display
+// stays the only game engine: it sends viewers a snapshot at every state change, forwards the current
+// player's live inputs, and sends each shot so viewers fly the ball with the same (deterministic) physics.
+const QS = new URLSearchParams(location.search);
+const WATCH = location.pathname === '/watch';
+const cleanRoom = (s) => String(s || '').replace(/[^0-9a-z]/gi, '').slice(0, 8).toUpperCase();
+let ROOM = cleanRoom(QS.get('room'));
+let MODE = WATCH ? 'watch' : QS.get('mode') === 'online' ? 'online' : 'local';
+let viewerCount = 0;
+let fxLocal = 0;                 // > 0 while running effects that viewers produce themselves (ball flight)
+let pendingSync = null, pendingAt = 0;
+let viewerJoined = false;        // a viewer that was in the room keeps retrying (e.g. the server restarted)
+
+const toViewers = (msg) => { if (!WATCH && viewerCount && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg })); };
+function mirrorFx(fn, a) { if (!fxLocal) toViewers({ type: 'vfx', fn, a }); }
+for (const [name, obj] of [['sfx', sfx], ['crowd', crowd]]) {
+  for (const k of Object.keys(obj)) {
+    const f = obj[k];
+    obj[k] = (...a) => { mirrorFx(`${name}.${k}`, a); fxLocal++; try { return f(...a); } finally { fxLocal--; } };
+  }
+}
+
 function connect() {
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=display`);
-  ws.onmessage = (ev) => onServer(JSON.parse(ev.data));
+  const q = `role=${WATCH ? 'viewer' : 'display'}${ROOM ? '&room=' + ROOM : ''}`;
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
+  ws.onmessage = (ev) => { const m = JSON.parse(ev.data); WATCH ? onViewer(m) : onServer(m); };
   ws.onclose = () => { if (!replaced) setTimeout(connect, 1500); };
 }
 const toPlayer = (id, msg) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'to', id, msg }));
+
+function setRoom(code) {
+  ROOM = code;
+  $('qr').src = `/qr.svg?room=${ROOM}`;
+  if (!WATCH) history.replaceState(null, '', `/?room=${ROOM}&mode=${MODE}`);   // a reload reopens this room
+  refreshRoomLine();
+}
+
+function refreshRoomLine() {
+  const el = $('roomLine');
+  el.innerHTML = '';
+  if (!ROOM || MODE === 'local') return;
+  const num = document.createElement('div'); num.className = 'num';
+  num.textContent = tl('Room {code}', { code: ROOM });
+  el.append(num);
+  const lines = MODE === 'watch' ? [tl("Watching a friend's game · players here can scan the QR code")]
+    : [tl('Friends elsewhere: on a computer or tablet open {host} and enter this number', { host: location.host }),
+       tl('Phones: open {host}/play and enter the room number', { host: location.host })];
+  for (const l of lines) { const s = document.createElement('small'); s.textContent = l; el.append(s); }
+}
+
+/** Everything a viewer needs to draw the game as it is now. */
+function snapshot() {
+  return {
+    type: 'sync', phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
+    hole: HOLES.indexOf(G.hole), wind: G.wind, cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
+    padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()],
+    roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, scores: r.scores, strokes: r.strokes, holed: r.holed,
+      pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible })),
+  };
+}
+function sendSync() { toViewers(snapshot()); }
+
+// ---- viewer side
+function onViewer(m) {
+  if (m.type === 'hello') {
+    viewerJoined = true;
+    setRoom(m.room);
+    if (!m.display) banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
+  } else if (m.type === 'noroom') {
+    if (viewerJoined) { banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d'); return; }   // retry on close
+    replaced = true;
+    showModePick(tl('Room {code} not found', { code: ROOM }));
+  } else if (m.type === 'display') {
+    if (m.on) banner('', '', 1);
+    else banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
+  } else if (m.type === 'sync') applySync(m);
+  else if (m.type === 'vin') { if (G.cur) handleInput(G.cur.id, m.msg); }
+  else if (m.type === 'vshot') { if (G.cur && G.phase === 'aim') swingShot(+m.power || 0, +m.curve || 0, !!m.lefty); }
+  else if (m.type === 'vfx') {
+    if (m.fn === 'banner') banner(...m.a);
+    else { const [o, k] = String(m.fn).split('.'); ({ sfx, crowd })[o]?.[k]?.(...(m.a || [])); }
+  }
+}
+
+const localShot = () => G.phase === 'swing' || G.phase === 'flight';
+function applySync(s) {
+  if (localShot()) {
+    // our own copy of the shot is still in the air: keep it, apply the result once it lands
+    if (s.phase === 'swing' || s.phase === 'flight') { G.players = new Map(s.players.map(p => [p.id, p])); return; }
+    pendingSync = s; pendingAt = performance.now();
+    return;
+  }
+  pendingSync = null;
+  G.players = new Map(s.players.map(p => [p.id, p]));
+  const prevPhase = G.phase, prevTurn = G.turnId;
+  G.courseIdx = s.courseIdx; G.round = s.round.map(i => HOLES[i]); G.holeIdx = s.holeIdx;
+  const hole = HOLES[s.hole] || HOLES[0], newHole = hole !== G.hole;
+  if (newHole) { G.hole = hole; buildHole(hole); }
+  G.wind = s.wind;
+  if (newHole && flagGroup) flagGroup.rotation.y = Math.atan2(s.wind.x, s.wind.z) - Math.PI / 2;
+  // roster: keep existing balls/golfers, add or remove the rest
+  const old = new Map(G.roster.map(r => [r.id, r]));
+  for (const r of G.roster) {
+    if (!s.roster.some(q => q.id === r.id)) for (const o of [r.ball, r.marker, r.golfer.group]) { scene.remove(o); disposeTree(o); }
+  }
+  G.roster = s.roster.map(q => {
+    const r = old.get(q.id) || { id: q.id, ...makeBall(q.color), golfer: makeGolfer(q.color) };
+    Object.assign(r, { name: q.name, color: q.color, scores: q.scores, strokes: q.strokes, holed: q.holed, pos: q.pos, prev: q.prev,
+      skipHole: q.skipHole, awaySince: q.awaySince, markerOn: q.markerOn });
+    r.ball.visible = q.ballVis;
+    return r;
+  });
+  G.cur = G.roster.find(r => r.id === s.cur) || null;
+  G.aim = s.aim; G.clubIdx = s.clubIdx; G.padHeld = s.padHeld; G.aimHeld = s.aimHeld;
+  // joined mid-shot (no local copy of it): just show where things are
+  const phase = s.phase === 'swing' || s.phase === 'flight' ? 'result' : s.phase;
+  const entering = newHole || phase !== prevPhase || s.turnId !== prevTurn;
+  G.turnId = s.turnId;
+  if (entering) {
+    setPhase(phase);
+    $('modePick').classList.remove('on');
+    $('lobby').classList.toggle('on', phase === 'lobby');
+    $('hud').classList.toggle('on', phase !== 'lobby');
+    if (phase === 'scorecard' || phase === 'final') showScorecard(phase === 'final');
+    else $('scorecard').classList.remove('on');
+    if (phase !== 'result') trailReset();
+    if (phase !== 'aim') aimLine.visible = aimRing.visible = false;
+    for (const r of G.roster) if (r !== G.cur || (phase !== 'aim' && phase !== 'result')) r.golfer.group.visible = false;
+    if (phase === 'aim' && G.cur) {
+      golferReset(G.cur.golfer);
+      placeGolfer(G.cur.golfer, G.cur.pos, G.aim, CLUBS[G.clubIdx].putter);
+      updateAimGuide();
+    }
+  }
+  refreshLobby(); refreshHud(); refreshRoster();
+}
+
+/** Viewer: our copy of the shot has stopped. The display decides the result; show where the ball is meanwhile. */
+function viewerLanded() {
+  stopDrama();
+  const r = G.cur, b = G.ball;
+  if (b.state === 'holed') { r.holed = true; r.pos = { x: G.hole.pin[0], z: G.hole.pin[1] }; }
+  else if (b.state === 'water' || ['water', 'ob'].includes(surfaceAt(G.hole, b.p.x, b.p.z))) r.ball.visible = false;
+  else r.pos = { x: b.p.x, z: b.p.z };
+  setPhase('result');
+  refreshHud(); refreshRoster();
+}
+
+// ---- start screen: choose a mode, or watch a friend's room
+function showModePick(err = '') {
+  $('lobby').classList.remove('on');
+  $('modePick').classList.add('on');
+  $('pickErr').textContent = err;
+  setTimeout(() => $('roomCode').focus(), 50);
+}
+function startMode(mode) {
+  MODE = mode;
+  $('modePick').classList.remove('on');
+  $('lobby').classList.add('on');
+  refreshRoomLine();
+  connect();
+}
+$('mLocal').onclick = () => { unlockAudio(); startMode('local'); };
+$('mOnline').onclick = () => { unlockAudio(); startMode('online'); };
+$('mJoin').onclick = () => {
+  const code = cleanRoom($('roomCode').value);
+  if (!code) { $('roomCode').focus(); return; }
+  location.href = `/watch?room=${code}`;
+};
+$('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mJoin').click(); });
 
 // =====================================================================  game state
 const G = {
@@ -2161,17 +2328,22 @@ const G = {
 
 function onServer(m) {
   if (m.type === 'replaced') {
-    replaced = true;
+    replaced = true; viewerCount = 0;
     banner('Display opened in another window', 'Reload this page to use it here', 1e9, '#ffd84d');
     return;
   }
   if (m.type === 'hello') {
+    setRoom(m.room);
+    viewerCount = m.viewers || 0;
     G.players.clear();
     for (const p of m.players) G.players.set(p.id, p);
     music.status = m.spotify || null;
     refreshSpotifyLine();
     refreshLobby();
     broadcastState();
+  } else if (m.type === 'viewers') {
+    viewerCount = m.n;
+    sendSync();
   } else if (m.type === 'player_joined') {
     G.players.set(m.player.id, m.player);
     const r = G.roster.find(p => p.id === m.player.id);
@@ -2184,6 +2356,7 @@ function onServer(m) {
     refreshLobby(); refreshRoster();
     if (G.phase === 'waiting') nextTurn();
     sendState(m.player.id);
+    sendSync();
   } else if (m.type === 'player_left') {
     const p = G.players.get(m.id);
     if (p) p.connected = false;
@@ -2193,6 +2366,7 @@ function onServer(m) {
     if (G.cur && G.cur.id === m.id) G.padHeld = G.aimHeld = false;
     if (G.cur === r && G.phase === 'aim') waitForAway(r);
     for (const q of G.players.values()) if (q.connected) sendState(q.id); // host may have changed
+    sendSync();
   } else if (m.type === 'input') {
     handleInput(m.id, m.msg);
   } else if (m.type === 'music') {
@@ -2278,11 +2452,15 @@ function stateFor(id) {
     text: me ? `${holeTxt} · You: ${me.holed ? 'holed out' : me.strokes + ' strokes'}` : holeTxt };
 }
 function sendState(id) {
-  if (!connected(id)) return;
+  if (WATCH || !connected(id)) return;
   toPlayer(id, { type: 'state', ...stateFor(id) });
   toPlayer(id, musicFor(id));
 }
-function broadcastState() { for (const p of G.players.values()) if (p.connected) sendState(p.id); }
+function broadcastState() {
+  if (WATCH) return;
+  for (const p of G.players.values()) if (p.connected) sendState(p.id);
+  sendSync();
+}
 
 function handleInput(id, m) {
   const isHost = hostId() === id;
@@ -2298,6 +2476,7 @@ function handleInput(id, m) {
   if (m.type === 'again' && G.phase === 'final' && isHost) return startGame();
   if (m.type === 'music' && isHost) return musicCommand(String(m.action || ''));
   if (!G.cur || G.cur.id !== id) return;
+  if (!WATCH && m.type !== 'shot') toViewers({ type: 'vin', msg: m });
   if (m.type === 'pad') { G.padHeld = !!m.held; return; }
   if (m.type === 'aiming') { G.aimHeld = !!m.on; return; }
   const putter = !!CLUBS[G.clubIdx].putter;
@@ -2439,17 +2618,22 @@ function nextTurn() {
 }
 
 function takeShot(power, curve, lefty = false) {
-  const r = G.cur, club = CLUBS[G.clubIdx];
-  G.turnId++;
-  setPhase('swing');
-  duckMusic(true);
-  aimLine.visible = aimRing.visible = false;
   // Over-swinging (> 100%) adds a little extra but makes the shot wild.
   if (power > 1) {
     const over = power - 1;
     curve += (Math.random() - 0.5) * over * 4;
     power = 1 + over * 0.35;
   }
+  toViewers({ type: 'vshot', power, curve, lefty });
+  swingShot(power, curve, lefty);
+}
+
+function swingShot(power, curve, lefty) {
+  const r = G.cur, club = CLUBS[G.clubIdx];
+  G.turnId++;
+  setPhase('swing');
+  duckMusic(true);
+  aimLine.visible = aimRing.visible = false;
   const gf = r.golfer;
   const back = club.putter ? -0.55 : -2.3;
   const wasLive = liveActive(gf);
@@ -2523,6 +2707,8 @@ function updateFlight(dt) {
   }
   const step = 1 / 120;
   let n = Math.ceil(dt / step);
+  fxLocal++;
+  try {
   while (n-- > 0 && (b.state === 'air' || b.state === 'roll')) {
     const vy = b.v?.y ?? 0, sp = Math.hypot(b.v?.x ?? 0, b.v?.z ?? 0);
     const ev = stepBall(b, G.hole, G.wind, step, trees);
@@ -2547,6 +2733,7 @@ function updateFlight(dt) {
     else if (ev === 'holed') sfx.cup();
     else if (ev === 'lip') { sfx.bounce(); banner('Lip out!', '', 1200, '#ffd84d'); crowd.aah(); }
   }
+  } finally { fxLocal--; }
   if (G.flightT > 30 && (b.state === 'air' || b.state === 'roll')) b.state = 'stop';
   G.mmTrail.push({ x: b.p.x, z: b.p.z });
   if (b.state === 'holed') r.ball.position.set(b.p.x, heightAt(G.hole, b.p.x, b.p.z) + 0.09, b.p.z);  // then sinks in the frame loop
@@ -2556,6 +2743,7 @@ function updateFlight(dt) {
 }
 
 function resolveShot() {
+  if (WATCH) return viewerLanded();
   stopDrama();
   const r = G.cur, b = G.ball;
   const club = CLUBS[G.clubIdx];
@@ -2634,6 +2822,7 @@ function finishGame() {
 // =====================================================================  UI
 let bannerTimer = null;
 function banner(title, sub = '', ms = 2000, color = '#fff') {
+  mirrorFx('banner', [title, sub, ms, color]);
   const el = $('banner');
   el.textContent = tl(title);
   el.style.color = color;
@@ -2667,6 +2856,11 @@ function refreshLobby() {
 function refreshRoster() {
   const box = $('roster');
   box.innerHTML = '';
+  if (ROOM && MODE !== 'local') {
+    const d = document.createElement('div'); d.className = 'room';
+    d.textContent = tl('Room {code}', { code: ROOM });
+    box.append(d);
+  }
   for (const r of G.roster) {
     const d = document.createElement('div');
     if (!connected(r.id)) d.className = 'off';
@@ -2713,7 +2907,7 @@ function refreshHud() {
 /** L key: switch the big screen between 中文 and English (phones choose their own in Settings). */
 function switchLang() {
   I18N.setLang(I18N.lang === 'zh' ? 'en' : 'zh');
-  refreshLobby(); refreshSpotifyLine(); refreshRoster();
+  refreshLobby(); refreshSpotifyLine(); refreshRoster(); refreshRoomLine();
   if (G.hole && $('hud').classList.contains('on')) refreshHud();
   if ($('scorecard').classList.contains('on')) showScorecard(G.phase === 'final');
   fmKey = '';
@@ -3141,6 +3335,7 @@ function frame(now) {
   const dt = rdt * timeScale(rdt);            // game time (slow motion after a big strike)
   G.phaseT += dt;
   if (G.phase === 'flight') updateFlight(dt);
+  if (pendingSync && (!localShot() || now - pendingAt > 6000)) { const s = pendingSync; pendingSync = null; stopDrama(); if (localShot()) setPhase('result'); applySync(s); }
   updateFx(dt);
   updateTags(rdt);
   updateWindFx(dt, now);
@@ -3208,6 +3403,8 @@ if (previewHole) {
 } else {
   buildHole(HOLES[0]);
   refreshLobby();
-  connect();
+  if (WATCH && !ROOM) location.href = '/';
+  else if (WATCH || ROOM) { if (ROOM) $('qr').src = `/qr.svg?room=${ROOM}`; startMode(MODE); }
+  else showModePick();
 }
 requestAnimationFrame(frame);

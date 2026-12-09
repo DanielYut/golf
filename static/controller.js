@@ -13,6 +13,9 @@
   let motionAvailable = false;
   let wakeLock = null;
   let reconnectT = null, hiddenAt = 0;
+  // Room number: from the QR code link (?room=) when playing together, typed in for online games.
+  const cleanRoom = (s) => String(s || '').replace(/[^0-9a-z]/gi, '').slice(0, 8).toUpperCase();
+  let room = cleanRoom(new URLSearchParams(location.search).get('room'));
 
   // ------------------------------------------------------------------ net
   function connect() {
@@ -22,19 +25,27 @@
       try { ws.close(); } catch {}
     }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const sock = ws = new WebSocket(`${proto}://${location.host}/ws?role=controller`);
+    const sock = ws = new WebSocket(`${proto}://${location.host}/ws?role=controller&room=${room}`);
     ws.onopen = () => {
       $('conn').textContent = '';
-      ws.send(JSON.stringify({ type: 'join', name: store.get('name', ''), token: store.get('token', null) }));
+      ws.send(JSON.stringify({ type: 'join', name: store.get('name', ''), token: store.get('token_' + room, null) }));
     };
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.type === 'welcome') {
-        me = m; store.set('token', m.token);
+        me = m; store.set('token_' + room, m.token);
         document.documentElement.style.setProperty('--pc', m.color);
         $('pname').textContent = m.name;
         if (!state) showInfo(m.display ? 'Connected!' : 'Waiting for the display…',
           m.display ? 'Waiting for the game to start' : 'Open the display page on the big screen');
+      } else if (m.type === 'noroom') {
+        if (me) { $('conn').textContent = t('reconnecting…'); return; }   // was in this room: the server restarted, keep retrying
+        // wrong room number: back to the join screen
+        replaced = true; joined = false;
+        $('sGame').classList.remove('on'); $('sJoin').classList.add('on');
+        $('roomIn').style.display = '';
+        $('joinErr').textContent = t('Room {code} not found. Check the number on the big screen.', { code: room });
+        $('joinErr').style.display = 'block';
       } else if (m.type === 'replaced') {
         replaced = true;
         showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
@@ -57,9 +68,19 @@
 
   // ------------------------------------------------------------------ join
   $('nameIn').value = store.get('name', '');
+  if (!room) $('roomIn').style.display = '';
+  $('roomIn').value = room || store.get('room', '');
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
 
   $('joinBtn').onclick = async () => {
+    if ($('roomIn').style.display !== 'none') {
+      room = cleanRoom($('roomIn').value);
+      if (!room) { $('roomIn').focus(); return; }
+      store.set('room', room);
+      history.replaceState(null, '', `/play?room=${room}`);   // a reload stays in this room
+    }
+    replaced = false;
+    $('joinErr').style.display = 'none';
     const name = $('nameIn').value.trim().slice(0, 12) || t('Player');
     store.set('name', name);
     // iOS needs permission from a user gesture.

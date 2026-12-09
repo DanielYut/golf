@@ -17,6 +17,7 @@ import secrets
 import socket
 import ssl
 import sys
+import time
 import webbrowser
 from pathlib import Path
 
@@ -33,6 +34,7 @@ HTTPS_PORT = int(os.environ.get("GOLF_HTTPS_PORT", 8443))
 CLOUD_PORT = os.environ.get("PORT")
 PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
 MAX_PLAYERS = 6
+ROOM_IDLE_S = 30 * 60          # forget a room nobody has used for this long
 COLORS = ["#e74c3c", "#3498db", "#f1c40f", "#9b59b6", "#e67e22", "#1abc9c", "#ff7eb6", "#ecf0f1"]
 
 
@@ -85,34 +87,37 @@ def ensure_cert(ip: str) -> tuple[Path, Path]:
     return cert_path, key_path
 
 
-def public_join_url(request) -> str:
+def public_base(request) -> str:
     """Join URL as seen through the host's proxy (used when no fixed URL is known)."""
     proto = request.headers.get("X-Forwarded-Proto", request.scheme).split(",")[0].strip()
     return f"{proto}://{request.host}/play"
 
 
 class Hub:
-    """Tracks the display(s) and players, relays messages."""
+    """One room: its display (the game), any remote viewers, and the players; relays messages."""
 
-    def __init__(self, join_url: str | None):
-        self.join_url = join_url
+    def __init__(self, code: str):
+        self.code = code
         self.displays: set[web.WebSocketResponse] = set()
+        self.viewers: set[web.WebSocketResponse] = set()
         self.players: dict[int, dict] = {}
         self.tokens: dict[str, int] = {}
         self.next_id = 1
+        self.idle_since = time.monotonic()
 
     @staticmethod
     def public(p: dict) -> dict:
         return {"id": p["id"], "name": p["name"], "color": p["color"], "connected": p["ws"] is not None}
 
     async def send(self, ws, msg: dict):
-        try:
-            await ws.send_str(json.dumps(msg))
-        except (ConnectionResetError, RuntimeError):
-            pass
+        await ws_send(ws, msg)
 
     async def to_displays(self, msg: dict):
         for ws in list(self.displays):
+            await self.send(ws, msg)
+
+    async def to_viewers(self, msg: dict):
+        for ws in list(self.viewers):
             await self.send(ws, msg)
 
     async def to_player(self, pid, msg: dict):
@@ -123,6 +128,9 @@ class Hub:
     def connected_count(self) -> int:
         return sum(1 for p in self.players.values() if p["ws"] is not None)
 
+    def empty(self) -> bool:
+        return not self.displays and not self.viewers and not self.connected_count()
+
     def free_color(self) -> str:
         # prefer colours nobody has had (players who briefly left keep theirs), then any not in use
         taken = {p["color"] for p in self.players.values()}
@@ -130,28 +138,81 @@ class Hub:
         return next((c for c in COLORS if c not in taken), None) or next((c for c in COLORS if c not in used), COLORS[0])
 
 
+class Rooms:
+    """All rooms by room number. Every display opens its own room, so groups never collide."""
+
+    def __init__(self, join_base: str | None):
+        self.join_base = join_base          # e.g. https://<lan-ip>:8443/play; None = take it from the request
+        self.rooms: dict[str, Hub] = {}
+
+    def join_url(self, request, code: str) -> str:
+        return f"{self.join_base or public_base(request)}?room={code}"
+
+    def new_code(self) -> str:
+        for _ in range(1000):
+            code = f"{secrets.randbelow(9000) + 1000}"
+            if code not in self.rooms:
+                return code
+        return secrets.token_hex(3).upper()
+
+    def get(self, code, create: bool = True) -> "Hub | None":
+        code = clean_code(code)
+        if not code:
+            return None
+        if code not in self.rooms and create:
+            self.rooms[code] = Hub(code)
+        return self.rooms.get(code)
+
+    def all(self) -> list:
+        return list(self.rooms.values())
+
+    def sweep(self):
+        now = time.monotonic()
+        for code, hub in list(self.rooms.items()):
+            if not hub.empty():
+                hub.idle_since = now
+            elif now - hub.idle_since > ROOM_IDLE_S:
+                del self.rooms[code]
+
+
+def clean_code(raw) -> str:
+    return "".join(ch for ch in str(raw or "") if ch.isascii() and ch.isalnum())[:8].upper()
+
+
 def clean_name(raw) -> str:
     name = "".join(ch for ch in str(raw or "") if ch.isprintable()).strip()[:12]
     return name or "Player"
 
 
+async def ws_send(ws, msg: dict):
+    try:
+        await ws.send_str(json.dumps(msg))
+    except (ConnectionResetError, RuntimeError):
+        pass
+
+
 async def ws_handler(request: web.Request):
-    hub: Hub = request.app["hub"]
+    rooms: Rooms = request.app["rooms"]
+    role = request.query.get("role")
     ws = web.WebSocketResponse(heartbeat=10)
     await ws.prepare(request)
 
-    if request.query.get("role") == "display":
-        # Only one display runs the game: a newly opened display replaces older ones.
+    if role == "display":
+        # The display runs the game. With no room number it opens a new room; with one it (re)opens
+        # that room, and a newly opened display replaces an older one there.
+        hub = rooms.get(request.query.get("room")) or rooms.get(rooms.new_code())
         for old in list(hub.displays):
             await hub.send(old, {"type": "replaced"})
             await old.close()
         hub.displays.clear()
         hub.displays.add(ws)
-        await hub.send(ws, {"type": "hello", "joinUrl": hub.join_url or public_join_url(request),
+        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
                             "players": [hub.public(p) for p in hub.players.values()],
+                            "viewers": len(hub.viewers),
                             "spotify": request.app["spotify"].status()})
         if request.app["spotify"].last.get("active"):
             await hub.send(ws, {"type": "music", **request.app["spotify"].last})
+        await hub.to_viewers({"type": "display", "on": True})
         try:
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
@@ -166,8 +227,33 @@ async def ws_handler(request: web.Request):
                 elif kind == "broadcast":
                     for pid in list(hub.players):
                         await hub.to_player(pid, data.get("msg", {}))
+                elif kind == "viewers":
+                    await hub.to_viewers(data.get("msg", {}))
         finally:
             hub.displays.discard(ws)
+            if not hub.displays:
+                await hub.to_viewers({"type": "display", "on": False})
+        return ws
+
+    # Viewers and phones join an existing room by its number.
+    hub = rooms.get(request.query.get("room"), create=False)
+    if hub is None:
+        await ws_send(ws, {"type": "noroom"})
+        await ws.close()
+        return ws
+
+    if role == "viewer":
+        # A remote screen: it mirrors the room's game (the display sends it the game state).
+        hub.viewers.add(ws)
+        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
+                            "display": bool(hub.displays)})
+        await hub.to_displays({"type": "viewers", "n": len(hub.viewers)})
+        try:
+            async for _ in ws:
+                pass
+        finally:
+            hub.viewers.discard(ws)
+            await hub.to_displays({"type": "viewers", "n": len(hub.viewers)})
         return ws
 
     # ---- phone controller ----
@@ -205,7 +291,7 @@ async def ws_handler(request: web.Request):
                     hub.tokens[token] = player["id"]
                 player["ws"] = ws
                 await hub.send(ws, {"type": "welcome", "id": player["id"], "name": player["name"],
-                                    "color": player["color"], "token": player["token"],
+                                    "color": player["color"], "token": player["token"], "room": hub.code,
                                     "display": bool(hub.displays)})
                 await hub.to_displays({"type": "player_joined", "player": hub.public(player)})
             else:
@@ -226,13 +312,16 @@ async def play(request):
 
 
 async def qr_svg(request):
-    hub: Hub = request.app["hub"]
+    rooms: Rooms = request.app["rooms"]
+    code = clean_code(request.query.get("room"))
+    if not code:
+        raise web.HTTPNotFound()
     try:
         import qrcode
         import qrcode.image.svg
     except ImportError:
         raise web.HTTPNotFound()
-    img = qrcode.make(hub.join_url or public_join_url(request), image_factory=qrcode.image.svg.SvgPathFillImage, border=2)
+    img = qrcode.make(rooms.join_url(request, code), image_factory=qrcode.image.svg.SvgPathFillImage, border=2)
     buf = io.BytesIO()
     img.save(buf)
     return web.Response(body=buf.getvalue(), content_type="image/svg+xml")
@@ -268,14 +357,14 @@ async def spotify_callback(request):
     err = await sp.finish_login(request.query.get("code", ""), request.query.get("state", ""))
     if err:
         return spotify_page("Spotify login failed", err)
-    await request.app["hub"].to_displays({"type": "spotify_status", **sp.status()})
+    await to_all_displays(request.app, {"type": "spotify_status", **sp.status()})
     raise web.HTTPFound("/")
 
 
 async def spotify_logout(request):
     sp: Spotify = request.app["spotify"]
     sp.logout()
-    await request.app["hub"].to_displays({"type": "spotify_status", **sp.status()})
+    await to_all_displays(request.app, {"type": "spotify_status", **sp.status()})
     return web.json_response({"ok": True})
 
 
@@ -296,9 +385,13 @@ async def spotify_post(request):
 
 async def push_music(app):
     sp: Spotify = app["spotify"]
-    hub: Hub = app["hub"]
     np = await sp.now_playing()
-    await hub.to_displays({"type": "music", **np})
+    await to_all_displays(app, {"type": "music", **np})
+
+
+async def to_all_displays(app, msg: dict):
+    for hub in app["rooms"].all():
+        await hub.to_displays(msg)
 
 
 async def spotify_poll(app):
@@ -306,19 +399,27 @@ async def spotify_poll(app):
     sp: Spotify = app["spotify"]
     while True:
         await asyncio.sleep(3)
-        if sp.logged_in and app["hub"].displays:
+        if sp.logged_in and any(h.displays for h in app["rooms"].all()):
             try:
                 await push_music(app)
             except Exception as e:                  # never let the poller die
                 print("Spotify poll error:", e)
 
 
+async def room_sweeper(app):
+    while True:
+        await asyncio.sleep(60)
+        app["rooms"].sweep()
+
+
 async def on_startup(app):
     app["spotify_task"] = asyncio.create_task(spotify_poll(app))
+    app["sweep_task"] = asyncio.create_task(room_sweeper(app))
 
 
 async def on_cleanup(app):
     app["spotify_task"].cancel()
+    app["sweep_task"].cancel()
     await app["spotify"].close()
 
 
@@ -329,9 +430,9 @@ async def no_cache(request, handler):
     return resp
 
 
-def make_app(hub: Hub, spotify: Spotify) -> web.Application:
+def make_app(rooms: Rooms, spotify: Spotify) -> web.Application:
     app = web.Application(middlewares=[no_cache])
-    app["hub"] = hub
+    app["rooms"] = rooms
     app["spotify"] = spotify
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
@@ -342,6 +443,7 @@ def make_app(hub: Hub, spotify: Spotify) -> web.Application:
     app.router.add_post("/spotify/duck", spotify_post)
     app.router.add_get("/", index)
     app.router.add_get("/play", play)
+    app.router.add_get("/watch", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/qr.svg", qr_svg)
     app.router.add_static("/static", STATIC)
@@ -350,12 +452,12 @@ def make_app(hub: Hub, spotify: Spotify) -> web.Application:
 
 async def main_cloud():
     """Single plain-HTTP port behind the host's HTTPS proxy; Spotify is off (it needs a local login)."""
-    hub = Hub(f"{PUBLIC_URL}/play" if PUBLIC_URL else None)
+    rooms = Rooms(f"{PUBLIC_URL}/play" if PUBLIC_URL else None)
     spotify = Spotify(None, "", ROOT / ".spotify_token.json")
-    runner = web.AppRunner(make_app(hub, spotify))
+    runner = web.AppRunner(make_app(rooms, spotify))
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", int(CLOUD_PORT)).start()
-    print(f"Pocket Swing Golf (cloud) on port {CLOUD_PORT}; phones join at {hub.join_url or '<this host>/play'}", flush=True)
+    print(f"Pocket Swing Golf (cloud) on port {CLOUD_PORT}; phones join at {rooms.join_base or '<this host>/play'}", flush=True)
     await asyncio.Event().wait()
 
 
@@ -363,10 +465,10 @@ async def main(open_browser: bool):
     ip = lan_ip()
     cert, key = ensure_cert(ip)
     join_url = f"https://{ip}:{HTTPS_PORT}/play"
-    hub = Hub(join_url)
+    rooms = Rooms(join_url)
     redirect_uri = f"http://127.0.0.1:{HTTP_PORT}/spotify/callback"
     spotify = Spotify(load_client_id(ROOT), redirect_uri, ROOT / ".spotify_token.json")
-    app = make_app(hub, spotify)
+    app = make_app(rooms, spotify)
 
     ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     ctx.load_cert_chain(cert, key)

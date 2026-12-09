@@ -24,7 +24,7 @@ pip install -r requirements.txt
 python server.py            # add --no-browser to skip opening the display
 ```
 
-1. The display opens at `http://localhost:8000/`. Put it on the TV or a big monitor.
+1. The display opens at `http://localhost:8000/`. Put it on the TV or a big monitor and choose **Play together here**.
 2. Phones must be on the **same Wi-Fi**. Scan the QR code (or open the `https://<your-ip>:8443/play` URL printed in the console).
 3. Phones show a certificate warning, because the server makes its own self-signed
    certificate. Tap *Advanced → Proceed* (Android) or *Show Details → visit this website* (iPhone).
@@ -37,9 +37,17 @@ If phones can't connect, allow Python through the Windows Firewall on private ne
 
 The repo includes `render.yaml`. In Render choose **New → Blueprint** and pick this GitHub repo.
 The cloud version uses Render's HTTPS URL, so phones don't need the same Wi-Fi and there is no certificate warning.
-Open the URL for the big screen; phones scan the QR code to join.
+Open the URL and pick a mode:
 
-- One game at a time: opening the display on another device takes over from the first.
+- **Play together here**: everyone watches one screen and joins by scanning its QR code.
+- **Play online**: opens a room with a 4-digit room number. Friends somewhere else:
+  - open the same URL on a computer or tablet and enter the number under *Friend's room number* to watch the same game (as many screens as you like);
+  - open `<url>/play` on their phone and enter the room number and their name, or scan the QR code on their screen.
+
+Every big screen opens its own room, so different groups can play at the same time.
+The host screen runs the game; viewer screens get every shot and fly the ball with the same physics, so they stay smooth.
+If the server restarts (for example on a redeploy), screens and phones reconnect by themselves.
+
 - No Spotify in the cloud version (Spotify login only works locally).
 - On the free plan the service sleeps after about 15 minutes idle, and the next visit takes about a minute to wake it.
 

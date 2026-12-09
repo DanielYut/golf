@@ -84,6 +84,26 @@
   #toast.on { opacity: 1; }
   #spLine a.spBtn { display: inline-block; background: #1ed760; color: #000; font-weight: 800; padding: 8px 16px; border-radius: 999px; text-decoration: none; }
   #spLine { margin: 0; }
+  #roomLine { margin: 0; text-align: center; }
+  #roster .room { font-weight: 800; opacity: .8; font-size: 15px; }
+  #roomLine:empty { display: none; }
+  #roomLine .num { font-size: 40px; font-weight: 900; letter-spacing: 4px; color: #1d6b34; }
+  #roomLine small { display: block; font-size: 16px; opacity: .8; margin-top: 4px; line-height: 1.5; }
+  #modePick .card { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 30px 40px 28px; }
+  #modePick h1 { margin: 0; font-size: 46px; }
+  .modes { display: flex; gap: 20px; }
+  .mode { width: 300px; border: 0; border-radius: 18px; padding: 22px 20px; cursor: pointer; text-align: left;
+          background: #1d6b34; color: #fff; font: inherit; box-shadow: 0 4px 0 #134a23; }
+  .mode:hover { filter: brightness(1.1); }
+  .mode b { display: block; font-size: 28px; margin-bottom: 8px; }
+  .mode span { font-size: 16px; opacity: .9; line-height: 1.45; }
+  .mode.alt { background: #2c5aa0; box-shadow: 0 4px 0 #1d3d6e; }
+  .joinRow { display: flex; gap: 10px; align-items: center; font-size: 18px; }
+  .joinRow input { width: 150px; font: inherit; font-size: 24px; font-weight: 800; letter-spacing: 3px; text-align: center;
+                   padding: 8px 10px; border: 2px solid #9bbfa4; border-radius: 12px; }
+  .joinRow button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 18px; background: #2c5aa0; color: #fff; cursor: pointer; }
+  #pickErr { margin: 0; color: #c0392b; font-weight: 700; min-height: 1em; }
+  #pickHint { margin: 0; font-size: 15px; opacity: .7; }
   #spLine:empty { display: none; }
   #courseLine { font-size: 18px; background: rgba(255,255,255,.12); padding: 8px 12px; border-radius: 10px; }
   #soundHint { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); font-size: 13px; opacity: .7; }
@@ -127,14 +147,32 @@
   </div>
   <div id="toast"></div>
 
-  <div id="lobby" class="overlay on">
+  <div id="lobby" class="overlay">
     <div class="card">
       <h1>⛳ Pocket Swing Golf</h1>
       <div class="row">
-        <img id="qr" src="/qr.svg" alt="">
+        <img id="qr" alt="">
         <div id="slots"></div>
       </div>
+      <p id="roomLine"></p>
       <p id="spLine"></p>
+    </div>
+  </div>
+
+  <div id="modePick" class="overlay">
+    <div class="card">
+      <h1>⛳ Pocket Swing Golf</h1>
+      <div class="modes">
+        <button class="mode" id="mLocal"><b>Play together here</b><span>Everyone is in the room: scan the QR code with your phone</span></button>
+        <button class="mode alt" id="mOnline"><b>Play online</b><span>Open a room: friends anywhere join with the room number</span></button>
+      </div>
+      <div class="joinRow">
+        <span>Friend's room number</span>
+        <input type="text" id="roomCode" maxlength="8" inputmode="numeric" autocomplete="off">
+        <button id="mJoin">Join</button>
+      </div>
+      <p id="pickErr"></p>
+      <p id="pickHint">On a phone? Open /play to use it as your club.</p>
     </div>
   </div>
 
