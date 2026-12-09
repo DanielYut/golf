@@ -2041,32 +2041,6 @@ const sfx = {
 };
 
 
-// ---- crowd (synthesised: a chorus of detuned voices through a vowel filter) ----
-function crowdVoices({ n = 9, f0 = 200, f1 = 160, dur = 1.4, vowel0 = 700, vowel1 = 500, vol = 0.12, attack = 0.18 } = {}) {
-  if (!actx || actx.state !== 'running') return;
-  const t = actx.currentTime;
-  const out = actx.createGain();
-  out.gain.setValueAtTime(0.0001, t);
-  out.gain.exponentialRampToValueAtTime(vol, t + attack);
-  out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 4;
-  f.frequency.setValueAtTime(vowel0, t); f.frequency.linearRampToValueAtTime(vowel1, t + dur);
-  f.connect(out).connect(actx.destination);
-  for (let i = 0; i < n; i++) {
-    const o = actx.createOscillator(); o.type = 'sawtooth';
-    const k = 0.75 + Math.random() * 0.6, d = Math.random() * 0.12;      // mixed voices, ragged start
-    o.frequency.setValueAtTime(f0 * k, t + d); o.frequency.exponentialRampToValueAtTime(f1 * k, t + dur);
-    const g = actx.createGain(); g.gain.value = 1 / n;
-    o.connect(g).connect(f); o.start(t + d); o.stop(t + dur + 0.05);
-  }
-}
-const crowd = {
-  ooh: () => crowdVoices({ f0: 230, f1: 150, dur: 1.5, vowel0: 650, vowel1: 380, vol: 0.13 }),     // water / OB: sympathy
-  aah: () => crowdVoices({ f0: 260, f1: 170, dur: 1.2, vowel0: 1300, vowel1: 650, vol: 0.12, attack: 0.08 }), // so close!
-  whoa: () => crowdVoices({ f0: 170, f1: 260, dur: 1.4, vowel0: 600, vowel1: 1100, vol: 0.1 }),   // big hit in the air
-  roar: (k = 1) => crowdVoices({ n: 14, f0: 240, f1: 330, dur: 1.6 + k, vowel0: 900, vowel1: 1500, vol: 0.12 + 0.05 * k, attack: 0.1 }),
-};
-
 // =====================================================================  effects
 // Impact rings, particles (turf, sand, water, lava, ice), slow motion and floating distance tags.
 const FX_MAX = 500;
@@ -2349,7 +2323,7 @@ const toViewers = (msg, quick = false) => {
   if (direct.length < viewerIds.length && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg, skip: direct }));
 };
 function mirrorFx(fn, a) { if (!fxLocal) toViewers({ type: 'vfx', fn, a }); }
-for (const [name, obj] of [['sfx', sfx], ['crowd', crowd]]) {
+for (const [name, obj] of [['sfx', sfx]]) {
   for (const k of Object.keys(obj)) {
     const f = obj[k];
     obj[k] = (...a) => { mirrorFx(`${name}.${k}`, a); fxLocal++; try { return f(...a); } finally { fxLocal--; } };
@@ -2448,7 +2422,7 @@ function onViewer(m) {
   else if (m.type === 'vshot') { if (G.cur && G.phase === 'aim') swingShot(+m.power || 0, +m.curve || 0, !!m.lefty); }
   else if (m.type === 'vfx') {
     if (m.fn === 'banner') banner(...m.a);
-    else { const [o, k] = String(m.fn).split('.'); ({ sfx, crowd })[o]?.[k]?.(...(m.a || [])); }
+    else { const [o, k] = String(m.fn).split('.'); ({ sfx })[o]?.[k]?.(...(m.a || [])); }
   }
 }
 
@@ -3106,8 +3080,8 @@ function updateFlight(dt) {
     const ev = stepBall(b, G.hole, G.wind, step, trees);
     G.simT += step;
     const putter = CLUBS[G.clubIdx].putter;
-    if (ev === 'tree') { sfx.tree(); crowd.ooh(); }
-    else if (ev === 'prop') { sfx.thud(); crowd.ooh(); }
+    if (ev === 'tree') sfx.tree();
+    else if (ev === 'prop') sfx.thud();
     else if (ev === 'land') {
       sfx.bounce();
       const s = surfaceAt(G.hole, b.p.x, b.p.z);
@@ -3116,14 +3090,13 @@ function updateFlight(dt) {
         const carry = Math.round(Math.hypot(b.p.x - G.shotFrom.x, b.p.z - G.shotFrom.z));
         const big = carry >= 220;
         worldTag(b.p, big ? `🔥 ${carry} m` : `${carry} m`, { color: big ? '#ffd84d' : '#fff', size: big ? 52 : 40 });
-        if (big) crowd.whoa();
       }
     } else if (ev === 'bounce') { sfx.bounce(); if (-vy > 3) groundBurst(b.p, surfaceAt(G.hole, b.p.x, b.p.z), 0.25); }
     else if (ev === 'water') {
-      sfx.splash(); groundBurst(b.p, b.hazard === 'lava' ? 'lava' : 'water', 1); crowd.ooh();
+      sfx.splash(); groundBurst(b.p, b.hazard === 'lava' ? 'lava' : 'water', 1);
     }
     else if (ev === 'holed') sfx.cup();
-    else if (ev === 'lip') { sfx.bounce(); banner('Lip out!', '', 1200, '#ffd84d'); crowd.aah(); }
+    else if (ev === 'lip') { sfx.bounce(); banner('Lip out!', '', 1200, '#ffd84d'); }
   }
   } finally { fxLocal--; }
   if (G.flightT > 30 && (b.state === 'air' || b.state === 'roll')) b.state = 'stop';
@@ -3149,7 +3122,7 @@ function resolveShot() {
     r.holed = true;
     r.pos = { x: G.hole.pin[0], z: G.hole.pin[1] };
     title = scoreName(r.strokes, G.hole.par);
-    if (r.strokes < G.hole.par || r.strokes === 1) { color = '#ffd84d'; sfx.cheer(); crowd.roar(r.strokes === 1 ? 2 : 1); }
+    if (r.strokes < G.hole.par || r.strokes === 1) { color = '#ffd84d'; sfx.cheer(); }
     sub = `${r.name} · ${r.strokes} stroke${r.strokes > 1 ? 's' : ''}`;
   } else {
     const s = b.state === 'water' ? 'water' : surfaceAt(G.hole, b.p.x, b.p.z);
@@ -3159,13 +3132,11 @@ function resolveShot() {
       r.ball.visible = false;
       title = s === 'water' ? (b.hazard === 'lava' ? 'Into the lava!' : themeOf(G.hole).liquid?.opacity === 1 ? 'Into the chocolate!' : 'Splash!') : 'Out of bounds!';
       sub = '+1 penalty stroke';
-      if (s === 'ob') crowd.ooh();
       color = '#ff8a7a';
     } else {
       r.pos = { x: b.p.x, z: b.p.z };
       const d = distToPin(r.pos);
       title = { green: d < 3 ? 'Great shot!' : 'On the green', fairway: 'Fairway', tee: 'Fairway', rough: 'Rough', sand: 'Bunker!' }[s] || SURFACES[s].label;
-      if (club.putter && d < 0.8) crowd.aah();                       // so close
       if (club.putter) sub = d < 0.01 ? '' : `${d.toFixed(1)} m left`;
       else sub += ` · ${Math.round(d)} m to the pin`;
     }

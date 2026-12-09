@@ -225,7 +225,7 @@ The minimap of every hole (tee at the bottom, green at the top):
 - **Wind you can see**: dandelion seeds, leaves, snow, petals, dust, embers, sprinkles or butterflies (by course theme) drift with the wind, so their speed and direction show it.
 - **Camera**: low chase off the tee, then it pulls back over the landing area once the ball passes its apex. When a shot is about to drop
   (hole-in-one, eagle, chip-in, long putt) or narrowly miss, the last 3 seconds switch to a slow-motion close-up at the cup with a heartbeat.
-- **Effects and crowd**: impact rings, turf/sand/water/lava sprays, carry-distance tags, slow motion on full swings, crowd reactions.
+- **Effects**: impact rings, turf/sand/water/lava sprays, carry-distance tags, slow motion on full swings.
 - **Fringe**: a 2.5 m collar of short grass around each green, so balls roll on and off smoothly (you can putt from it).
 - **The cup** is a real hole. A slow ball drops in, and a fast one can lip out.
 - **Doglegs and S-curves**: most par 4s and 5s bend (about 30°–55°), and the inside of each corner is tree-lined out of bounds, so you can't simply cut it.
