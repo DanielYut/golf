@@ -232,6 +232,7 @@
     box.append(t);
   }
 
+  let pick = null;   // the choice tapped last, until the display confirms it
   const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
   let buzzedTurn = 0;
   function render() {
@@ -253,14 +254,24 @@
     $('infoTitle').textContent = t(s.title || '');
     $('infoText').textContent = t(s.text || '');
     renderScores(s.scores);
-    const cb = $('choiceBox'); cb.innerHTML = '';
+    const cb = $('choiceBox'), top = cb.scrollTop; cb.innerHTML = '';
+    // a state still answering an earlier tap must not flash the old pick back
+    if (pick && (performance.now() - pick.t > 2000 || (s.choices || []).some(c => c.on && c.value === pick.value))) pick = null;
     for (const c of s.choices || []) {
-      const b = document.createElement('button'); b.className = c.on ? 'sel' : '';
-      b.textContent = (c.on ? '✓ ' : '') + t(c.label);
+      const on = pick ? c.value === pick.value : c.on;
+      const b = document.createElement('button'); b.className = on ? 'sel' : '';
+      b.textContent = (on ? '✓ ' : '') + t(c.label);
       const sm = document.createElement('small'); sm.textContent = t(c.sub || ''); b.append(sm);
-      b.onclick = () => send({ type: c.type, value: c.value });
+      b.onclick = () => {   // show the pick at once; the display's state echo confirms it a moment later
+        if (b.classList.contains('sel')) return;
+        for (const o of cb.children) if (o.classList.contains('sel')) { o.classList.remove('sel'); o.firstChild.textContent = o.firstChild.textContent.replace(/^✓ /, ''); }
+        b.classList.add('sel'); b.firstChild.textContent = '✓ ' + b.firstChild.textContent;
+        pick = { value: c.value, t: performance.now() };
+        buzz(8); send({ type: c.type, value: c.value });
+      };
       cb.append(b);
     }
+    cb.scrollTop = top;   // rebuilt on every state: keep the list where the player had scrolled it
     const hb = $('hostBtn');
     if (s.hostAction) { hb.style.display = 'block'; hb.textContent = t(s.hostAction.label); hb.onclick = () => send({ type: s.hostAction.type }); }
     else hb.style.display = 'none';
