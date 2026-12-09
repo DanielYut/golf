@@ -10,3 +10,5 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
+      - key: VAPID_PRIVATE_KEY      # key for "your turn" push notifications; kept across deploys
+        generateValue: true

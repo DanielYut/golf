@@ -2812,6 +2812,8 @@ function nextTurn() {
   sfx.turn();
   if (!connected(cur.id)) waitForAway(cur);
   broadcastState();
+  // the server notifies the player if their phone is in their pocket (another app, screen off)
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'turn', id: cur.id, hole: G.holeIdx + 1, stroke: cur.strokes + 1 }));
 }
 
 function takeShot(power, curve, lefty = false) {

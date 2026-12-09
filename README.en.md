@@ -53,6 +53,15 @@ Tablets and phones used as a viewer screen lower their resolution and frame rate
 Phones, the host screen and viewer screens connect directly over WebRTC when they can, so swings skip the server; if the network blocks that, they fall back to the server.
 The big screen adjusts its render resolution to the GPU to hold about 60 fps.
 
+**Install as an app**: on a phone, open `<url>/play` and add it to the home screen (Chrome on Android offers *Install*; on iPhone use
+Safari's Share → Add to Home Screen); it then opens full screen from its icon. The big screen's `/` installs full screen too.
+Every launch runs the latest version, so there's nothing to reinstall.
+
+**Turn alerts**: a player who switched to another app or turned the screen off gets a push notification when it's their turn;
+tapping it goes straight back to the game. The first join asks for permission; switch it under ⚙ Settings. Works in Android and
+desktop browsers; iPhone needs the home-screen app (iOS 16.4+). The push key lives in the `VAPID_PRIVATE_KEY` environment variable
+(`render.yaml` generates one), so alerts keep working across redeploys.
+
 - No Spotify in the cloud version (Spotify login only works locally).
 - On the free plan the service sleeps after about 15 minutes idle, and the next visit takes about a minute to wake it.
 
@@ -108,25 +117,28 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 | File | Purpose |
 |---|---|
 | `server.py` | aiohttp server: serves pages, makes the HTTPS cert and QR code, relays WebSocket messages |
+| `push.py` | Push notifications (Web Push encryption and VAPID signing): tells a player it's their turn |
 | `spotify.py` | Spotify login (PKCE), now-playing, play/pause/skip and auto-lowering the volume |
 | `static/display.html/.js` | Big-screen game: three.js rendering, turn logic, camera, scorecard |
 | `static/controller.html/.js` | Phone UI and swing detection |
 | `static/course.js` | Hole layouts, clubs, surfaces and ball physics (shared, testable in Node) |
 | `static/i18n.js` | Language pack: Traditional Chinese strings and switching (shared by display and phones) |
 | `static/vendor/` | three.js r170 (official minified build) |
+| `static/sw.js`, `manifest-*.json`, `icons/` | Install as an app (PWA), push notifications, offline notice |
 | `tests/` | End-to-end tests: a real server, big screen, viewer screen and phones in headless Chrome |
 
 ### Tests
 
 ```bash
 python tests/run_tests.py            # everything (about 4 minutes)
-python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth power
+python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth power push
 ```
 
 Needs Chrome (or `CHROME=<path>`). Each test starts its own server on a free port and removes its temporary files.
 Covers: viewer screens in sync shot by shot over the direct link, rooms kept apart, identities kept across a server
-restart, leaving and disbanding, no shader compiles mid-swing, no stall on hole changes, frame-rate caps, and phone
-sensors running only on the player's own turn.
+restart, leaving and disbanding, no shader compiles mid-swing, no stall on hole changes, frame-rate caps, phone
+sensors running only on the player's own turn, and a real push reaching a player who switched apps when their turn comes
+(needs internet).
 
 ## Courses
 

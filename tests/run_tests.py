@@ -7,6 +7,7 @@ Needs Chrome (or set CHROME=<path>) and the server's requirements. Each test sta
 free port and cleans up its temporary files. Exit code 0 = all passed.
 """
 import asyncio
+import json
 import sys
 import time
 import traceback
@@ -214,6 +215,51 @@ async def test_power():
         print(f"      draws/s: lobby {lobby / 2:.0f}, during a turn {playing / 2:.0f}")
         check(lobby / 2 < 40, f"lobby not capped to ~30 fps ({lobby / 2:.0f})")
         check(playing / 2 > 45, f"turn not at full rate ({playing / 2:.0f})")
+        no_errors(host, *phones)
+
+
+@test
+async def test_push():
+    """Turn alerts: a player in another app gets a real Web Push (through the browser's push service) when
+    their turn comes; a player looking at the game doesn't. Needs internet access."""
+    sub = "navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => s && s.endpoint)"
+    # headless Chrome doesn't keep notifications: record what the service worker would show
+    spy = "self.__shown = []; self.registration.showNotification = (t, o) => (self.__shown.push([t, o.body, o.data]), Promise.resolve()); 1"
+    async with Env() as env:
+        host = await env.tab()
+        phones = [await env.tab("phone") for _ in range(2)]
+        for p in phones:
+            await p.call("Browser.grantPermissions", origin=env.base, permissions=["notifications"])
+        room = await env.open_room(host)
+        for p, name in zip(phones, ["甲", "乙"]):
+            await env.join(p, room, name)
+        subs = [await p.wait(sub, 25) for p in phones]
+        check(all(subs), f"phones did not subscribe to push: {subs}")
+        sws = [await p.service_worker() for p in phones]
+        for p, s in zip(phones, sws):
+            await p.sw_ev(s, spy)
+        away = phones[1]                       # switches to another app
+        await away.ev("Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });"
+                      "Object.defineProperty(document, 'hidden', { get: () => true });"
+                      "document.dispatchEvent(new Event('visibilitychange'))")
+        await phones[0].click("hostBtn")
+        turn = "document.getElementById('pTurn').classList.contains('on')"
+        for _ in range(60):
+            if await take_turn(phones[0]):
+                await asyncio.sleep(9)
+            if await away.ev(turn):
+                break
+            await asyncio.sleep(1)
+        check(await away.ev(turn), "the away player's turn never came")
+        shown = []
+        for _ in range(30):
+            shown = json.loads(await away.sw_ev(sws[1], "JSON.stringify(self.__shown)") or "[]")
+            if shown:
+                break
+            await asyncio.sleep(1)
+        check(shown and shown[0][2]["url"] == f"/play?room={room}", f"no turn notification for the away player: {shown}")
+        here = json.loads(await phones[0].sw_ev(sws[0], "JSON.stringify(self.__shown)") or "[]")
+        check(not here, f"the player watching the game was notified: {here}")
         no_errors(host, *phones)
 
 

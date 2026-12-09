@@ -24,6 +24,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+from push import Pusher, valid_subscription
 from spotify import Spotify, load_client_id
 
 ROOT = Path(__file__).resolve().parent
@@ -36,6 +37,9 @@ CLOUD_PORT = os.environ.get("PORT")
 PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
 MAX_PLAYERS = 6
 ROOM_IDLE_S = 30 * 60          # forget a room nobody has used for this long
+# "your turn" notification text, by the phone's language
+TURN_TEXT = {"zh": ("輪到你了 ⛳", "第 {hole} 洞 · 第 {stroke} 桿，回來揮桿吧！"),
+             "en": ("Your turn ⛳", "Hole {hole} · stroke {stroke} - come back and swing!")}
 COLORS = ["#e74c3c", "#3498db", "#f1c40f", "#9b59b6", "#e67e22", "#1abc9c", "#ff7eb6", "#ecf0f1"]
 
 
@@ -298,6 +302,8 @@ async def ws_handler(request: web.Request):
                     await hub.to_viewers(data.get("msg", {}), skip=set(skip) if isinstance(skip, list) else ())
                 elif kind == "rtc":
                     await hub.to_peer(data.get("to"), {"type": "rtc", "data": data.get("data")})
+                elif kind == "turn":
+                    notify_turn(request.app, hub, data)
                 elif kind == "restore":
                     hub.restore(data.get("players"))
                 elif kind == "close":
@@ -393,12 +399,20 @@ async def ws_handler(request: web.Request):
                     hub.players[player["id"]] = player
                     hub.tokens[token] = player["id"]
                 player["ws"] = ws
+                player["hidden"] = False
                 await hub.send(ws, {"type": "welcome", "id": player["id"], "name": player["name"],
                                     "color": player["color"], "token": player["token"], "room": hub.code,
-                                    "display": bool(hub.displays)})
+                                    "display": bool(hub.displays), "vapid": request.app["push"].public_key})
                 await hub.to_displays({"type": "player_joined", "player": hub.public(player)})
             elif data.get("type") == "rtc":
                 await hub.to_displays({"type": "rtc", "from": f"p:{player['id']}", "data": data.get("data")})
+            elif data.get("type") == "push_sub":
+                # where to send "your turn" notifications (None: turned off)
+                sub = data.get("sub")
+                player["push"] = sub if valid_subscription(sub) else None
+                player["lang"] = "en" if data.get("lang") == "en" else "zh"
+            elif data.get("type") == "vis":
+                player["hidden"] = not data.get("on")      # phone switched to another app / screen off
             elif data.get("type") == "leave":
                 # the player quit the game for good: forget them (a later join is a new player)
                 hub.players.pop(player["id"], None)
@@ -421,6 +435,28 @@ async def index(request):
 
 async def play(request):
     return web.FileResponse(STATIC / "controller.html")
+
+
+def notify_turn(app, hub, data):
+    """The display started someone's turn: if their phone isn't showing the game, send a notification."""
+    p = hub.players.get(data.get("id"))
+    if not p or not p.get("push") or (p["ws"] is not None and not p.get("hidden")):
+        return
+    try:
+        hole, stroke = int(data.get("hole")), int(data.get("stroke"))
+    except (TypeError, ValueError):
+        return
+    title, body = TURN_TEXT[p.get("lang", "zh")]
+    msg = {"title": title, "body": body.format(hole=hole, stroke=stroke), "url": f"/play?room={hub.code}",
+           "tag": f"turn-{hub.code}"}
+    sub = p["push"]
+
+    async def go():
+        if not await app["push"].send(sub, msg) and p.get("push") is sub:
+            p["push"] = None                            # unsubscribed / expired: stop trying
+    task = asyncio.create_task(go())
+    app["push_tasks"].add(task)
+    task.add_done_callback(app["push_tasks"].discard)
 
 
 async def service_worker(request):
@@ -545,6 +581,7 @@ async def on_cleanup(app):
     app["spotify_task"].cancel()
     app["sweep_task"].cancel()
     await app["spotify"].close()
+    await app["push"].close()
 
 
 @web.middleware
@@ -560,6 +597,8 @@ def make_app(rooms: Rooms, spotify: Spotify) -> web.Application:
     app = web.Application(middlewares=[no_cache])
     app["rooms"] = rooms
     app["spotify"] = spotify
+    app["push"] = Pusher(PUBLIC_URL)
+    app["push_tasks"] = set()
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     app.router.add_get("/spotify/login", spotify_login)
