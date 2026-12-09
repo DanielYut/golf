@@ -1883,7 +1883,7 @@ aimLine.visible = aimRing.visible = false;
 // =====================================================================  audio
 let actx = null;
 function unlockAudio() {
-  if (!actx) actx = new AudioContext();
+  if (!actx) { actx = new AudioContext(); bus(); }
   if (actx.state === 'suspended') actx.resume();
   $('soundHint').style.display = 'none';
 }
@@ -1903,13 +1903,27 @@ function keepAwake() {
   navigator.wakeLock.request('screen').then((l) => { screenLock = l; l.addEventListener('release', () => { screenLock = null; }); }).catch(() => {});
 }
 keepAwake();
+// Every sound goes through one gentle limiter, so a strike landing on the swoosh (or a pile-up of
+// effects) is held just under full scale instead of clipping. The trim in front cancels the
+// limiter's automatic make-up gain: anything quieter comes out exactly as loud as before. It is made
+// with the audio context: a fresh limiter swallows the first ~0.1 s it hears, so it settles in silence.
+let sfxBus = null;
+function bus() {
+  if (sfxBus) return sfxBus;
+  const lim = actx.createDynamicsCompressor();
+  lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
+  lim.connect(actx.destination);
+  sfxBus = actx.createGain(); sfxBus.gain.value = 0.87;
+  sfxBus.connect(lim);
+  return sfxBus;
+}
 function tone(freq, dur, type = 'sine', vol = 0.25, delay = 0) {
   if (!actx || actx.state !== 'running') return;
   const t = actx.currentTime + delay;
   const o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  o.connect(g).connect(bus()); o.start(t); o.stop(t + dur);
 }
 // a fading noise burst of each length is made once and played again (no new buffer on every bounce)
 const noiseBufs = new Map();
@@ -1926,41 +1940,44 @@ function noise(dur, filterFreq, vol = 0.3, type = 'lowpass', delay = 0) {
   const src = actx.createBufferSource(); src.buffer = buf;
   const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = filterFreq;
   const g = actx.createGain(); g.gain.value = vol;
-  src.connect(f).connect(g).connect(actx.destination); src.start(actx.currentTime + delay);
+  src.connect(f).connect(g).connect(bus()); src.start(actx.currentTime + delay);
 }
 /**
- * The club cutting the air: band-passed noise (plus a faint whistle) whose pitch sweeps up and
- * swells to a peak at `delay + dur * PEAK`, then fades through the follow-through.
- * Faster swings are louder and higher.
+ * The club cutting the air: two bands of noise - a low "whoo" of the air pushed aside and a bright
+ * "sh" off the shaft and head - plus a faint whistle, all climbing in pitch as the club speeds up.
+ * The club is fastest just past the ball, so the swoosh peaks a moment after contact and carries on
+ * through the follow-through: it is heard on both sides of the strike instead of hiding under it.
+ * Faster swings are louder and higher. tp: seconds from start to contact; tail: the follow-through.
  */
-// tp: seconds from start to the loudest point (aim it just before contact); tail: fade-out after it
-function whoosh(delay, power, putter = false, tp = 0.3, tail = 0.2) {
+function whoosh(delay, power, putter = false, tp = 0.3, tail = 0.34) {
   if (putter || !actx || actx.state !== 'running') return;   // a putting stroke is silent until the tock
-  const dur = tp + tail;
-  const t = actx.currentTime + Math.max(0, delay);
-  const p = Math.min(1.1, power);
-  const f0 = putter ? 280 : 350, f1 = putter ? 650 : 900 + 2100 * p;
+  const t = actx.currentTime + Math.max(0, delay), p = Math.min(1.1, Math.max(0.05, power));
+  const top = t + Math.max(0.02, tp) + 0.03, end = top + tail;
+  const f1 = 900 + 2100 * p;
   // band-passed noise is much quieter than its gain suggests: these levels put the whoosh on par with the impact
-  const peak = putter ? 0.3 + 0.4 * p : 0.75 + 1.35 * p ** 1.3;
+  const peak = 0.5 + 0.9 * p ** 1.3;
   const out = actx.createGain();
-  out.gain.setValueAtTime(peak * 0.12, t);                 // audible from the start of the downswing...
-  out.gain.linearRampToValueAtTime(peak * 0.45, t + tp * 0.55);
-  out.gain.linearRampToValueAtTime(peak, t + tp);          // ...rising to a peak just before contact
-  out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  out.connect(actx.destination);
-  const src = actx.createBufferSource(); src.buffer = whiteNoise();
-  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = putter ? 0.7 : 1.6;
-  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + tp);
-  f.frequency.exponentialRampToValueAtTime(f1 * 0.55, t + dur);
-  src.loop = true;
-  src.connect(f).connect(out); src.start(t, Math.random() * 2); src.stop(t + dur);
-  if (!putter) {                                           // the shaft "sings": a thin tone gliding up with the noise
-    const o = actx.createOscillator(), og = actx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(f0 * 1.5, t); o.frequency.exponentialRampToValueAtTime(f1 * 1.2, t + tp);
-    o.frequency.exponentialRampToValueAtTime(f1 * 0.7, t + dur);
-    og.gain.value = 0.05;
-    o.connect(og).connect(out); o.start(t); o.stop(t + dur);
-  }
+  out.gain.setValueAtTime(peak * 0.06, t);                 // faint at the top of the downswing...
+  out.gain.exponentialRampToValueAtTime(peak * 0.4, t + (top - t) * 0.7);
+  out.gain.exponentialRampToValueAtTime(peak, top);        // ...loudest just past the ball...
+  out.gain.exponentialRampToValueAtTime(peak * 0.3, top + tail * 0.4);
+  out.gain.exponentialRampToValueAtTime(0.0001, end);      // ...and gone as the club wraps round
+  out.connect(bus());
+  const src = actx.createBufferSource(); src.buffer = whiteNoise(); src.loop = true;
+  const hi = actx.createBiquadFilter(); hi.type = 'bandpass'; hi.Q.value = 1.5;
+  hi.frequency.setValueAtTime(350, t); hi.frequency.exponentialRampToValueAtTime(f1, top);
+  hi.frequency.exponentialRampToValueAtTime(f1 * 0.5, end);
+  const lo = actx.createBiquadFilter(); lo.type = 'bandpass'; lo.Q.value = 1;
+  lo.frequency.setValueAtTime(150, t); lo.frequency.exponentialRampToValueAtTime(300 + 260 * p, top);
+  lo.frequency.exponentialRampToValueAtTime(160, end);
+  const lg = actx.createGain(); lg.gain.value = 0.9;
+  src.connect(hi).connect(out); src.connect(lo).connect(lg).connect(out);
+  src.start(t, Math.random() * 1.5); src.stop(end + 0.02);
+  const o = actx.createOscillator(), og = actx.createGain();   // the shaft "sings": a thin tone gliding with the noise
+  o.type = 'sine'; o.frequency.setValueAtTime(525, t); o.frequency.exponentialRampToValueAtTime(f1 * 1.2, top);
+  o.frequency.exponentialRampToValueAtTime(f1 * 0.6, end);
+  og.gain.value = 0.045;
+  o.connect(og).connect(out); o.start(t); o.stop(end + 0.02);
 }
 /** Two seconds of white noise, made once: the whoosh plays a random stretch of it. */
 let whiteBuf = null;
@@ -2014,7 +2031,7 @@ function strike(kind, p) {
   const f = actx.createBiquadFilter(); f.type = 'lowpass';
   f.frequency.value = 1800 + 14000 * p * p;                  // a soft swing is duller as well as quieter
   const g = actx.createGain(); g.gain.value = 0.25 + 0.75 * p;
-  src.connect(f).connect(g).connect(actx.destination); src.start();
+  src.connect(f).connect(g).connect(bus()); src.start();
 }
 /** Impact: what the club is made of and what's under the ball both change the sound. */
 function impactSound(club, power, surf) {
@@ -2030,12 +2047,54 @@ function impactSound(club, power, surf) {
   else if (!wood && ['fairway', 'rough', 'fringe', 'ob'].includes(surf)) noise(0.16, 650, 0.18 + 0.25 * p, 'lowpass', 0.015);  // divot
   else if (surf === 'rough' || surf === 'waste') noise(0.2, 900, 0.15 + 0.2 * p, 'lowpass', 0.01);                          // grass/dirt tearing
 }
+/**
+ * Holed: the ball drops onto the bottom of the cup - a hollow knock on the plastic liner over a soft
+ * thud of the ground beneath - and bounces to rest, each rebound lower, so quicker and quieter.
+ * Flown straight in, it rings off the flagstick first. Rendered once per kind, like the strikes.
+ */
+const cupBufs = {};
+function cupBuffer(dunk) {
+  if (cupBufs[dunk]) return cupBufs[dunk];
+  const sr = actx.sampleRate, len = Math.floor(sr * 1.0);
+  const buf = actx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  const ring = (i0, modes, a) => {                         // damped sines from sample i0
+    for (const [f, m, tau] of modes) {
+      const w = 2 * Math.PI * f / sr, k = Math.exp(-1 / (tau * sr));
+      for (let i = i0, e = a * m; i < len && e > 1e-5; i++, e *= k) d[i] += e * Math.sin(w * (i - i0));
+    }
+  };
+  const LINER = [[610, 0.8, 0.02], [1290, 0.55, 0.013], [2180, 0.35, 0.009], [3350, 0.2, 0.006], [170, 0.6, 0.03]];
+  let t = 0;
+  if (dunk) { ring(0, [[2870, 0.45, 0.12], [4190, 0.3, 0.09], [6350, 0.15, 0.06]], 1); t = 0.05; }   // tink off the pin
+  // a 10 cm drop, then each bounce about 60 % as long and 55 % as loud as the one before
+  for (let k = 0, gap = 0.16, a = 1; k < 7; k++, t += gap, gap *= 0.62, a *= 0.55) {
+    const i0 = Math.floor(t * sr);
+    ring(i0, LINER, a);
+    for (let i = 0, prev = 0; i < sr * 0.004 && i0 + i < len; i++) {   // the click of contact
+      const n = Math.random() * 2 - 1; d[i0 + i] += a * 0.6 * (n - prev) * Math.exp(-i / (sr * 0.0007)); prev = n;
+    }
+  }
+  let peak = 0;
+  for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+  for (let i = 0; i < len; i++) d[i] *= 0.9 / peak;
+  return (cupBufs[dunk] = buf);
+}
+/** v: the ball's speed going in (m/s); dunk: flown in without touching the green. Then a little chime. */
+function cupSound(v = 1, dunk = false) {
+  if (!actx || actx.state !== 'running') return;
+  const src = actx.createBufferSource(); src.buffer = cupBuffer(!!dunk);
+  src.playbackRate.value = 0.97 + Math.random() * 0.06;
+  const g = actx.createGain(); g.gain.value = 0.6 + 0.4 * Math.min(1, v / 3);
+  src.connect(g).connect(bus());
+  src.start(actx.currentTime + (dunk ? 0 : 0.12));          // a rolling ball first falls to the bottom
+  tone(660, 0.25, 'sine', 0.13, 0.55); tone(880, 0.35, 'sine', 0.13, 0.7);
+}
 const sfx = {
   bounce: () => tone(300, 0.05, 'sine', 0.12),
   tree: () => { noise(0.3, 1200, 0.35); tone(180, 0.1, 'square', 0.08); },
   thud: () => { noise(0.12, 600, 0.45); tone(120, 0.12, 'sine', 0.3); },
   splash: () => noise(0.7, 700, 0.5),
-  cup: () => { tone(500, 0.08, 'triangle', 0.3); tone(380, 0.1, 'triangle', 0.3, 0.09); tone(660, 0.25, 'sine', 0.2, 0.35); tone(880, 0.35, 'sine', 0.2, 0.5); },
+  cup: (v, dunk) => cupSound(v, dunk),
   cheer: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.15, i * 0.12)),
   turn: () => tone(700, 0.12, 'sine', 0.12),
 };
@@ -2889,7 +2948,7 @@ function liveWhoosh(a, putter) {
   if (!sw.done && sw.min < (putter ? -0.25 : -0.9) && a > sw.min + (putter ? 0.08 : 0.3) && v > (putter ? 0.6 : 2.5)) {
     sw.done = true;
     const eta = Math.max(0.05, Math.min(0.3, -a / v));                     // time left until the club is back at the ball
-    whoosh(0, Math.min(1.1, -sw.min / (putter ? 0.55 : 2.3)), putter, eta, 0.22);
+    whoosh(0, Math.min(1.1, -sw.min / (putter ? 0.55 : 2.3)), putter, eta);
   }
   sw.a = a; sw.t = now;
 }
@@ -3007,7 +3066,7 @@ function swingShot(power, curve, lefty) {
     // The phone already swung through impact: the ball leaves now, the club snaps through the last bit.
     // Without an early whoosh (e.g. a drag on the swing pad) a short one rides along with the strike.
     golferTo(gf, 0, 0.03, (t) => t * t);
-    if (!heard) whoosh(0, power, !!club.putter, 0.03, 0.25);
+    if (!heard) whoosh(0, power, !!club.putter, 0.03);
   } else {
     // no live pose: a canned backswing and downswing, whoosh peaking just before contact
     const down = club.putter ? 0.22 : 0.2;
@@ -3018,7 +3077,7 @@ function swingShot(power, curve, lefty) {
       if (!club.putter) noise(0.3, 500, 0.06, 'lowpass');            // clothes rustling on the backswing
     }
     golferTo(gf, 0, down, (t) => t * t, () => launchBall(power, curve, lefty));
-    whoosh(toImpact - 0.26, power, !!club.putter, 0.24, 0.2);
+    whoosh(toImpact - 0.26, power, !!club.putter, 0.24);
   }
   golferTo(gf, club.putter ? 0.6 : 2.6, club.putter ? 0.3 : 0.35, (t) => 1 - (1 - t) * (1 - t));
   broadcastState();
@@ -3075,7 +3134,7 @@ function updateFlight(dt) {
   fxLocal++;
   try {
   while (n-- > 0 && (b.state === 'air' || b.state === 'roll')) {
-    const vy = b.v?.y ?? 0, sp = Math.hypot(b.v?.x ?? 0, b.v?.z ?? 0);
+    const vy = b.v?.y ?? 0, sp = Math.hypot(b.v?.x ?? 0, b.v?.z ?? 0), air = b.state === 'air';
     b.pp = { x: b.p.x, y: b.p.y, z: b.p.z };
     const ev = stepBall(b, G.hole, G.wind, step, trees);
     G.simT += step;
@@ -3095,7 +3154,7 @@ function updateFlight(dt) {
     else if (ev === 'water') {
       sfx.splash(); groundBurst(b.p, b.hazard === 'lava' ? 'lava' : 'water', 1);
     }
-    else if (ev === 'holed') sfx.cup();
+    else if (ev === 'holed') sfx.cup(Math.hypot(sp, vy), air);
     else if (ev === 'lip') { sfx.bounce(); banner('Lip out!', '', 1200, '#ffd84d'); }
   }
   } finally { fxLocal--; }
