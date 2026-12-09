@@ -75,7 +75,7 @@
     if (ws) { ws.onclose = null; try { ws.close(); } catch {} ws = null; }
     $('settings').classList.remove('on');
     $('sGame').classList.remove('on'); $('sJoin').classList.add('on');
-    $('roomIn').style.display = ''; $('roomIn').value = room;
+    askRoom(true); $('roomIn').value = room;
     $('joinErr').textContent = note || '';
     $('joinErr').style.display = note ? 'block' : 'none';
   }
@@ -99,8 +99,15 @@
 
   // ------------------------------------------------------------------ join
   $('nameIn').value = store.get('name', '');
-  if (!room) $('roomIn').style.display = '';
+  /** The join screen asks for a room number (typed or scanned), or shows the one from the QR link. */
+  function askRoom(on) {
+    $('sJoin').classList.toggle('askRoom', on);
+    $('roomShow').textContent = room;
+  }
+  askRoom(!room);
   $('roomIn').value = room || store.get('room', '');
+  $('roomChange').onclick = () => { askRoom(true); $('roomIn').focus(); };
+  for (const id of ['roomIn', 'nameIn']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('joinBtn').click(); } });
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
 
   /** iOS only grants the motion sensors from a tap: asked when joining, or already when scanning. */
@@ -181,7 +188,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && scanStream) stopScan(); });
 
   $('joinBtn').onclick = async () => {
-    if ($('roomIn').style.display !== 'none') {
+    if ($('sJoin').classList.contains('askRoom')) {
       room = cleanRoom($('roomIn').value);
       if (!room) { $('roomIn').focus(); return; }
       store.set('room', room);

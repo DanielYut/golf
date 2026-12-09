@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1d6b3a">
+<meta name="theme-color" content="#17502f">
 <title>Pocket Swing Golf – Controller</title>
 <link rel="manifest" href="/static/manifest-play.json">
 <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
@@ -14,12 +14,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
 <style>
-  :root { --pc: #3498db; }
+  /* same look as the big screen: deep green glass, white lines, mint for what is chosen / the main action */
+  :root { --pc: #3498db; --mint: #9ff0b4; --ink: #0f3320; --glass: rgba(255,255,255,.09); --line: rgba(255,255,255,.18); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
-    background: linear-gradient(#2d8a4e, #14532d); color: #fff;
+    background: radial-gradient(120% 70% at 50% 0%, #2a7a49 0%, #17502f 45%, #0c2818 100%); color: #fff;
     user-select: none; -webkit-user-select: none; touch-action: none;
     display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -27,100 +28,152 @@
   .screen { display: none; flex: 1; flex-direction: column; padding: 16px; gap: 12px; min-height: 0; }
   .screen.on { display: flex; }
   h1 { margin: 8px 0 0; font-size: 28px; text-align: center; letter-spacing: .5px; }
-  .sub { text-align: center; opacity: .85; font-size: 15px; }
+  .sub { text-align: center; opacity: .8; font-size: 15px; line-height: 1.45; }
   input[type=text] {
-    font-size: 22px; padding: 14px; border-radius: 14px; border: none; width: 100%;
-    text-align: center; user-select: text; -webkit-user-select: text;
+    font: inherit; font-size: 20px; font-weight: 700; padding: 14px 16px; border-radius: 14px; width: 100%;
+    border: 1px solid var(--line); background: rgba(0,0,0,.22); color: #fff; outline: none;
+    user-select: text; -webkit-user-select: text; transition: border-color .15s, background .15s;
   }
+  input[type=text]::placeholder { color: rgba(255,255,255,.35); font-weight: 500; }
+  input[type=text]:focus { border-color: var(--mint); background: rgba(0,0,0,.3); }
   button {
-    font: inherit; font-weight: 700; font-size: 20px; border: none; border-radius: 14px;
-    padding: 14px; color: #14532d; background: #fff; touch-action: manipulation;
+    font: inherit; font-weight: 700; font-size: 19px; border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; color: #fff; background: var(--glass); touch-action: manipulation; transition: background .12s, transform .08s;
   }
-  button:active { transform: scale(.97); filter: brightness(.9); }
+  button:active { transform: scale(.97); background: rgba(255,255,255,.18); }
   button.sent { opacity: .6; transform: scale(.97); }
-  button.big { font-size: 24px; padding: 18px; }
-  #leaveBtn { background: transparent; color: #ff8a80; border: 2px solid #ff8a80; font-size: 17px; padding: 12px; }
-  #choiceBox { display: grid; gap: 8px; margin-top: 12px; max-height: 46vh; overflow-y: auto; }
-  #choiceBox button { text-align: left; padding: 10px 14px; font-size: 18px; background: rgba(255,255,255,.18); color: #fff; }
-  #choiceBox button small { display: block; font-size: 13px; font-weight: 400; opacity: .8; margin-top: 2px; }
-  #choiceBox button.sel { background: #fff; color: #14532d; }
-  .note { font-size: 13px; opacity: .8; text-align: center; line-height: 1.4; }
-  #scanBtn { background: rgba(255,255,255,.18); color: #fff; font-size: 18px; padding: 12px; }
-  #roomIn[style*="none"] + #scanBtn { display: none; }      /* only when the room number is asked for */
+  button.big { font-size: 22px; padding: 17px; }
+  button.primary { background: var(--mint); color: var(--ink); border-color: transparent; font-weight: 800; }
+  button.primary:active { background: #8de3a3; }
+  #leaveBtn { background: transparent; color: #ff9b91; border-color: rgba(255,155,145,.6); font-size: 17px; padding: 12px; }
+  .note { font-size: 13px; opacity: .65; text-align: center; line-height: 1.5; }
+  .warn { background: rgba(0,0,0,.28); border: 1px solid rgba(255,190,120,.35); border-radius: 12px; padding: 10px 12px;
+          font-size: 14px; line-height: 1.45; color: #ffe2c4; }
+
+  /* ---- join */
+  #sJoin { padding: 20px 18px; justify-content: center; gap: 18px; }
+  .brand { text-align: center; }
+  .brand .logo { font-size: 44px; line-height: 1; }
+  .brand h1 { margin: 6px 0 4px; font-size: 26px; }
+  .card { background: rgba(10,30,19,.55); border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px;
+          display: flex; flex-direction: column; gap: 14px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .lbl { font-size: 13px; font-weight: 700; letter-spacing: .06em; color: rgba(255,255,255,.62); padding-left: 2px; }
+  #roomIn { font-size: 30px; font-weight: 900; letter-spacing: .3em; text-align: center; padding: 12px; }
+  #scanBtn { font-size: 17px; padding: 12px; background: transparent; border-style: dashed; border-color: rgba(159,240,180,.55); color: var(--mint); }
+  #roomField, #sJoin.askRoom #roomFixed, #sJoin:not(.askRoom) #scanBtn { display: none; }
+  #sJoin.askRoom #roomField { display: flex; }
+  #roomFixed { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
+               background: rgba(159,240,180,.1); border: 1px solid rgba(159,240,180,.45); }
+  #roomFixed .lbl { padding: 0; }
+  #roomShow { flex: 1; font-size: 26px; font-weight: 900; letter-spacing: .18em; color: var(--mint); }
+  #roomChange { padding: 8px 12px; font-size: 15px; background: transparent; }
+  #nameIn { text-align: center; }
+  #sJoin .note { padding: 0 8px; }
+
+  /* ---- QR scanner (fills in the room number) */
   #scanner { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center;
              justify-content: center; gap: 16px; padding: 24px; z-index: 6; }
   #scanner.on { display: flex; }
   #scanBox { position: relative; width: min(80vw, 60vh); aspect-ratio: 1; border-radius: 18px; overflow: hidden; }
   #scanBox video { width: 100%; height: 100%; object-fit: cover; }
-  #scanBox::after { content: ''; position: absolute; inset: 12%; border: 3px solid rgba(255,255,255,.9); border-radius: 14px;
+  #scanBox::after { content: ''; position: absolute; inset: 12%; border: 3px solid var(--mint); border-radius: 14px;
                     box-shadow: 0 0 0 999px rgba(0,0,0,.35); }
   #scanNote { text-align: center; font-size: 16px; line-height: 1.4; max-width: 320px; }
-  .warn { background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px; font-size: 14px; line-height: 1.4; }
-  #bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(0,0,0,.25); }
+  #scanCancel { min-width: 160px; }
+
+  /* ---- in the game */
+  #bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(0,0,0,.22); border-bottom: 1px solid rgba(255,255,255,.08); }
   #chip { width: 22px; height: 22px; border-radius: 50%; background: var(--pc); border: 2px solid #fff; flex: none; }
   #pname { font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #conn { font-size: 12px; opacity: .8; }
-  #mbar { display: none; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(0,0,0,.35); font-size: 14px; }
+  #mbar { display: none; align-items: center; gap: 8px; padding: 6px 12px; background: rgba(0,0,0,.3); font-size: 14px; }
   #mbar.on { display: flex; }
   #mtxt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mctl { display: none; gap: 6px; flex: none; }
   #mctl.on { display: flex; }
-  #mctl button { font-size: 16px; padding: 6px 10px; background: rgba(255,255,255,.18); color: #fff; border-radius: 10px; }
+  #mctl button { font-size: 16px; padding: 6px 10px; border-radius: 10px; }
   #mctl #mDuck.sel { background: #1ed760; color: #000; }
-  #gear { background: transparent; color: #fff; font-size: 22px; padding: 4px 8px; }
-  .status { font-size: 22px; text-align: center; font-weight: 700; margin-top: 10px; }
+  #gear { background: transparent; border: 0; color: #fff; font-size: 22px; padding: 4px 8px; }
+  .status { font-size: 24px; text-align: center; font-weight: 800; margin-top: 10px; }
+  #choiceBox { display: grid; gap: 8px; margin-top: 6px; max-height: 50vh; overflow-y: auto; touch-action: pan-y; }
+  #choiceBox:empty { display: none; }
+  #choiceBox button { text-align: left; padding: 12px 14px; font-size: 18px; }
+  #choiceBox button small { display: block; font-size: 13px; font-weight: 500; opacity: .7; margin-top: 3px; line-height: 1.4; }
+  #choiceBox button.sel { background: rgba(159,240,180,.14); border-color: var(--mint); color: var(--mint); }
+  #choiceBox button.sel small { color: #fff; }
   .row { display: flex; gap: 10px; align-items: stretch; }
   .row > * { flex: 1; }
   .club { display: flex; align-items: center; gap: 8px; }
-  .club button { flex: none; width: 60px; font-size: 26px; }
-  #clubName { flex: 1; text-align: center; font-size: 22px; font-weight: 800; }
-  #clubDist { font-size: 13px; opacity: .8; display: block; font-weight: 500; }
+  .club button { flex: none; width: 60px; height: 60px; padding: 0; font-size: 28px; }
+  #clubName { flex: 1; text-align: center; font-size: 24px; font-weight: 800; }
+  #clubDist { font-size: 13px; opacity: .72; display: block; font-weight: 500; margin-top: 2px; }
   .aim button { font-size: 18px; }
   .aim #aimTurn { flex: 2; font-size: 16px; }
-  .aim #aimTurn.held { background: #ffd84d; }
+  .aim #aimTurn.held { background: var(--mint); color: var(--ink); }
   #grip { text-align: center; font-size: 13px; min-height: 16px; opacity: .9; }
   #grip.ok { color: #c8ffb0; }
   #grip.bad { color: #ffd0c8; font-weight: 700; }
   #pad {
-    flex: 1; min-height: 160px; border-radius: 24px; position: relative; overflow: hidden;
-    background: radial-gradient(circle at 50% 45%, var(--pc), rgba(0,0,0,.35));
-    border: 4px solid rgba(255,255,255,.7); display: flex; align-items: center; justify-content: center;
-    text-align: center; font-size: 22px; font-weight: 800; touch-action: none;
+    flex: 1; min-height: 160px; border-radius: 26px; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, var(--pc), rgba(0,0,0,.4) 75%);
+    border: 2px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center;
+    text-align: center; font-size: 24px; font-weight: 800; letter-spacing: .04em; touch-action: none;
+    transition: border-color .12s, box-shadow .12s;
   }
-  #pad.held { border-color: #fff; box-shadow: 0 0 0 6px rgba(255,255,255,.35) inset; }
-  #pad .hint { position: absolute; bottom: 12px; left: 0; right: 0; font-size: 13px; font-weight: 500; opacity: .85; padding: 0 12px; }
-  #powerWrap { position: absolute; left: 14px; top: 14px; bottom: 14px; width: 16px; background: rgba(0,0,0,.35); border-radius: 8px; overflow: hidden; }
+  #pad.held { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(159,240,180,.35) inset; }
+  #pad .hint { position: absolute; bottom: 14px; left: 0; right: 0; font-size: 13px; font-weight: 500; opacity: .8; padding: 0 40px; line-height: 1.45; }
+  #powerWrap { position: absolute; left: 14px; top: 14px; bottom: 14px; width: 14px; background: rgba(0,0,0,.35); border-radius: 8px; overflow: hidden; }
   #power { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: linear-gradient(#ff4d4d, #ffd84d 30%, #7dff7d); }
   #powerTick { position: absolute; left: 0; right: 0; bottom: calc(100% / 1.15); height: 2px; background: #fff; }
-  #lastShot { text-align: center; font-size: 14px; opacity: .9; min-height: 18px; }
-  #settings { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; flex-direction: column; gap: 14px; padding: 24px; z-index: 5; }
+  #lastShot { text-align: center; font-size: 14px; opacity: .85; min-height: 18px; }
+
+  /* ---- settings: a solid sheet (the game screen must not show through it) */
+  #settings { position: fixed; inset: 0; background: #0d2a19; display: none; flex-direction: column; gap: 12px; z-index: 5; overflow-y: auto;
+              padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); }
   #settings.on { display: flex; }
+  #settings h1 { margin: 0 0 4px; }
+  #settings .lbl { margin-top: 6px; }
   label { display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
-  input[type=range] { width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--mint); }
   .toggle { display: flex; gap: 8px; }
-  .toggle button { flex: 1; background: rgba(255,255,255,.2); color: #fff; }
-  .toggle button.sel { background: #fff; color: #14532d; }
+  .toggle button { flex: 1; }
+  .toggle button.sel { background: rgba(159,240,180,.14); border-color: var(--mint); color: var(--mint); }
   table { border-collapse: collapse; width: 100%; font-size: 15px; }
-  td, th { padding: 6px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.2); }
+  td, th { padding: 6px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.15); }
   td:first-child, th:first-child { text-align: left; }
 </style>
 </head>
 <body>
   <!-- Join -->
   <div class="screen on" id="sJoin">
-    <h1>⛳ Pocket Swing Golf</h1>
-    <div class="sub">Your phone is the club!</div>
-    <div style="flex:1"></div>
-    <input type="text" id="roomIn" maxlength="8" inputmode="numeric" placeholder="Room number" autocomplete="off" style="display:none">
-    <button id="scanBtn" type="button">📷 Scan QR code</button>
-    <input type="text" id="nameIn" maxlength="12" placeholder="Your name" autocomplete="off">
-    <button class="big" id="joinBtn">Join Game</button>
-    <div id="joinErr" class="warn" style="display:none"></div>
+    <div class="brand">
+      <div class="logo">⛳</div>
+      <h1>Pocket Swing Golf</h1>
+      <div class="sub">Your phone is the club!</div>
+    </div>
+    <div class="card">
+      <div class="field" id="roomField">
+        <div class="lbl">Room number</div>
+        <input type="text" id="roomIn" maxlength="8" inputmode="numeric" placeholder="····" autocomplete="off">
+        <button id="scanBtn" type="button">📷 Scan QR code</button>
+      </div>
+      <div id="roomFixed">
+        <div class="lbl">Room</div>
+        <div id="roomShow"></div>
+        <button id="roomChange" type="button">Change</button>
+      </div>
+      <div class="field">
+        <div class="lbl">Your name</div>
+        <input type="text" id="nameIn" maxlength="12" placeholder="Player" autocomplete="off" enterkeyhint="go">
+      </div>
+      <button class="big primary" id="joinBtn">Join Game</button>
+      <div id="joinErr" class="warn" style="display:none"></div>
+    </div>
     <div id="secureWarn" class="warn" style="display:none" data-i18n="@secure">
       This page isn't on HTTPS, so motion sensors are disabled. You can still play with touch swipes.
     </div>
     <div class="note" data-i18n="@tip">Tip: Use a wrist strap or grip firmly – swing with care and keep clear of people and TVs!</div>
-    <div style="flex:1"></div>
   </div>
 
   <!-- QR scanner (fills in the room number) -->
@@ -153,7 +206,7 @@
       <div id="scoreBox"></div>
       <div id="choiceBox"></div>
       <div style="flex:1"></div>
-      <button class="big" id="hostBtn" style="display:none"></button>
+      <button class="big primary" id="hostBtn" style="display:none"></button>
     </div>
 
     <!-- your turn -->
@@ -180,12 +233,12 @@
 
   <div id="settings">
     <h1>Settings</h1>
-    <div>Control mode</div>
+    <div class="lbl">Control mode</div>
     <div class="toggle">
       <button id="modeMotion">Motion swing</button>
       <button id="modeTouch">Touch swipe</button>
     </div>
-    <div>Handedness</div>
+    <div class="lbl">Handedness</div>
     <div class="toggle">
       <button id="righty">Right-handed</button>
       <button id="lefty">Left-handed</button>
@@ -194,14 +247,14 @@
       <input type="range" id="sens" min="0.5" max="2" step="0.05">
     </label>
     <div class="note">Raise sensitivity if your full swings come out weak; lower it if gentle swings go too far.</div>
-    <div>Language</div>
+    <div class="lbl">Language</div>
     <div class="toggle">
       <button id="langZh">中文</button>
       <button id="langEn">English</button>
     </div>
     <div style="flex:1"></div>
     <button id="leaveBtn">Leave game</button>
-    <button class="big" id="closeSettings">Done</button>
+    <button class="big primary" id="closeSettings">Done</button>
   </div>
 
 <script src="/static/i18n.js"></script>

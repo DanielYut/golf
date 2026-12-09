@@ -2463,6 +2463,7 @@ function showLobby() {
   if ($('lobby').classList.contains('on') || G.phase !== 'lobby') return;
   $('modePick').classList.remove('on', 'busy');
   $('lobby').classList.add('on');
+  slideCourseIn();                                   // the course name comes in with the lobby, as on a new pick
   setTimeout(refreshOnline, 300);
 }
 /** The room is known: open the lobby as soon as its QR code is ready to draw. */
@@ -3140,6 +3141,10 @@ function previewCourse() {
     broadcastState();                        // viewer screens switch along
   });
 }
+function slideCourseIn() {
+  const cl = $('lobbyCourse');
+  cl.classList.remove('swap'); void cl.offsetWidth; cl.classList.add('swap');   // restart the animation
+}
 function refreshLobby() {
   const C = COURSES[G.courseIdx], cl = $('lobbyCourse');            // the course shown behind the panel
   if (cl.dataset.c !== `${G.courseIdx}${I18N.lang}`) {
@@ -3149,7 +3154,7 @@ function refreshLobby() {
     const b = document.createElement('b'), s = document.createElement('span');
     b.textContent = tl(C.name); s.textContent = tl(C.desc);
     cl.append(b, s);
-    if (fresh) { cl.classList.remove('swap'); void cl.offsetWidth; cl.classList.add('swap'); }   // slides in on a new pick
+    if (fresh) slideCourseIn();
   }
   const slots = $('slots');
   slots.innerHTML = '';
