@@ -10,8 +10,6 @@
     'Play online': '線上連線', 'Open a room: friends anywhere join with the room number': '開房間，朋友在各地用房號加入',
     "Friend's room number": '朋友的房號', 'Join': '加入', 'Online now: {p} players · {r} rooms': '目前線上：{p} 位玩家 · {r} 個房間',
     'Room {code}': '房號 {code}', 'Room {code} not found': '找不到房號 {code}',
-    'Friends elsewhere: on a computer or tablet open {host} and enter this number': '其他地方的朋友：電腦或平板打開 {host}，輸入這個房號',
-    'Phones: open {host}/play and enter the room number': '手機：打開 {host}/play，輸入房號和名字',
     "Watching a friend's game · players here can scan the QR code": '正在觀看朋友的遊戲・這裡的玩家可以掃 QR Code 加入',
     "The host's screen isn't connected": '主畫面還沒連線', 'Waiting for it…': '等待中…',
     'Room number': '房號', 'Room {code} not found. Check the number on the big screen.': '找不到房號 {code}，請確認大螢幕上的號碼。',

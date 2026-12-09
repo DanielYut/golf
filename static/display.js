@@ -2215,10 +2215,11 @@ function refreshRoomLine() {
   const num = document.createElement('div'); num.className = 'num';
   num.textContent = tl('Room {code}', { code: ROOM });
   el.append(num);
-  const lines = MODE === 'watch' ? [tl("Watching a friend's game · players here can scan the QR code")]
-    : [tl('Friends elsewhere: on a computer or tablet open {host} and enter this number', { host: location.host }),
-       tl('Phones: open {host}/play and enter the room number', { host: location.host })];
-  for (const l of lines) { const s = document.createElement('small'); s.textContent = l; el.append(s); }
+  if (MODE === 'watch') {
+    const s = document.createElement('small');
+    s.textContent = tl("Watching a friend's game · players here can scan the QR code");
+    el.append(s);
+  }
 }
 
 /** Everything a viewer needs to draw the game as it is now. */
