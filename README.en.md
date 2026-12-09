@@ -120,12 +120,13 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 
 ```bash
 python tests/run_tests.py            # everything (about 4 minutes)
-python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth
+python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth power
 ```
 
 Needs Chrome (or `CHROME=<path>`). Each test starts its own server on a free port and removes its temporary files.
 Covers: viewer screens in sync shot by shot over the direct link, rooms kept apart, identities kept across a server
-restart, leaving and disbanding, no shader compiles mid-swing, and no stall on hole changes.
+restart, leaving and disbanding, no shader compiles mid-swing, no stall on hole changes, frame-rate caps, and phone
+sensors running only on the player's own turn.
 
 ## Courses
 
