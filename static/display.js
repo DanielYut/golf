@@ -427,11 +427,14 @@ const PROP_BUILD = {
   wall(g, q, h, seed) {
     const stone = mat(ROCK_TINT[h.theme] ?? 0x8e8a7e, { flatShading: true, roughness: 0.95 });
     const rnd = (i) => ((Math.sin(i * 12.9898 + seed) * 43758.5453) % 1 + 1) % 1;
+    // it follows the ground along its length: each stone sits on the ground under it (as its hitbox does)
+    const c = Math.cos(q.yaw), sn = Math.sin(q.yaw), k = q.size;
+    const lift = (x) => (heightAt(h, q.x + x * k * c, q.z - x * k * sn) - 0.15 - q.y) / k;
     let i = 0;
     for (let row = 0; row < 3; row++) for (let x = -9 + (row % 2) * 0.6; x < 9; ) {
-      const w = 0.9 + rnd(i++) * 0.9, hh = 0.42 + rnd(i++) * 0.1;
+      const w = 0.9 + rnd(i++) * 0.9, hh = 0.42 + rnd(i++) * 0.1, cx = x + Math.min(w, 9 - x) / 2;
       const b = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w, 9 - x) - 0.06, hh, 1.1 - row * 0.15), stone);
-      b.position.set(x + Math.min(w, 9 - x) / 2, row * 0.43 + hh / 2, (rnd(i++) - 0.5) * 0.1);
+      b.position.set(cx, lift(cx) + row * 0.43 + hh / 2, (rnd(i++) - 0.5) * 0.1);
       b.rotation.y = (rnd(i++) - 0.5) * 0.06;
       g.add(b); x += w;
     }

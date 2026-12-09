@@ -87,7 +87,7 @@ export const HOLES = [
     bunkers: [[22, 200, 9], [66, 290, 8], [14, 432, 6], [52, 466, 6], [-16, 170, 7]],
     water: [{ c: [5, 330], rx: 16, rz: 42 }],
     // three ways to the green: the S-bend, a cut over the barnyard, or threading the windmills
-    props: [{ k: 'hay', s: 100, off: 20 }, { k: 'hay', s: 365, off: -27 }, { k: 'cow', s: 240, off: -30, yaw: 40 }, { k: 'cow', s: 246, off: -26, yaw: -20 }, { k: 'balloon', s: 230, off: 12 }, { k: 'scarecrow', s: 140, off: 26 }, { k: 'barn', s: 178, off: 36, yaw: -15 }, { k: 'windmill', s: 290, off: 10 }, { k: 'windmill', s: 330, off: -12 },
+    props: [{ k: 'hay', s: 100, off: 20 }, { k: 'hay', s: 367, off: -21 }, { k: 'cow', s: 240, off: -30, yaw: 40 }, { k: 'cow', s: 246, off: -26, yaw: -20 }, { k: 'balloon', s: 230, off: 12 }, { k: 'scarecrow', s: 140, off: 26 }, { k: 'barn', s: 178, off: 36, yaw: -15 }, { k: 'windmill', s: 290, off: 10 }, { k: 'windmill', s: 330, off: -12 },
             { k: 'wall', s: 410, off: 0, size: 1.2 }],
     routes: [{ pts: [[150, -4], [215, 44], [292, 40]], fw: 16 }],
     seed: 37,
@@ -228,7 +228,7 @@ export const HOLES = [
     // cut the corner over the lake if you dare
     water: [{ c: [-82, 224], rx: 48, rz: 55 }],
     // cut the corner over the lake, or take the long lane on the left past the cabin
-    props: [{ k: 'balloon', s: 232, off: -44 }, { k: 'logpile', s: 120, off: -22 }, { k: 'pumpkins', s: 382, off: 20 }, { k: 'scarecrow', s: 60, off: 18 }, { k: 'pumpkins', s: 300, off: -16 }, { k: 'cabin', s: 250, off: 44, yaw: 10 }, { k: 'rock', s: 160, off: -20 }, { k: 'boulder', s: 330, off: 22 }],
+    props: [{ k: 'balloon', s: 232, off: -44 }, { k: 'logpile', s: 120, off: -22 }, { k: 'pumpkins', s: 382, off: 20 }, { k: 'scarecrow', s: 60, off: 18 }, { k: 'pumpkins', s: 302, off: -14 }, { k: 'cabin', s: 250, off: 44, yaw: 10 }, { k: 'rock', s: 160, off: -20 }, { k: 'boulder', s: 330, off: 22 }],
     routes: [{ pts: [[170, 8], [240, 34], [330, 26], [390, 4]], fw: 16 }],
     seed: 83,
     terrain: { amp: 1.5, rise: 2, greenLift: 0.7, greenSlope: [-0.02, 0.008] },
@@ -246,7 +246,7 @@ export const HOLES = [
               [-12, 318, 3.2], [22, 334, 3.5], [-15, 358, 3]],
     water: [],
     // an old wall with a gap in the middle crosses the fairway; the lighthouse marks the turn
-    props: [{ k: 'cairn', s: 90, off: -16 }, { k: 'boat', s: 282, off: 38, yaw: 70 }, { k: 'cairn', s: 200, off: 20 }, { k: 'ruins', s: 118, off: -30, yaw: 15 }, { k: 'wall', s: 150, off: 14 }, { k: 'wall', s: 150, off: -14 }, { k: 'lighthouse', s: 222, off: -48 }],
+    props: [{ k: 'cairn', s: 90, off: -16 }, { k: 'boat', s: 282, off: 38, yaw: 70 }, { k: 'cairn', s: 200, off: 20 }, { k: 'ruins', s: 124, off: -30, yaw: 15 }, { k: 'wall', s: 150, off: 14 }, { k: 'wall', s: 150, off: -14 }, { k: 'lighthouse', s: 222, off: -48 }],
     routes: [{ pts: [[80, 10], [180, 40], [270, 24]], fw: 16 }],
     seed: 89,
     // waveScale < 1: shorter, choppier hills (links humps and hollows)
@@ -262,7 +262,7 @@ export const HOLES = [
     // the sea hugs the left side of the green
     water: [{ c: [-101, 150], rx: 62, rz: 150 }],
     // the lighthouse stands between the green and the sea: hit it and you might get lucky
-    props: [{ k: 'boat', s: 98, off: -30, yaw: 30 }, { k: 'cairn', s: 40, off: 14 }, { k: 'cairn', s: 110, off: 16 }, { k: 'ruins', s: 60, off: 30, yaw: -20 }, { k: 'lighthouse', s: 150, off: -20 }, { k: 'rock', s: 70, off: 18 }, { k: 'rock', s: 76, off: -16 }],
+    props: [{ k: 'boat', s: 96, off: -23, yaw: 30 }, { k: 'cairn', s: 40, off: 14 }, { k: 'cairn', s: 110, off: 16 }, { k: 'ruins', s: 60, off: 30, yaw: -20 }, { k: 'lighthouse', s: 150, off: -20 }, { k: 'rock', s: 70, off: 18 }, { k: 'rock', s: 76, off: -16 }],
     routes: [{ pts: [[20, 4], [70, 30], [130, 26]], fw: 14 }],
     seed: 97,
     terrain: { amp: 1.2, rise: -1, teeLift: 2.5, greenLift: 0.6, greenSlope: [-0.02, 0.01] },
@@ -277,7 +277,7 @@ export const HOLES = [
     bunkers: [[-14, 215, 3.5], [16, 180, 3], [28, 262, 3.5], [60, 322, 3], [30, 350, 3]],
     water: [],
     // a wall across the left half: carry it, or take the right lane
-    props: [{ k: 'cairn', s: 60, off: -14 }, { k: 'ruins', s: 200, off: -32, yaw: 30 }, { k: 'cairn', s: 290, off: 8 }, { k: 'boat', s: 170, off: 32, yaw: -40 }, { k: 'wall', s: 130, off: 10, size: 1.4 }, { k: 'rock', s: 250, off: -14 }, { k: 'lighthouse', s: 330, off: 70, size: 0.8 }],
+    props: [{ k: 'cairn', s: 60, off: -14 }, { k: 'ruins', s: 194, off: -32, yaw: 30 }, { k: 'cairn', s: 290, off: 8 }, { k: 'boat', s: 170, off: 32, yaw: -40 }, { k: 'wall', s: 130, off: 10, size: 1.4 }, { k: 'rock', s: 250, off: -14 }, { k: 'lighthouse', s: 330, off: 70, size: 0.8 }],
     routes: [{ pts: [[70, -12], [160, -30], [240, -18]], fw: 16 }],
     seed: 101,
     terrain: { amp: 1.4, waveScale: 0.3, rise: 1, greenLift: 0.4, greenSlope: [0.015, 0.015], bunkerDepth: 1.2 },
@@ -325,7 +325,7 @@ export const HOLES = [
     water: [{ c: [-40, 150], rx: 22, rz: 40 }],
     // an igloo village inside the corner, a boulder in the fairway
     props: [{ k: 'crystal', s: 100, off: -18 }, { k: 'skilift', s: 60, off: 24 }, { k: 'skilift', s: 284, off: -30 }, { k: 'crystal', s: 282, off: 14 }, { k: 'snowman', s: 90, off: 16 }, { k: 'igloo', s: 176, off: 30 }, { k: 'igloo', s: 196, off: 42, size: 0.8 }, { k: 'boulder', s: 222, off: -8 },
-            { k: 'snowman', s: 150, off: -18 }],
+            { k: 'snowman', s: 146, off: -17 }],
     routes: [{ pts: [[120, 6], [180, 56], [250, 46]], fw: 14 }],
     seed: 109,
     terrain: { amp: 1.8, rise: -11, teeLift: 4, greenLift: 0.6, greenSlope: [0.015, 0.015] },
@@ -720,7 +720,8 @@ export const PROP_KINDS = {
   rock:      { prims: [{ t: 'dome', r: 2.4, h: 1.8 }] },
   boulder:   { prims: [{ t: 'dome', r: 4.2, h: 3.6 }, { t: 'dome', x: 3.4, z: 1.6, r: 2.2, h: 1.6 }] },
   butte:     { prims: [{ t: 'cone', r0: 9, r1: 6.5, h: 22 }, { t: 'dome', y0: 22, r: 6.6, h: 0.8 }] },   // desert rock pillar
-  wall:      { prims: [{ t: 'box', hx: 9, hz: 0.55, y0: 0, y1: 1.35 }] },             // dry-stone wall
+  // dry-stone wall: it follows the ground along its length, so it's six stretches each on its own ground
+  wall:      { prims: [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map(x => ({ t: 'box', x, hx: 1.5, hz: 0.55, y0: 0, y1: 1.35, ground: true })) },
   windmill:  { prims: [{ t: 'cone', r0: 4.4, r1: 2.8, h: 12 }, { t: 'cone', y0: 11.9, r0: 3.4, r1: 0.3, h: 15.9 }] },
   barn:      { prims: [{ t: 'box', hx: 6, hz: 4.5, y0: 0, y1: 5 }, ...gableBoxes(4.9, 6.5, 5, 2.8, 'x')] },
   cabin:     { prims: [{ t: 'box', hx: 4.75, hz: 3.75, y0: 0, y1: 3.8 }, ...gableBoxes(4.3, 5.2, 3.8, 2.3, 'z'),
@@ -731,7 +732,8 @@ export const PROP_KINDS = {
   snowman:   { prims: [{ t: 'sph', y: 0.9, r: 1.1 }, { t: 'sph', y: 2.2, r: 0.8 }, { t: 'sph', y: 3.2, r: 0.55 },
                        { t: 'cone', y0: 3.65, r0: 0.38, r1: 0.38, h: 4.25 }] },
   volcano:   { prims: [{ t: 'cone', r0: 22, r1: 5, h: 16 }] },
-  spire:     { prims: [{ t: 'cone', r0: 2.2, r1: 0.25, h: 8 }, { t: 'cone', x: 1.8, z: 0.6, r0: 1.1, r1: 0.15, h: 3.9 }] },   // obsidian spike
+  spire:     { prims: [{ t: 'cone', r0: 2.2, r1: 0.25, h: 8 },                                          // obsidian spike
+                       { t: 'cone', x: 2.05, z: 0.6, r0: 1.1, r1: 0.6, h: 2 }, { t: 'cone', x: 2.55, z: 0.6, y0: 2, r0: 0.6, r1: 0.15, h: 3.9 }] },   // + a leaning one
   pagoda:    { prims: [{ t: 'box', hx: 4.8, hz: 4.8, y0: 0, y1: 0.8 },
                        { t: 'box', hx: 3.8, hz: 3.8, y0: 0, y1: 3.8 }, { t: 'box', hx: 4.6, hz: 4.6, y0: 3.8, y1: 5.1 },
                        { t: 'box', hx: 2.95, hz: 2.95, y0: 0, y1: 7.6 }, { t: 'box', hx: 3.5, hz: 3.5, y0: 7.6, y1: 8.9 },
@@ -757,7 +759,7 @@ export const PROP_KINDS = {
   pumpkins:  { prims: [{ t: 'dome', r: 1.0, h: 1.55 }, { t: 'dome', x: 1.7, z: 0.6, r: 0.8, h: 1.25 }, { t: 'dome', x: -1.4, z: 1.1, r: 0.7, h: 1.1 }] },
   logpile:   { prims: [{ t: 'box', hx: 2.5, hz: 1.55, y0: 0, y1: 0.68 }, { t: 'box', hx: 2.5, hz: 1.15, y0: 0, y1: 1.26 }, { t: 'box', hx: 2.5, hz: 0.75, y0: 0, y1: 1.84 }] },
   // links
-  boat:      { prims: [{ t: 'box', hx: 1.45, hz: 3.7, y0: 0, y1: 1.3 }] },
+  boat:      { prims: [{ t: 'box', hx: 1.45, hz: 4.0, y0: 0, y1: 1.3 }] },
   ruins:     { prims: [{ t: 'cone', x: -4, r0: 0.9, r1: 0.8, h: 7 }, { t: 'cone', x: 0, z: 1.5, r0: 0.9, r1: 0.8, h: 3.5 }, { t: 'cone', x: 4, r0: 0.9, r1: 0.8, h: 7 },
                        { t: 'box', x: 0, hx: 5.1, hz: 0.8, y0: 6.6, y1: 7.6 },
                        { t: 'box', x: 0.37, z: -2.98, ry: 0.4, hx: 1.6, hz: 0.85, y0: 0, y1: 1.65 }] },     // + the fallen column
@@ -806,7 +808,8 @@ export const PROP_KINDS = {
   // play between the walls; long, so it sits on the average ground. The inner faces slope like the drawn benches.
   ballcourt: { base: 'mean', prims: [-1, 1].flatMap(sx => [{ t: 'box', x: sx * 9.6, hx: 1.2, hz: 13, y0: -3, y1: 4.7 },
                        { t: 'box', x: sx * 8.0, hx: 0.4, hz: 13, y0: -3, y1: 2.9 }, { t: 'box', x: sx * 7.4, hx: 0.2, hz: 13, y0: -3, y1: 0.75 }]) },
-  serpent:   { prims: [{ t: 'box', z: 0.2, hx: 1.5, hz: 2.2, y0: 0, y1: 2.8 }, { t: 'box', z: 2.1, hx: 1.4, hz: 0.45, y0: 2.5, y1: 4.3 }] },   // + feather crest
+  serpent:   { prims: [{ t: 'box', z: 0.2, hx: 1.5, hz: 2.2, y0: 0, y1: 2.8 },
+                       { t: 'box', z: 2.3, hx: 1.5, hz: 0.5, y0: 2.5, y1: 3.4 }, { t: 'box', z: 2.5, hx: 2.3, hz: 0.45, y0: 3.4, y1: 4.4 }] },   // + the fanned feather crest
   sunstone:  { prims: [{ t: 'box', hx: 3.4, hz: 1.2, y0: 0, y1: 0.9 }, ...discBoxes(3.3, 4.2, 0.5)] },
   jaguar:    { prims: [{ t: 'box', hx: 1.2, hz: 2.0, y0: 0, y1: 1.0 }, { t: 'box', z: 0.2, hx: 0.72, hz: 1.75, y0: 1.0, y1: 2.72 },
                        { t: 'sph', y: 2.55, z: -1.5, r: 0.66 }] },
@@ -1170,6 +1173,12 @@ export function makeTrees(h) {
     if (trees.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
     const t = { x, z, y: heightAt(h, x, z), r: 1.6 + rnd() * 1.4, h: 7 + rnd() * 7, kind: 0 };
     let u = rnd(); while (t.kind < 3 && u >= kinds[t.kind]) u -= kinds[t.kind++];
+    // not with its trunk at the water's edge (checked after drawing its numbers, so the other trees stay put)
+    if (h.water.some(w => {
+      const [lx, lz] = ellLocal(w, x, z), e = Math.hypot(lx / w.rx, lz / w.rz);
+      const shore = e < 1 && w.isle ? w.isle.r - Math.hypot(x - w.isle.c[0], z - w.isle.c[1]) : (e - 1) * Math.min(w.rx, w.rz);
+      return shore < t.r * 0.6 + 1.5;
+    })) continue;
     if (t.kind === 2) { t.h += 3; t.y0 = t.h * 0.72; t.r *= 1.1; }          // palm: only the crown blocks
     else if (t.kind === 3) { t.h = 2.4 + (t.h - 7) * 0.4; t.r = 0.45 + (t.r - 1.6) * 0.25; t.y0 = 0.2; } // cactus
     trees.push(t);
