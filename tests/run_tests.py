@@ -228,7 +228,8 @@ async def test_smooth():
 
 @test
 async def test_power():
-    """Frame caps and sensors: ~30 fps in the lobby, full rate in a turn; phone sensors only on its own turn."""
+    """Frame caps and sensors: ~30 fps in the lobby and while a player stands thinking, full rate while they
+    aim; phone sensors only on its own turn."""
     async with Env() as env:
         host = await env.tab()
         phones = [await env.tab("phone") for _ in range(2)]
@@ -253,13 +254,19 @@ async def test_power():
             await asyncio.sleep(0.5)
         check(any(turn), "no turn started")
         await asyncio.sleep(1)
-        playing = await rate(host)
+        me = phones[turn.index(True)]
+        await me.ev("document.getElementById('aimR').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+        playing = await rate(host, 2)
+        await me.ev("document.getElementById('aimR').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))")
         sensors = [await p.ev("window.__sensors.devicemotion") for p in phones]
         check(sensors == [1 if t else 0 for t in turn], f"sensors should be on only for the player whose turn it is: {sensors}, turn {turn}")
+        await asyncio.sleep(2)   # hands off the phone for a moment
+        thinking = await rate(host, 2)
         # the screen clears twice per drawn frame (shadow map + picture)
-        print(f"      draws/s: lobby {lobby / 2:.0f}, during a turn {playing / 2:.0f}")
+        print(f"      draws/s: lobby {lobby / 2:.0f}, aiming {playing / 2:.0f}, thinking {thinking / 2:.0f}")
         check(lobby / 2 < 40, f"lobby not capped to ~30 fps ({lobby / 2:.0f})")
-        check(playing / 2 > 45, f"turn not at full rate ({playing / 2:.0f})")
+        check(playing / 2 > 45, f"aiming not at full rate ({playing / 2:.0f})")
+        check(thinking / 2 < 40, f"a player standing still not capped to ~30 fps ({thinking / 2:.0f})")
         no_errors(host, *phones)
 
 

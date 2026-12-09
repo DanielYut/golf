@@ -2837,6 +2837,7 @@ function handleInput(id, m) {
   if (m.type === 'again' && G.phase === 'final' && isHost) return startGame();
   if (m.type === 'music' && isHost) return musicCommand(String(m.action || ''));
   if (!G.cur || G.cur.id !== id) return;
+  G.inputAt = performance.now();             // the player is doing something: full frame rate (see frame())
   if (!WATCH && m.type !== 'shot') toViewers({ type: 'vin', msg: m }, m.type === 'pose');
   if (m.type === 'pad') { G.padHeld = !!m.held; return; }
   if (m.type === 'aiming') { G.aimHeld = !!m.on; return; }
@@ -3257,7 +3258,10 @@ function snapCover() {
 function snapReveal() {
   if (!snapEl.classList.contains('on') || snapEl.classList.contains('out')) return;
   snapEl.classList.add('out');
-  snapTimer = setTimeout(() => snapEl.classList.remove('on', 'out'), 700);
+  snapTimer = setTimeout(() => {                       // done: let the full-size copies go
+    snapEl.classList.remove('on', 'out');
+    snapEl.width = snapEl.height = snapPrev.width = snapPrev.height = 0;
+  }, 700);
 }
 /** The big corner title (course name in the lobby, game name on the start screen) slides in. */
 function slideCourseIn(id = 'lobbyCourse') {
@@ -3565,10 +3569,17 @@ function buildMinimap(h) {
   mm.bg = bg;
 }
 
+let mmKey = '', mmAt = 0, mmBgSeen = null;
 function drawMinimap() {
   if (!$('hud').classList.contains('on')) return;
   if (!mm.bg && mm.hole) buildMinimap(mm.hole);
   if (!mm.bg) return;
+  // redrawn only when something on it moved (and ~15 times a second for the current ball's pulse)
+  const now = performance.now(), b = G.ball, al = G.aimLand;
+  const key = `${G.phase}|${G.cur?.id}|${G.aim.toFixed(3)}|${al ? al.x.toFixed(1) + ',' + al.z.toFixed(1) : ''}|${b ? b.p.x.toFixed(1) + ',' + b.p.z.toFixed(1) : ''}|${G.mmTrail?.length}|${mm.dpr}|`
+    + G.roster.map(r => `${r.pos.x.toFixed(1)},${r.pos.z.toFixed(1)},${r.holed ? 1 : 0}`).join(';');
+  if (key === mmKey && mm.bg === mmBgSeen && now - mmAt < 66) return;
+  mmKey = key; mmAt = now; mmBgSeen = mm.bg;
   const el = $('minimap'), ctx = el.getContext('2d');
   ctx.setTransform(mm.dpr, 0, 0, mm.dpr, 0, 0);
   ctx.imageSmoothingEnabled = true;
@@ -3788,8 +3799,11 @@ function frame(now) {
   // Frame-rate caps (less heat and power, no visible difference): never above ~60 fps (a 120/144 Hz monitor
   // would otherwise double the GPU work), and 30 fps on calm screens - the lobby, scorecards and waiting
   // for players; tablets/phones also whenever no ball is flying. Swings and flights stay at full rate.
+  // A player standing over the ball thinking (no input for a moment, the camera settled) is calm too;
+  // the first touch on the phone brings full rate back on the next frame.
+  const idleAim = G.phase === 'aim' && !G.aimHeld && !G.padHeld && G.phaseT > 2.5 && performance.now() - (G.inputAt || 0) > 1500;
   const calm = HANDHELD ? G.phase !== 'swing' && G.phase !== 'flight'
-    : G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'waiting';
+    : G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'waiting' || idleAim;
   if (now - last < (calm ? 29 : 12.5)) { requestAnimationFrame(frame); return; }
   const rdt = Math.max(0, Math.min(0.05, (now - last) / 1000));   // rAF time can be slightly behind performance.now() on the first frame
   if (!previewHole && !calm) adaptResolution(now - last);
