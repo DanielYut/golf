@@ -66,16 +66,16 @@
         lastMusic = m; renderMusic(m);
       }
   }
-  /** Back to the join screen (room box shown so another number can be typed), with a note.
-   *  forget: the player quit this room, so the box starts empty (and a reload doesn't refill it). */
-  function toJoin(note, forget = false) {
-    if (forget) { room = ''; store.set('room', ''); history.replaceState(null, '', '/play'); }
+  /** Back to the join screen with a note. Outside a game the room box is always empty (and a reload
+   *  doesn't refill it): the next room is typed or scanned afresh. */
+  function toJoin(note) {
+    room = ''; history.replaceState(null, '', '/play');
     replaced = true; joined = false; me = null; state = null;
     link.stop(); clearTimeout(reconnectT);
     if (ws) { ws.onclose = null; try { ws.close(); } catch {} ws = null; }
     $('settings').classList.remove('on');
     $('sGame').classList.remove('on'); $('sJoin').classList.add('on');
-    askRoom(true); $('roomIn').value = room;
+    askRoom(true); $('roomIn').value = '';
     $('joinErr').textContent = note || '';
     $('joinErr').style.display = note ? 'block' : 'none';
   }
@@ -105,7 +105,8 @@
     $('roomShow').textContent = room;
   }
   askRoom(!room);
-  $('roomIn').value = room || store.get('room', '');
+  $('roomIn').value = '';
+  try { localStorage.removeItem('golf_room'); } catch {}   // older versions remembered the last room
   $('roomChange').onclick = () => { askRoom(true); $('roomIn').focus(); };
   for (const id of ['roomIn', 'nameIn']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('joinBtn').click(); } });
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
@@ -191,7 +192,6 @@
     if ($('sJoin').classList.contains('askRoom')) {
       room = cleanRoom($('roomIn').value);
       if (!room) { $('roomIn').focus(); return; }
-      store.set('room', room);
       history.replaceState(null, '', `/play?room=${room}`);   // a reload stays in this room
     }
     replaced = false;
@@ -363,7 +363,7 @@
     if (!me) return;                                    // the room closed while the question was open
     wsSend({ type: 'leave' });          // the server forgets this player; joining again makes a new one
     store.set('token_' + room, null);
-    toJoin(t('You left the game'), true);
+    toJoin(t('You left the game'));
   };
   $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
   $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };

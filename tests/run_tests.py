@@ -186,6 +186,8 @@ async def test_leave():
         check(await host.wait("document.getElementById('modePick').classList.contains('on')", 10), "back arrow did not go home")
         check(await host.ev("window.__samePage === 1 && location.search === ''"), "going home reloaded the page or kept the room in the address")
         check(await phones[0].wait("document.getElementById('joinErr').textContent", 10), "phone not told the room closed")
+        closed = await phones[0].ev("[document.getElementById('roomIn').value, location.search]")
+        check(closed == ["", ""], f"room number not cleared when the room closed: {closed}")
         check(await view.wait("location.search.includes('msg=closed')", 10), "viewer not told the room closed")
         # the same page opens a new room straight away, and a phone can join it
         await host.click("mOnline")
