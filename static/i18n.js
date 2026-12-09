@@ -12,7 +12,7 @@
     'Room {code}': '房號 {code}', 'Room {code} not found': '找不到房號 {code}',
     "Watching a friend's game · players here can scan the QR code": '正在觀看朋友的遊戲・這裡的玩家可以掃 QR Code 加入',
     "The host's screen isn't connected": '主畫面還沒連線', 'Waiting for it…': '等待中…',
-    'Room number': '房號', 'Room {code} not found. Check the number on the big screen.': '找不到房號 {code}，請確認大螢幕上的號碼。',
+    'Room number': '房號',
     // ---- clubs, lies, scores
     'Driver': '1 號木', '3 Wood': '3 號木', '5 Iron': '5 號鐵', '7 Iron': '7 號鐵', '9 Iron': '9 號鐵',
     'Wedge': '劈起桿', 'Sand Wedge': '沙坑桿', 'Putter': '推桿',
@@ -52,9 +52,7 @@
     '{name} is back': '{name} 回來了',
     '{name} left the game': '{name} 退出了對局', '{name} joined': '{name} 加入了', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
     'Close room {code}? {n} player(s) will be disconnected.': '要關閉房間 {code} 嗎？{n} 位玩家會被中斷連線。',
-    'The host closed the room': '主持人已關閉房間',
     'Leave game': '退出對局', 'Leave this game? Your score will be removed.': '確定要退出這局嗎？你的成績會被移除。',
-    'You left the game': '你已退出對局', 'The big screen closed this room': '大螢幕已關閉這個房間',
     "You're in!": '你已加入！',
     'You are the host. Pick a course, then start when everyone has joined.': '你是主持人。選好球場，等大家都加入後就開始。',
     'Course: {c} · waiting for the host…': '球場：{c}・等待主持人…',

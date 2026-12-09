@@ -2402,7 +2402,7 @@ function onViewer(m) {
     if (!m.display) banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
   } else if (m.type === 'closed') {
     replaced = true;
-    location.replace('/?msg=closed');
+    location.replace('/');
   } else if (m.type === 'noroom') {
     if (viewerJoined) { banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d'); return; }   // retry on close
     replaced = true;
@@ -3811,6 +3811,6 @@ if (previewHole) {
   refreshLobby();
   if (WATCH && !ROOM) location.href = '/';
   else if (WATCH || ROOM) { if (ROOM) $('qr').src = `/qr.svg?room=${ROOM}`; startMode(MODE); }
-  else showModePick(QS.get('msg') === 'closed' ? tl('The host closed the room') : '');
+  else showModePick();
 }
 requestAnimationFrame(frame);

@@ -69,6 +69,8 @@
   #roomShow { flex: 1; font-size: 26px; font-weight: 900; letter-spacing: .18em; color: var(--mint); }
   #roomChange { padding: 8px 12px; font-size: 15px; background: transparent; }
   #nameIn { text-align: center; }
+  #roomIn.bad { border-color: #ff8a80; animation: shake .4s; }           /* no such room: type it again */
+  @keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 
   /* ---- QR scanner (fills in the room number) */
   #scanner { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center;
@@ -165,7 +167,6 @@
         <input type="text" id="nameIn" maxlength="12" placeholder="Player" autocomplete="off" enterkeyhint="go">
       </div>
       <button class="big primary" id="joinBtn">Join Game</button>
-      <div id="joinErr" class="warn" style="display:none"></div>
     </div>
     <div id="secureWarn" class="warn" style="display:none" data-i18n="@secure">
       This page isn't on HTTPS, so motion sensors are disabled. You can still play with touch swipes.

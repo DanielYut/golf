@@ -51,10 +51,10 @@
           m.display ? 'Waiting for the game to start' : 'Open the display page on the big screen');
       } else if (m.type === 'noroom') {
         if (me) { $('conn').textContent = t('reconnecting…'); return; }   // was in this room: the server restarted, keep retrying
-        toJoin(t('Room {code} not found. Check the number on the big screen.', { code: room }));   // wrong room number
+        toJoin(true);                                      // wrong room number
       } else if (m.type === 'closed') {
         store.set('token_' + room, null);
-        toJoin(t('The big screen closed this room'));
+        toJoin();
       } else if (m.type === 'replaced') {
         replaced = true; link.stop();
         showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
@@ -66,9 +66,9 @@
         lastMusic = m; renderMusic(m);
       }
   }
-  /** Back to the join screen with a note. Outside a game the room box is always empty (and a reload
-   *  doesn't refill it): the next room is typed or scanned afresh. */
-  function toJoin(note) {
+  /** Back to the join screen, quietly. Outside a game the room box is always empty (and a reload doesn't
+   *  refill it): the next room is typed or scanned afresh. bad: the number didn't match a room (the box shakes). */
+  function toJoin(bad = false) {
     room = ''; history.replaceState(null, '', '/play');
     replaced = true; joined = false; me = null; state = null;
     link.stop(); clearTimeout(reconnectT);
@@ -76,8 +76,9 @@
     $('settings').classList.remove('on');
     $('sGame').classList.remove('on'); $('sJoin').classList.add('on');
     askRoom(true); $('roomIn').value = '';
-    $('joinErr').textContent = note || '';
-    $('joinErr').style.display = note ? 'block' : 'none';
+    const box = $('roomIn');
+    box.classList.remove('bad');
+    if (bad) { void box.offsetWidth; box.classList.add('bad'); buzz([40, 40, 40]); }
   }
   // A deploy while this page stays open: reload into the new version at a quiet moment (not during your own
   // turn), and join straight back - same room, same player - without a tap.
@@ -108,6 +109,7 @@
   $('roomIn').value = '';
   try { localStorage.removeItem('golf_room'); } catch {}   // older versions remembered the last room
   $('roomChange').onclick = () => { askRoom(true); $('roomIn').focus(); };
+  $('roomIn').addEventListener('input', () => $('roomIn').classList.remove('bad'));
   for (const id of ['roomIn', 'nameIn']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('joinBtn').click(); } });
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
 
@@ -179,7 +181,7 @@
       const r = text ? roomFromText(text) : '';
       if (!r) { scanTimer = setTimeout(tick, 150); return; }
       stopScan();
-      $('roomIn').value = r; $('joinErr').style.display = 'none';
+      $('roomIn').value = r;
       buzz(30);
       $('joinBtn').click();                                  // straight into the room
     };
@@ -195,7 +197,6 @@
       history.replaceState(null, '', `/play?room=${room}`);   // a reload stays in this room
     }
     replaced = false;
-    $('joinErr').style.display = 'none';
     const name = $('nameIn').value.trim().slice(0, 12) || t('Player');
     store.set('name', name);
     await askMotion();
@@ -363,7 +364,7 @@
     if (!me) return;                                    // the room closed while the question was open
     wsSend({ type: 'leave' });          // the server forgets this player; joining again makes a new one
     store.set('token_' + room, null);
-    toJoin(t('You left the game'));
+    toJoin();
   };
   $('sens').value = sens; $('sensVal').textContent = `×${(+sens).toFixed(2)}`;
   $('sens').oninput = (e) => { sens = +e.target.value; store.set('sens', sens); $('sensVal').textContent = `×${sens.toFixed(2)}`; };
