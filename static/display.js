@@ -2663,11 +2663,11 @@ function onServer(m) {
     }
     refreshLobby(); refreshRoster();
     if (G.phase === 'waiting') nextTurn();
-    sendState(m.player.id);
+    sendState(m.player.id, true);
     sendSync();
   } else if (m.type === 'player_gone') {
     const r = G.roster.find(q => q.id === m.id);
-    G.players.delete(m.id);
+    G.players.delete(m.id); lastSent.delete(m.id);
     if (r) {
       banner(`${r.name} left the game`, '', 1800, r.color);
       removeFromRoster(r);
@@ -2812,10 +2812,21 @@ function stateFor(id) {
   return { phase: 'wait', title: G.cur ? `${G.cur.name}'s turn` : holeTxt,
     text: me ? `${holeTxt} · You: ${me.holed ? 'holed out' : me.strokes + ' strokes'}` : holeTxt };
 }
-function sendState(id) {
+// What each phone was last sent: a state or music panel identical to it isn't sent again (a broadcast
+// after one player's change used to re-send everyone the same thing, and each phone rebuilt its screen).
+const lastSent = new Map();   // player id -> { state, music } as sent (JSON)
+function sendOnce(id, key, msg) {
+  const sent = lastSent.get(id) || lastSent.set(id, {}).get(id), js = JSON.stringify(msg);
+  if (sent[key] === js) return;
+  sent[key] = js;
+  toPlayer(id, msg);
+}
+/** fresh: the phone has just (re)connected and has nothing yet. */
+function sendState(id, fresh = false) {
   if (WATCH || !connected(id)) return;
-  toPlayer(id, { type: 'state', ...stateFor(id) });
-  toPlayer(id, musicFor(id));
+  if (fresh) lastSent.delete(id);
+  sendOnce(id, 'state', { type: 'state', ...stateFor(id) });
+  sendOnce(id, 'music', musicFor(id));
 }
 function broadcastState() {
   if (WATCH) return;
@@ -3467,7 +3478,7 @@ function broadcastMusic(force) {
   const sig = [np.active, np.id, np.playing, music.duck, hostId(), !!music.status?.loggedIn].join('|');
   if (!force && sig === music.sig) return;
   music.sig = sig;
-  for (const p of G.players.values()) if (p.connected) toPlayer(p.id, musicFor(p.id));
+  for (const p of G.players.values()) if (p.connected) sendOnce(p.id, 'music', musicFor(p.id));
 }
 
 let toastTimer = null;
