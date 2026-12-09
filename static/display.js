@@ -1310,7 +1310,7 @@ function* groundJob(h) {
       }
       img.data[k++] = c[0] + n; img.data[k++] = c[1] + n; img.data[k++] = c[2] + n * 0.6; img.data[k++] = 255;
     }
-    if (py % 24 === 23) yield;
+    if (py % 8 === 7) yield;
   }
   ctx.putImageData(img, 0, 0);
   // Terrain mesh: a grid displaced by the height field.
@@ -1320,9 +1320,25 @@ function* groundJob(h) {
   const gp = geo.attributes.position;
   for (let i = 0; i < gp.count; i++) {
     gp.setY(i, heightAt(h, gp.getX(i) + cx0, gp.getZ(i) + cz0, true));
-    if (i % 12000 === 11999) yield;
+    if (i % 3000 === 2999) yield;
   }
-  geo.computeVertexNormals();
+  // Normals straight from the height grid (central differences), in slices: three's computeVertexNormals
+  // does the whole mesh in one go, a long stall on a slow machine.
+  {
+    const nx = segX + 1, dx = W / segX, dz = D / segZ, nrm = new Float32Array(gp.count * 3);
+    for (let iz = 0; iz <= segZ; iz++) {
+      const z0 = Math.max(0, iz - 1), z1 = Math.min(segZ, iz + 1);
+      for (let ix = 0; ix <= segX; ix++) {
+        const x0 = Math.max(0, ix - 1), x1 = Math.min(segX, ix + 1);
+        const gx = (gp.getY(iz * nx + x1) - gp.getY(iz * nx + x0)) / ((x1 - x0) * dx);
+        const gz = (gp.getY(z1 * nx + ix) - gp.getY(z0 * nx + ix)) / ((z1 - z0) * dz);
+        const k = 1 / Math.hypot(gx, 1, gz), o = (iz * nx + ix) * 3;
+        nrm[o] = -gx * k; nrm[o + 1] = k; nrm[o + 2] = -gz * k;
+      }
+      if (iz % 40 === 39) yield;
+    }
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  }
   // the same heights as a lookup table, for things that only need to look right (wind particles)
   const y = new Float32Array(gp.count);
   for (let i = 0; i < gp.count; i++) y[i] = gp.getY(i);
@@ -1364,7 +1380,8 @@ function prepareGround(h) {
   while (!e.res) { const r = e.it.next(); if (r.done) e.res = r.value; }
   return e.res;
 }
-/** Start preparing hole h's ground in the background, at most ~6 ms at a time so frames keep flowing.
+/** Start preparing hole h's ground in the background, only in the idle time the browser reports between
+ *  frames (a few ms where it has no idle callbacks), so frames keep flowing even on a slow machine.
  *  done() runs once it's ready (right away if it already is). */
 function prepareGroundSoon(h, done) {
   if (!h) return;
@@ -1374,12 +1391,14 @@ function prepareGroundSoon(h, done) {
   if (e.res) { finish(); return; }
   if (e.bg) return;
   e.bg = true;
-  const step = () => {
-    const t0 = performance.now();
-    while (!e.res && performance.now() - t0 < 6) { const r = e.it.next(); if (r.done) e.res = r.value; }
-    if (!e.res) setTimeout(step, 0); else finish();
+  const idle = window.requestIdleCallback;
+  const next = () => (idle ? idle(step, { timeout: 120 }) : setTimeout(step, 4));
+  const step = (dl) => {
+    const t0 = performance.now(), budget = dl && !dl.didTimeout ? Math.min(10, dl.timeRemaining() - 1) : 3;
+    do { const r = e.it.next(); if (r.done) e.res = r.value; } while (!e.res && performance.now() - t0 < budget);
+    if (!e.res) next(); else finish();
   };
-  setTimeout(step, 0);
+  next();
 }
 /** Terrain height from the built mesh's grid (bilinear): for visuals that run every frame. */
 function groundFast(x, z) {
@@ -3639,8 +3658,9 @@ function frame(now) {
   updateCamera(dt);
   updateOcclusion(rdt);
   // the scorecard is idle time: build the next hole's ground now so the hole change doesn't stall
-  if (G.phase === 'scorecard') prepareGroundSoon(G.round[G.holeIdx + 1]);
-  else if (G.phase === 'final') prepareGroundSoon(G.round[0]);
+  // (once the camera has settled on the green: the first moment of the scorecard is a camera move)
+  if (G.phaseT > 1.2 && G.phase === 'scorecard') prepareGroundSoon(G.round[G.holeIdx + 1]);
+  else if (G.phaseT > 1.2 && G.phase === 'final') prepareGroundSoon(G.round[0]);
   updateWind();
   drawMinimap();
   updateMusicProgress(now);
