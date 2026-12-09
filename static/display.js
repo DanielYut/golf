@@ -1885,12 +1885,18 @@ function tone(freq, dur, type = 'sine', vol = 0.25, delay = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
 }
+// a fading noise burst of each length is made once and played again (no new buffer on every bounce)
+const noiseBufs = new Map();
 function noise(dur, filterFreq, vol = 0.3, type = 'lowpass', delay = 0) {
   if (!actx || actx.state !== 'running') return;
-  const len = Math.floor(actx.sampleRate * dur);
-  const buf = actx.createBuffer(1, len, actx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  let buf = noiseBufs.get(dur);
+  if (!buf) {
+    const len = Math.floor(actx.sampleRate * dur);
+    buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+    noiseBufs.set(dur, buf);
+  }
   const src = actx.createBufferSource(); src.buffer = buf;
   const f = actx.createBiquadFilter(); f.type = type; f.frequency.value = filterFreq;
   const g = actx.createGain(); g.gain.value = vol;
@@ -1905,9 +1911,7 @@ function noise(dur, filterFreq, vol = 0.3, type = 'lowpass', delay = 0) {
 function whoosh(delay, power, putter = false, tp = 0.3, tail = 0.2) {
   if (putter || !actx || actx.state !== 'running') return;   // a putting stroke is silent until the tock
   const dur = tp + tail;
-  const t = actx.currentTime + Math.max(0, delay), sr = actx.sampleRate, len = Math.floor(sr * dur);
-  const buf = actx.createBuffer(1, len, sr), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const t = actx.currentTime + Math.max(0, delay);
   const p = Math.min(1.1, power);
   const f0 = putter ? 280 : 350, f1 = putter ? 650 : 900 + 2100 * p;
   // band-passed noise is much quieter than its gain suggests: these levels put the whoosh on par with the impact
@@ -1918,11 +1922,12 @@ function whoosh(delay, power, putter = false, tp = 0.3, tail = 0.2) {
   out.gain.linearRampToValueAtTime(peak, t + tp);          // ...rising to a peak just before contact
   out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   out.connect(actx.destination);
-  const src = actx.createBufferSource(); src.buffer = buf;
+  const src = actx.createBufferSource(); src.buffer = whiteNoise();
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = putter ? 0.7 : 1.6;
   f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + tp);
   f.frequency.exponentialRampToValueAtTime(f1 * 0.55, t + dur);
-  src.connect(f).connect(out); src.start(t); src.stop(t + dur);
+  src.loop = true;
+  src.connect(f).connect(out); src.start(t, Math.random() * 2); src.stop(t + dur);
   if (!putter) {                                           // the shaft "sings": a thin tone gliding up with the noise
     const o = actx.createOscillator(), og = actx.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(f0 * 1.5, t); o.frequency.exponentialRampToValueAtTime(f1 * 1.2, t + tp);
@@ -1931,22 +1936,70 @@ function whoosh(delay, power, putter = false, tp = 0.3, tail = 0.2) {
     o.connect(og).connect(out); o.start(t); o.stop(t + dur);
   }
 }
+/** Two seconds of white noise, made once: the whoosh plays a random stretch of it. */
+let whiteBuf = null;
+function whiteNoise() {
+  if (whiteBuf) return whiteBuf;
+  const len = actx.sampleRate * 2;
+  whiteBuf = actx.createBuffer(1, len, actx.sampleRate);
+  const d = whiteBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return whiteBuf;
+}
+/**
+ * The strike itself, by club: modal synthesis (a contact click, the head's ringing modes, the body thump),
+ * rendered once per kind and replayed with the power deciding loudness and brightness.
+ *  - wood (driver, 3 wood): a big hollow titanium head - a bright "ting" with a ringing tail
+ *  - iron: a solid forged blade compressing the ball - a short, dense "click"
+ *  - wedge: like an iron but softer and duller (more loft, slower head)
+ */
+const STRIKES = {
+  wood:  { len: 0.42, click: [0.9, 0.0012], thump: [118, 0.55, 0.045],
+           modes: [[1720, 0.34, 0.085], [2480, 0.26, 0.07], [3290, 0.2, 0.055], [4630, 0.13, 0.04], [6350, 0.08, 0.028], [8100, 0.04, 0.02]] },
+  iron:  { len: 0.18, click: [1, 0.0007], thump: [205, 0.5, 0.022],
+           modes: [[2650, 0.2, 0.02], [3900, 0.15, 0.014], [5400, 0.1, 0.01], [1480, 0.12, 0.016]] },
+  wedge: { len: 0.16, click: [0.8, 0.0009], thump: [180, 0.45, 0.02],
+           modes: [[2200, 0.13, 0.014], [3300, 0.09, 0.01], [1250, 0.1, 0.013]] },
+};
+const strikeBufs = {};
+function strikeBuffer(kind) {
+  if (strikeBufs[kind]) return strikeBufs[kind];
+  const P = STRIKES[kind], sr = actx.sampleRate, len = Math.floor(sr * P.len);
+  const buf = actx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  for (const [f, a, tau] of P.modes) {                       // the head ringing: damped sines, slightly detuned pairs
+    const w = 2 * Math.PI * f / sr, w2 = w * 1.004, k = Math.exp(-1 / (tau * sr));
+    for (let i = 0, e = a; i < len && e > 1e-5; i++, e *= k) d[i] += e * (Math.sin(w * i) + 0.5 * Math.sin(w2 * i + 1)) / 1.5;
+  }
+  const [tf, ta, tt] = P.thump, tk = Math.exp(-1 / (tt * sr));   // the body: a low thump that drops in pitch
+  for (let i = 0, ph = 0, e = ta; i < len && e > 1e-5; i++, e *= tk) {
+    ph += 2 * Math.PI * tf * (1 + 0.6 * Math.exp(-i / (sr * 0.006))) / sr;
+    d[i] += e * Math.sin(ph);
+  }
+  const [ca, ct] = P.click, cl = Math.floor(sr * ct * 6);    // the contact: a sharp, bright click
+  for (let i = 0, prev = 0; i < cl; i++) { const n = Math.random() * 2 - 1; d[i] += ca * (n - prev) * Math.exp(-i / (sr * ct)); prev = n; }
+  let peak = 0;
+  for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+  for (let i = 0; i < len; i++) d[i] *= 0.9 / peak;
+  return (strikeBufs[kind] = buf);
+}
+function strike(kind, p) {
+  const src = actx.createBufferSource(); src.buffer = strikeBuffer(kind);
+  src.playbackRate.value = 0.97 + Math.random() * 0.06;      // no two shots quite the same
+  const f = actx.createBiquadFilter(); f.type = 'lowpass';
+  f.frequency.value = 1800 + 14000 * p * p;                  // a soft swing is duller as well as quieter
+  const g = actx.createGain(); g.gain.value = 0.25 + 0.75 * p;
+  src.connect(f).connect(g).connect(actx.destination); src.start();
+}
 /** Impact: what the club is made of and what's under the ball both change the sound. */
 function impactSound(club, power, surf) {
+  if (!actx || actx.state !== 'running') return;
   const p = Math.min(1.1, Math.max(0.05, power)) * 0.8;
   if (club.putter) {                                     // a soft "tock"
     tone(1150, 0.05, 'sine', 0.1 + 0.18 * p); tone(620, 0.06, 'triangle', 0.06 + 0.1 * p);
     return;
   }
   const wood = club.id === 'driver' || club.id === '3w';
-  if (wood) {                                            // hollow metal head: a ringing "ping" over a thump
-    noise(0.05, 3200, 0.35 + 0.35 * p, 'highpass');
-    tone(2350, 0.14, 'triangle', 0.1 + 0.14 * p); tone(3500, 0.09, 'sine', 0.05 + 0.08 * p);
-    tone(150, 0.1, 'sine', 0.2 + 0.2 * p);
-  } else {                                               // irons/wedges: a crisp, compressed click
-    noise(0.035, 4200, 0.3 + 0.35 * p, 'highpass');
-    tone(2900, 0.04, 'triangle', 0.08 + 0.12 * p); tone(210, 0.07, 'sine', 0.12 + 0.15 * p);
-  }
+  strike(wood ? 'wood' : club.id === 'pw' || club.id === 'sw' ? 'wedge' : 'iron', p);
   if (surf === 'sand') noise(0.45, 1600, 0.3 + 0.3 * p, 'lowpass', 0.01);            // splash of sand
   else if (!wood && ['fairway', 'rough', 'fringe', 'ob'].includes(surf)) noise(0.16, 650, 0.18 + 0.25 * p, 'lowpass', 0.015);  // divot
   else if (surf === 'rough' || surf === 'waste') noise(0.2, 900, 0.15 + 0.2 * p, 'lowpass', 0.01);                          // grass/dirt tearing
