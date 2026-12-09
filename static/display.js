@@ -2332,6 +2332,7 @@ function showModePick(err = '') {
   $('lobby').classList.remove('on');
   $('modePick').classList.add('on');
   $('pickErr').textContent = err;
+  refreshOnline();
   setTimeout(() => $('roomCode').focus(), 50);
 }
 function startMode(mode) {
@@ -2340,6 +2341,7 @@ function startMode(mode) {
   $('lobby').classList.add('on');
   refreshRoomLine();
   connect();
+  setTimeout(refreshOnline, 800);
 }
 $('mLocal').onclick = () => { unlockAudio(); startMode('local'); };
 $('mOnline').onclick = () => { unlockAudio(); startMode('online'); };
@@ -2348,6 +2350,18 @@ $('mJoin').onclick = () => {
   if (!code) { $('roomCode').focus(); return; }
   location.href = `/watch?room=${code}`;
 };
+// how many people are playing right now (all rooms), on the start screen and in the lobby
+async function refreshOnline() {
+  const shown = ['modePick', 'lobby'].filter(id => $(id).classList.contains('on'));
+  if (!shown.length || document.hidden) return;
+  try {
+    const o = await (await fetch('/online', { cache: 'no-store' })).json();
+    const txt = tl('Online now: {p} players · {r} rooms', { p: o.players, r: o.rooms });
+    $('pickOnline').textContent = $('lobbyOnline').textContent = txt;
+  } catch {}
+}
+setInterval(refreshOnline, 10000);
+setTimeout(refreshOnline, 300);
 $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mJoin').click(); });
 // ← in the lobby: back to the start screen. The host's room is closed for everyone in it.
 $('homeBtn').onclick = () => {
@@ -3456,9 +3470,12 @@ function updateFaceMeter(now) {
 }
 
 function frame(now) {
-  // handheld screens: 30 fps while nothing fast is moving, never above 60 (120 Hz iPads would double the work)
-  const calm = HANDHELD && G.phase !== 'swing' && G.phase !== 'flight';
-  if (HANDHELD && now - last < (calm ? 31 : 15)) { requestAnimationFrame(frame); return; }
+  // Frame-rate caps (less heat and power, no visible difference): never above ~60 fps (a 120/144 Hz monitor
+  // would otherwise double the GPU work), and 30 fps on calm screens - the lobby, scorecards and waiting
+  // for players; tablets/phones also whenever no ball is flying. Swings and flights stay at full rate.
+  const calm = HANDHELD ? G.phase !== 'swing' && G.phase !== 'flight'
+    : G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'waiting';
+  if (now - last < (calm ? 29 : 12.5)) { requestAnimationFrame(frame); return; }
   const rdt = Math.max(0, Math.min(0.05, (now - last) / 1000));   // rAF time can be slightly behind performance.now() on the first frame
   if (!previewHole && !calm) adaptResolution(now - last);
   last = now;

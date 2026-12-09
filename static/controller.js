@@ -114,7 +114,8 @@
     joined = true;
     showInfo('Connecting…', '');
     connect();
-    setTimeout(() => { if (!motionAvailable) { mode = 'touch'; updateModeUI(); } }, 2000);
+    probing = true; updateSensors();
+    setTimeout(() => { probing = false; updateSensors(); if (!motionAvailable) { mode = 'touch'; updateModeUI(); } }, 2000);
   };
 
   async function requestWakeLock() {
@@ -165,6 +166,7 @@
   function render() {
     const s = state;
     if (!s) return;
+    updateSensors();
     if (s.phase === 'turn') {
       if (s.turnId !== buzzedTurn) { buzzedTurn = s.turnId; buzz([60, 80, 60]); }   // your turn
       showPanel('pTurn');
@@ -283,13 +285,13 @@
   // up = (-sinG cosB, sinB, cosG cosB). Built from the rotation matrix, so it stays
   // valid even near the Euler-angle gimbal lock when the phone is held upright.
   let up = null, oriT = 0;
-  window.addEventListener('deviceorientation', (e) => {
+  const onOrient = (e) => {
     if (e.beta == null || e.gamma == null) return;
     const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
     up = [-Math.sin(g) * Math.cos(b), Math.sin(b), Math.cos(g) * Math.cos(b)];
     oriT = performance.now();
     updateGrip();
-  });
+  };
   const haveUp = () => up && performance.now() - oriT < 500;
 
   // ---- grip detection: which phone axis points along the "shaft" (vertical at address)
@@ -438,7 +440,7 @@
   // is the swing axis. Impact happens when the club returns to the address angle;
   // power = angular speed at that instant; face angle (twist about the shaft) = curve.
   let lastT = 0;
-  window.addEventListener('devicemotion', (e) => {
+  const onMotion = (e) => {
     const rr = e.rotationRate;
     if (!rr || rr.alpha == null) return;
     if (!motionAvailable) { motionAvailable = true; if (store.get('mode', 'motion') === 'motion') { mode = 'motion'; updateModeUI(); } }
@@ -505,7 +507,20 @@
     } else if (now - swing.t0 > 6000) {
       swing.started = false; swing.ang = [0, 0, 0]; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; // re-address
     }
-  });
+  };
+
+  // Motion sensors only run while they're needed: for ~2 s after joining (to find out whether this
+  // phone has them) and during your own turn. The rest of the time they're off, so the phone isn't
+  // woken up 60-100 times a second for nothing (battery, heat).
+  let sensorsOn = false, probing = false;
+  function updateSensors() {
+    const want = probing || state?.phase === 'turn';
+    if (want === sensorsOn) return;
+    sensorsOn = want;
+    const f = want ? 'addEventListener' : 'removeEventListener';
+    window[f]('deviceorientation', onOrient);
+    window[f]('devicemotion', onMotion);
+  }
 
   $('lefty').classList.toggle('sel', lefty);
   $('righty').classList.toggle('sel', !lefty);

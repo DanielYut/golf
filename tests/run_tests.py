@@ -107,6 +107,10 @@ async def test_isolation():
         check(not await a.ev("document.getElementById('banner').textContent.includes('another window')")
               and not await a.ev("document.getElementById('banner').textContent.includes('其他視窗')"),
               "the owner's screen was taken over")
+        # the lobby shows how many are online across all rooms (1 phone, 2 rooms)
+        online = await a.wait("document.getElementById('lobbyOnline').textContent.includes('1 位玩家')"
+                              " && document.getElementById('lobbyOnline').textContent", 15)
+        check(online and "2 個房間" in online, f"online count wrong: {online!r}")
         # the owner reloading keeps its room
         await a.goto(f"{env.base}/?room={room}&mode=online", 4)
         check(await a.wait(f"location.search.includes('room={room}')", 10), "owner lost its room on reload")
@@ -174,6 +178,43 @@ async def test_smooth():
         print(f"      hole change: worst frame {worst:.0f} ms, median frame {sorted(frames)[len(frames) // 2]:.1f} ms")
         check(worst < 400, f"hole change stalled for {worst:.0f} ms")
         no_errors(host, phone)
+
+
+@test
+async def test_power():
+    """Frame caps and sensors: ~30 fps in the lobby, full rate in a turn; phone sensors only on its own turn."""
+    async with Env() as env:
+        host = await env.tab()
+        phones = [await env.tab("phone") for _ in range(2)]
+        room = await env.open_room(host)
+
+        async def rate(tab, secs=3):
+            c0 = await tab.ev("window.__clears"); await asyncio.sleep(secs)
+            return (await tab.ev("window.__clears") - c0) / secs
+
+        lobby = await rate(host)
+        for p, name in zip(phones, ["甲", "乙"]):
+            await env.join(p, room, name)
+        await asyncio.sleep(3)   # past the phones' 2 s sensor probe
+        idle = [await p.ev("window.__sensors.devicemotion") for p in phones]
+        check(idle == [0, 0], f"phone sensors running in the lobby: {idle}")
+        await phones[0].click("hostBtn")
+        turn = None
+        for _ in range(60):
+            turn = [await p.ev("document.getElementById('pTurn').classList.contains('on')") for p in phones]
+            if any(turn):
+                break
+            await asyncio.sleep(0.5)
+        check(any(turn), "no turn started")
+        await asyncio.sleep(1)
+        playing = await rate(host)
+        sensors = [await p.ev("window.__sensors.devicemotion") for p in phones]
+        check(sensors == [1 if t else 0 for t in turn], f"sensors should be on only for the player whose turn it is: {sensors}, turn {turn}")
+        # the screen clears twice per drawn frame (shadow map + picture)
+        print(f"      draws/s: lobby {lobby / 2:.0f}, during a turn {playing / 2:.0f}")
+        check(lobby / 2 < 40, f"lobby not capped to ~30 fps ({lobby / 2:.0f})")
+        check(playing / 2 > 45, f"turn not at full rate ({playing / 2:.0f})")
+        no_errors(host, *phones)
 
 
 async def main(names):

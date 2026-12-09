@@ -71,6 +71,14 @@ PAGE_PROBE = r"""
       });
     } });
   }
+  // draws (gl.clear calls on the screen) and which motion-sensor listeners are attached
+  window.__clears = 0; window.__sensors = { deviceorientation: 0, devicemotion: 0 };
+  for (const G of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+    const c = G.clear; G.clear = function (...a) { window.__clears++; return c.apply(this, a); };
+  }
+  const ael = window.addEventListener, rel = window.removeEventListener;
+  window.addEventListener = function (t, ...a) { if (t in window.__sensors) window.__sensors[t]++; return ael.call(this, t, ...a); };
+  window.removeEventListener = function (t, ...a) { if (t in window.__sensors) window.__sensors[t]--; return rel.call(this, t, ...a); };
   window.confirm = () => true;   // tests accept every "are you sure?"
 })();
 """

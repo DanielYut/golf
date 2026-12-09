@@ -107,7 +107,8 @@
                    padding: 8px 10px; border: 2px solid #9bbfa4; border-radius: 12px; }
   .joinRow button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 18px; background: #2c5aa0; color: #fff; cursor: pointer; }
   #pickErr { margin: 0; color: #c0392b; font-weight: 700; min-height: 1em; }
-  #pickHint { margin: 0; font-size: 15px; opacity: .7; }
+  .online { margin: 0; font-size: 15px; opacity: .75; }
+  .online:empty { display: none; }
   #spLine:empty { display: none; }
   #courseLine { font-size: 18px; background: rgba(255,255,255,.12); padding: 8px 12px; border-radius: 10px; }
   #soundHint { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); font-size: 13px; opacity: .7; }
@@ -161,6 +162,7 @@
       </div>
       <p id="roomLine"></p>
       <p id="spLine"></p>
+      <p class="online" id="lobbyOnline"></p>
     </div>
   </div>
 
@@ -177,7 +179,7 @@
         <button id="mJoin">Join</button>
       </div>
       <p id="pickErr"></p>
-      <p id="pickHint">On a phone? Open /play to use it as your club.</p>
+      <p class="online" id="pickOnline"></p>
     </div>
   </div>
 

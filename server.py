@@ -423,6 +423,13 @@ async def play(request):
     return web.FileResponse(STATIC / "controller.html")
 
 
+async def online(request):
+    """How many people are playing right now: connected phones and open rooms (numbers only)."""
+    hubs = request.app["rooms"].all()
+    return web.json_response({"players": sum(h.connected_count() for h in hubs),
+                              "rooms": sum(1 for h in hubs if h.displays)})
+
+
 async def qr_svg(request):
     rooms: Rooms = request.app["rooms"]
     code = clean_code(request.query.get("room"))
@@ -560,6 +567,7 @@ def make_app(rooms: Rooms, spotify: Spotify) -> web.Application:
     app.router.add_get("/watch", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/qr.svg", qr_svg)
+    app.router.add_get("/online", online)
     app.router.add_static("/static", STATIC)
     return app
 
