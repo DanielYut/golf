@@ -151,10 +151,13 @@
     box.append(t);
   }
 
+  const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+  let buzzedTurn = 0;
   function render() {
     const s = state;
     if (!s) return;
     if (s.phase === 'turn') {
+      if (s.turnId !== buzzedTurn) { buzzedTurn = s.turnId; buzz([60, 80, 60]); }   // your turn
       showPanel('pTurn');
       $('clubTxt').textContent = t(s.club.name);
       $('clubDist').textContent = s.club.putter ? t('{d} m to the hole', { d: s.dist }) : t('max ~{m} m · pin {d} m', { m: s.club.max, d: s.dist });
@@ -349,6 +352,7 @@
   function fire(power, curve, face = curve * 14) {
     if (swing.fired || !state || state.phase !== 'turn') return;
     swing.fired = true;
+    buzz(state?.club?.putter ? 15 : 25 + Math.round(Math.min(1, power) * 35));   // contact: a tap, stronger for a big hit
     power = Math.min(1.15, Math.max(0.02, power));
     curve = Math.max(-1.2, Math.min(1.2, curve));
     setPower(power);

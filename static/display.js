@@ -1726,19 +1726,65 @@ function makeGolfer(color) {
 }
 
 /** Fade a golfer (0..1) — used while its player holds the aim controls. */
+function golferParts(gf) {
+  if (gf.parts) return gf.parts;
+  gf.fades = new Map();                       // solid material -> its see-through twin
+  gf.parts = [];
+  gf.group.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!gf.fades.has(o.material)) gf.fades.set(o.material, Object.assign(o.material.clone(), { transparent: true, depthWrite: false }));
+    gf.parts.push({ o, solid: o.material, fade: gf.fades.get(o.material) });
+  });
+  return gf.parts;
+}
+function setGolferLook(gf, solid, a = 1) {
+  for (const p of golferParts(gf)) { p.o.material = solid ? p.solid : p.fade; p.o.castShadow = solid; }
+  if (!solid) for (const m of gf.fades.values()) m.opacity = a;
+}
 function setGolferAlpha(gf, a) {
   if (Math.abs((gf.alpha ?? 1) - a) < 0.005) return;
   gf.alpha = a;
-  const solid = a > 0.995;
-  // Opaque materials compile with alpha forced to 1, so switching transparency needs a recompile.
-  const flip = gf.solid !== solid;
-  gf.solid = solid;
-  gf.group.traverse((o) => {
-    if (!o.isMesh) return;
-    o.material.transparent = !solid; o.material.opacity = a; o.material.depthWrite = solid;
-    if (flip) o.material.needsUpdate = true;
-    o.castShadow = solid;
-  });
+  setGolferLook(gf, a > 0.995, a);
+}
+function disposeGolfer(gf) {
+  if (gf.parts) setGolferLook(gf, true);
+  scene.remove(gf.group); disposeTree(gf.group);
+  for (const m of gf.fades?.values() || []) m.dispose();
+}
+
+/**
+ * Compile every shader this hole will use *now*, while the hole intro is on screen, so nothing compiles
+ * in the middle of a turn: golfers (solid and faded), balls, markers, aim guides, trail, impact rings,
+ * particles and the close-up depth of field.
+ */
+const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+function warmUp() {
+  const shown = [];
+  const show = (o) => { if (o && !o.visible) { o.visible = true; shown.push(o); } };
+  for (const r of G.roster) { show(r.golfer.group); show(r.ball); show(r.marker); }
+  show(aimLine); show(aimRing); show(trail); show(greenGrid);
+  const rm = ringPool.pop() || new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  rm.visible = true; scene.add(rm);
+  const fxN = fxMesh.count; fxMesh.count = Math.max(1, fxN);
+  // draw everything regardless of where the intro camera / shadow frustum points, so objects that are
+  // off-screen right now (other golfers, the impact ring, far props) still get their programs built
+  const culled = [];
+  scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+  try {
+    // Render for real into a tiny half-float target: same program variants as the composer path
+    // (no tone mapping / sRGB output) plus the shadow-map depth pass, which compile() alone misses.
+    renderer.setRenderTarget(warmRT);
+    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
+    for (const r of G.roster) setGolferLook(r.golfer, false, 0.3);
+    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
+    for (const r of G.roster) setGolferLook(r.golfer, (r.golfer.alpha ?? 1) > 0.995, r.golfer.alpha ?? 1);
+    if (HQ) bokeh.render(renderer, warmRT, warmRT);
+  } catch (e) { console.warn('warm-up', e); }
+  renderer.setRenderTarget(null);
+  for (const o of culled) o.frustumCulled = true;
+  fxMesh.count = fxN;
+  scene.remove(rm); ringPool.push(rm);
+  for (const o of shown) o.visible = false;
 }
 
 /** Place a golfer addressing a ball at `pos` aiming along `aim`. */
@@ -1764,8 +1810,12 @@ function updateGolfer(gf, dt) {
     gf.angle = s.from + (s.to - s.from) * s.easing(u);
     if (u >= 1) { gf.seg = null; s.onEnd?.(); }
   } else if (liveActive(gf)) {
-    // follow the phone's live club angle (smoothed)
-    gf.angle += (gf.live - gf.angle) * (1 - Math.exp(-40 * dt));
+    // follow the phone's live club angle, led a little along its current motion to hide the
+    // network + sensor delay; the lead fades out if poses stop arriving (club held still)
+    const age = performance.now() - gf.liveT;
+    const lead = age < 80 ? Math.max(-0.3, Math.min(0.3, (gf.liveV || 0) * 0.04)) * (1 - age / 80) : 0;
+    const target = Math.max(-2.7, Math.min(0.6, gf.live + lead));
+    gf.angle += (target - gf.angle) * (1 - Math.exp(-60 * dt));
   }
   gf.swing.rotation.z = gf.angle;
   gf.upper.rotation.y = -gf.angle * 0.22;
@@ -1967,10 +2017,15 @@ function spray(pos, n, { color, speed = 4, up = 1, size = 0.06, life = 0.9, grav
 }
 
 /** Expanding flat ring on the ground (impact flash, water ripple). */
+const ringGeos = new Map(), ringPool = [];
 function ring(pos, { color = 0xffffff, from = 0.2, to = 3, dur = 0.45, opacity = 0.9, width = 0.18 } = {}) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(1 - width, 1, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+  if (!ringGeos.has(width)) ringGeos.set(width, new THREE.RingGeometry(1 - width, 1, 48).rotateX(-Math.PI / 2));
+  const m = ringPool.pop() || new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  m.geometry = ringGeos.get(width);
+  m.material.color.set(color); m.material.opacity = opacity;
   m.position.set(pos.x, pos.y + 0.04, pos.z);
+  m.scale.set(from, 1, from);
+  m.visible = true;
   scene.add(m);
   fx.rings.push({ m, from, to, dur, opacity, t: 0 });
 }
@@ -2056,7 +2111,7 @@ function updateFx(dt) {
     const sc = r.from + (r.to - r.from) * e;
     r.m.scale.set(sc, 1, sc);
     r.m.material.opacity = r.opacity * (1 - u);
-    if (u >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); fx.rings.splice(i, 1); }
+    if (u >= 1) { scene.remove(r.m); ringPool.push(r.m); fx.rings.splice(i, 1); }
   }
 }
 // Tags run on real time (not slowed).
@@ -2301,12 +2356,13 @@ function applySync(s) {
   G.courseIdx = s.courseIdx; G.round = s.round.map(i => HOLES[i]); G.holeIdx = s.holeIdx;
   const hole = HOLES[s.hole] || HOLES[0], newHole = hole !== G.hole;
   if (newHole) { G.hole = hole; buildHole(hole); }
+  const warm = newHole || s.roster.length !== G.roster.length;
   G.wind = s.wind;
   if (newHole && flagGroup) flagGroup.rotation.y = Math.atan2(s.wind.x, s.wind.z) - Math.PI / 2;
   // roster: keep existing balls/golfers, add or remove the rest
   const old = new Map(G.roster.map(r => [r.id, r]));
   for (const r of G.roster) {
-    if (!s.roster.some(q => q.id === r.id)) for (const o of [r.ball, r.marker, r.golfer.group]) { scene.remove(o); disposeTree(o); }
+    if (!s.roster.some(q => q.id === r.id)) { for (const o of [r.ball, r.marker]) { scene.remove(o); disposeTree(o); } disposeGolfer(r.golfer); }
   }
   G.roster = s.roster.map(q => {
     const r = old.get(q.id) || { id: q.id, ...makeBall(q.color), golfer: makeGolfer(q.color) };
@@ -2338,6 +2394,7 @@ function applySync(s) {
     }
   }
   refreshLobby(); refreshHud(); refreshRoster();
+  if (warm) setTimeout(warmUp, 60);
 }
 
 /** Viewer: our copy of the shot has stopped. The display decides the result; show where the ball is meanwhile. */
@@ -2458,7 +2515,8 @@ function addToRoster(p, late = false) {
 
 function clearRoster() {
   for (const r of G.roster) {
-    for (const o of [r.ball, r.marker, r.golfer.group]) { scene.remove(o); disposeTree(o); }
+    for (const o of [r.ball, r.marker]) { scene.remove(o); disposeTree(o); }
+    disposeGolfer(r.golfer);
   }
   G.roster = [];
 }
@@ -2558,7 +2616,11 @@ function handleInput(id, m) {
       G.poseS = m.s || 0;
       const gf = G.cur.golfer;
       const a = +m.a;
-      if (Number.isFinite(a)) { gf.live = Math.max(-2.7, Math.min(0.6, a)); gf.liveT = performance.now(); gf.queue = []; gf.seg = null; liveWhoosh(a, putter); }
+      if (Number.isFinite(a)) {
+        const na = Math.max(-2.7, Math.min(0.6, a)), ds = m.s && gf.liveS ? (m.s - gf.liveS) / 1000 : 0;
+        // club angular speed from the phone's own timestamps (immune to network jitter), lightly smoothed
+        gf.liveV = ds > 0.004 && ds < 0.1 && gf.live != null ? (gf.liveV || 0) * 0.4 + (na - gf.live) / ds * 0.6 : 0;
+        gf.liveS = m.s || 0; gf.live = na; gf.liveT = performance.now(); gf.queue = []; gf.seg = null; liveWhoosh(a, putter); }
       if (Number.isFinite(+m.f)) G.face = { f: +m.f, l: !!m.l, t: performance.now() };
     } else if (m.type === 'swing_start') {
       G.liveSw = null;
@@ -2629,6 +2691,7 @@ function startHole() {
   const len = Math.round(Math.hypot(G.hole.pin[0] - G.hole.tee[0], G.hole.pin[1] - G.hole.tee[1]));
   banner(`Hole ${G.holeIdx + 1} · Par ${G.hole.par}`, `${G.hole.name} — ${len} m`, 3800);
   refreshHud(); refreshRoster(); broadcastState();
+  setTimeout(warmUp, 60);
   G.timer = setTimeout(nextTurn, 4500);
 }
 
