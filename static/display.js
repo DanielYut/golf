@@ -2487,6 +2487,7 @@ function showModePick(err = '') {
   $('lobby').classList.remove('on');
   $('modePick').classList.remove('busy');
   $('modePick').classList.add('on');
+  slideCourseIn('pickBrand');
   $('pickErr').textContent = err;
   refreshOnline();
   document.activeElement?.blur?.();   // nothing starts out in typing mode; the room box is focused only when tapped
@@ -2718,6 +2719,7 @@ function backToLobby() {
   aimLine.visible = aimRing.visible = false;
   setPhase('lobby');
   $('hud').classList.remove('on'); $('scorecard').classList.remove('on'); $('lobby').classList.add('on');
+  slideCourseIn();
   previewCourse();
   refreshLobby(); refreshRoster();
   banner('Everyone left the game', 'Back in the lobby', 2500);
@@ -3186,8 +3188,9 @@ function previewCourse() {
     broadcastState();                        // viewer screens switch along
   });
 }
-function slideCourseIn() {
-  const cl = $('lobbyCourse');
+/** The big corner title (course name in the lobby, game name on the start screen) slides in. */
+function slideCourseIn(id = 'lobbyCourse') {
+  const cl = $(id);
   cl.classList.remove('swap'); void cl.offsetWidth; cl.classList.add('swap');   // restart the animation
 }
 function refreshLobby() {
