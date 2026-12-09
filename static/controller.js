@@ -43,7 +43,6 @@
       if (m.type === 'rtc') { link.handleSignal(m.data); return; }
       if (m.type === 'welcome') {
         me = m; store.set('token_' + room, m.token);
-        syncPush();
         link.start();
         document.documentElement.style.setProperty('--pc', m.color);
         $('pname').textContent = m.name;
@@ -108,7 +107,6 @@
         await DeviceOrientationEvent.requestPermission();
       }
     } catch (e) { /* denied -> touch mode */ }
-    if (pushOK && store.get('push', null) === null && Notification.permission === 'default') enablePush();
     requestWakeLock();
     $('sJoin').classList.remove('on');
     $('sGame').classList.add('on');
@@ -126,9 +124,8 @@
   // Switching apps: the phone may kill the socket in the background. Reconnect right away on return
   // (the display keeps your turn for a while), and replace a socket that may have died silently.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); wsSend({ type: 'vis', on: false }); return; }
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     if (!joined || replaced) return;
-    wsSend({ type: 'vis', on: true });
     requestWakeLock();
     if (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000) { $('conn').textContent = t('reconnecting…'); link.stop(); connect(); }
   });
@@ -539,50 +536,9 @@
     I18N.setLang(l); langUI();
     if (state) render(); else if (info) showInfo(...info);
     if (lastMusic) renderMusic(lastMusic);
-    updateModeUI(); pushUI(); syncPush();
+    updateModeUI();
     gripState = '';
   }
-  // ---- "your turn" notifications (Web Push) while the phone is in a pocket or another app
-  const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  let wantPush = store.get('push', null) ?? (pushOK && Notification.permission === 'granted');
-  const keyBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-  const sameKey = (a, b) => { if (!a) return false; const x = new Uint8Array(a); return x.length === b.length && x.every((v, i) => v === b[i]); };
-  async function syncPush(tries = 3) {
-    if (!pushOK || !me?.vapid) return;
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!wantPush || Notification.permission !== 'granted') {
-        if (sub && !wantPush) await sub.unsubscribe();
-        wsSend({ type: 'push_sub', sub: null });
-        return;
-      }
-      const key = keyBytes(me.vapid);
-      if (sub && !sameKey(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null; }   // the server's key changed
-      sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-      wsSend({ type: 'push_sub', sub: sub.toJSON(), lang: I18N.lang });
-    } catch {
-      if (tries > 1) setTimeout(() => syncPush(tries - 1), 3000);   // the push service sometimes fails a first registration
-    }
-  }
-  function pushUI() {
-    $('pushOn').classList.toggle('sel', !!wantPush);
-    $('pushOff').classList.toggle('sel', !wantPush);
-    $('pushNote').textContent = t(!pushOK ? (isIOS ? 'On iPhone, add this page to your Home Screen first (Share → Add to Home Screen), then open it from there.'
-      : 'Notifications are not supported in this browser.')
-      : Notification.permission === 'denied' ? 'Notifications are blocked. Allow them for this site in your browser settings.'
-      : "Get a notification when it's your turn while you're in another app.");
-  }
-  async function enablePush() {                   // must run from a tap: the browser asks for permission
-    if (!pushOK) { pushUI(); return; }
-    const perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-    wantPush = perm === 'granted'; store.set('push', wantPush); pushUI(); syncPush();
-  }
-  $('pushOn').onclick = enablePush;
-  $('pushOff').onclick = () => { wantPush = false; store.set('push', false); pushUI(); syncPush(); };
-  pushUI();
-
   $('langZh').onclick = () => switchLang('zh');
   $('langEn').onclick = () => switchLang('en');
   langUI();

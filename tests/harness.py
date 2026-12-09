@@ -103,26 +103,12 @@ class Tab:
             elif d.get("method") == "Runtime.consoleAPICalled" and d["params"]["type"] == "error":
                 self.errors.append(" ".join(str(a.get("value", a.get("description", ""))) for a in d["params"]["args"]))
 
-    async def call(self, method, session=None, **params):
-        """A DevTools command; `session` sends it to an attached target (e.g. the page's service worker)."""
+    async def call(self, method, **params):
         self.n += 1
         fut = asyncio.get_running_loop().create_future()
         self.pending[self.n] = fut
-        msg = {"id": self.n, "method": method, "params": params}
-        if session:
-            msg["sessionId"] = session
-        await self.ws.send_str(json.dumps(msg))
+        await self.ws.send_str(json.dumps({"id": self.n, "method": method, "params": params}))
         return await asyncio.wait_for(fut, 30)
-
-    async def service_worker(self):
-        """Attach to the site's service worker; returns a session for call()/sw_ev()."""
-        targets = (await self.call("Target.getTargets"))["result"]["targetInfos"]
-        sw = next(t for t in targets if t["type"] == "service_worker")
-        return (await self.call("Target.attachToTarget", targetId=sw["targetId"], flatten=True))["result"]["sessionId"]
-
-    async def sw_ev(self, session, expr):
-        r = await self.call("Runtime.evaluate", session, expression=expr, returnByValue=True, awaitPromise=True)
-        return r.get("result", {}).get("result", {}).get("value")
 
     async def ev(self, expr):
         r = await self.call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)

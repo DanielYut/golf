@@ -52,13 +52,6 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 手機、主畫面和觀戰畫面之間會盡量用 WebRTC 直接連線，揮桿資料不經過伺服器，延遲更低；網路不允許直連時會自動改走伺服器。
 大螢幕會依顯示卡效能自動調整渲染解析度，盡量維持每秒 60 幀。
 
-**裝成 App**：手機打開 `網址/play` 可以「加入主畫面」（Android 的 Chrome 會跳出「安裝」；iPhone 用 Safari 的 分享 → 加入主畫面），
-之後從桌面圖示打開就是全螢幕。大螢幕的首頁 `/` 也能安裝成全螢幕。每次打開都是最新版，不用重新安裝。
-
-**輪到我時通知**：玩家切到別的 App 或關掉螢幕時，輪到他就會收到推播，點通知會直接回到遊戲。
-第一次加入會詢問通知權限，之後可以在 ⚙ 設定裡開關。Android 和電腦的瀏覽器都能用；iPhone 要先加入主畫面（iOS 16.4 以上）。
-推播用的金鑰放在環境變數 `VAPID_PRIVATE_KEY`（`render.yaml` 會自動產生），重新部署後通知照常運作。
-
 - 雲端版沒有 Spotify（Spotify 只能在本機登入）。
 - 免費方案閒置約 15 分鐘會休眠，下次打開要等大約一分鐘。
 
@@ -109,25 +102,23 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 | 檔案 | 用途 |
 |---|---|
 | `server.py` | aiohttp 伺服器：提供網頁、產生 HTTPS 憑證和 QR Code、轉送 WebSocket 訊息 |
-| `push.py` | 推播通知（Web Push 加密與 VAPID 簽章），輪到玩家時通知他 |
 | `spotify.py` | Spotify 登入（PKCE）、目前播放、播放/暫停/切歌、自動降低音量 |
 | `static/display.html/.js` | 大螢幕遊戲：three.js 繪圖、回合邏輯、鏡頭、計分卡 |
 | `static/controller.html/.js` | 手機介面與揮桿偵測 |
 | `static/course.js` | 球洞配置、球桿、地面與球的物理（共用，可在 Node 中測試） |
 | `static/i18n.js` | 語言包：繁體中文翻譯與切換（大螢幕和手機共用） |
 | `static/vendor/` | three.js r170（官方壓縮版） |
-| `static/sw.js`、`manifest-*.json`、`icons/` | 安裝成 App（PWA）、推播通知、離線提示 |
 | `tests/` | 端對端測試：真的開伺服器、大螢幕、觀戰畫面和手機（無頭 Chrome）來玩 |
 
 ### 測試
 
 ```bash
 python tests/run_tests.py            # 全部（約 4 分鐘）
-python tests/run_tests.py rooms      # 只跑某幾項：rooms isolation restart leave smooth power push
+python tests/run_tests.py rooms      # 只跑某幾項：rooms isolation restart leave smooth power
 ```
 
 需要 Chrome（或用 `CHROME=<路徑>` 指定）。每項測試會在空的連接埠自己開伺服器，結束後清掉暫存檔。
-涵蓋：觀戰畫面逐桿同步與直連、房間互相隔離、伺服器重啟後身分不互換、退出與解散、揮桿中不編譯著色器、換洞不卡頓、幀率上限與手機感測器只在自己回合開啟、輪到切到別的 App 的玩家時真的送出推播（需要網路）。
+涵蓋：觀戰畫面逐桿同步與直連、房間互相隔離、伺服器重啟後身分不互換、退出與解散、揮桿中不編譯著色器、換洞不卡頓、幀率上限與手機感測器只在自己回合開啟。
 
 ## 球場
 

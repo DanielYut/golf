@@ -112,11 +112,7 @@
     '🧭 Hold & turn': '🧭 按住轉向', 'Control mode': '操作方式', 'Motion swing': '體感揮桿', 'Touch swipe': '觸控滑動',
     'Handedness': '慣用手', 'Right-handed': '右手', 'Left-handed': '左手', 'Swing sensitivity': '揮桿靈敏度',
     'Raise sensitivity if your full swings come out weak; lower it if gentle swings go too far.': '全力揮桿卻打不遠就調高靈敏度；輕輕揮卻打太遠就調低。',
-    'Done': '完成', 'Language': '語言', 'Turn alerts': '輪到我時通知', 'On': '開', 'Off': '關',
-    "Get a notification when it's your turn while you're in another app.": '在用其他 App 時，輪到你就會收到通知。',
-    'On iPhone, add this page to your Home Screen first (Share → Add to Home Screen), then open it from there.': 'iPhone 要先把這個頁面加入主畫面（分享 → 加入主畫面），再從主畫面打開。',
-    'Notifications are not supported in this browser.': '這個瀏覽器不支援通知。',
-    'Notifications are blocked. Allow them for this site in your browser settings.': '通知被封鎖了，請到瀏覽器設定允許這個網站的通知。',
+    'Done': '完成', 'Language': '語言',
 
     // ---- whole HTML blocks (data-i18n="@key"), may contain markup
     '@secure': '這個頁面不是 HTTPS，所以動作感測器無法使用。你還是可以用觸控滑動來玩。',
