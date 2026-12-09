@@ -18,18 +18,18 @@
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; color: #fff; }
   #view { position: fixed; inset: 0; }
   #view canvas { display: block; }
-  /* a quick dip while the lobby swaps the course behind the panel: the pick shows at once, the swap doesn't pop */
   /* course swap in the lobby: the last picture of the old course drifts on while the new one dissolves in */
   #swapSnap { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; visibility: hidden; }
   #swapSnap.on { visibility: visible; opacity: 1; animation: snapDrift 1.8s cubic-bezier(.25,.6,.4,1) forwards; }
   #swapSnap.on.out { opacity: 0; transition: opacity .6s ease-in-out; }
   @keyframes snapDrift { from { transform: scale(1); } to { transform: scale(1.04); } }
-  .panel { background: rgba(10, 30, 20, .62); border-radius: 16px; padding: 12px 18px; backdrop-filter: blur(4px);
-           box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+  /* in-game panels: the same dark glass and mint as the start screen and lobby */
+  .panel { background: rgba(12, 34, 22, .6); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 12px 18px;
+           backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0,0,0,.25); }
   #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
   #hud.on { display: block; }
   #holeInfo { position: absolute; top: 18px; left: 18px; min-width: 230px; }
-  #holeInfo .big { font-size: 26px; font-weight: 800; }
+  #holeInfo .big { font-size: 26px; font-weight: 800; color: #9ff0b4; }
   #holeInfo .line { font-size: 17px; opacity: .95; margin-top: 4px; }
   #turnName { font-size: 22px; font-weight: 800; margin-top: 8px; display: flex; align-items: center; gap: 8px; }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; display: inline-block; flex: none; }
@@ -41,14 +41,14 @@
   #faceMeter { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); width: 320px; text-align: center;
                padding: 8px 14px 10px; display: none; }
   #faceMeter.on { display: block; }
-  #faceMeter.done { box-shadow: 0 0 0 3px rgba(255,255,255,.6); }
+  #faceMeter.done { border-color: #9ff0b4; box-shadow: 0 0 0 2px rgba(159,240,180,.55), 0 6px 24px rgba(0,0,0,.25); }
   #fmLabel { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
   #fmBar { position: relative; height: 14px; border-radius: 7px; }
   #fmNeedle { position: absolute; top: -5px; width: 6px; height: 24px; margin-left: -3px; border-radius: 3px; background: #fff;
               box-shadow: 0 0 6px rgba(0,0,0,.6); left: 50%; }
   #fmEnds { display: flex; justify-content: space-between; font-size: 12px; opacity: .75; margin-top: 4px; }
-  #minimap { position: absolute; right: 18px; bottom: 22px; width: 180px; height: 290px; border-radius: 14px;
-             border: 3px solid rgba(255,255,255,.85); box-shadow: 0 4px 18px rgba(0,0,0,.35); background: #2d6a2a; }
+  #minimap { position: absolute; right: 18px; bottom: 22px; width: 180px; height: 290px; border-radius: 18px;
+             border: 1px solid rgba(255,255,255,.3); box-shadow: 0 6px 24px rgba(0,0,0,.35); background: #2d6a2a; }
   #roster { position: absolute; bottom: 22px; left: 18px; font-size: 16px; }
   #roster div { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
   #roster .off { opacity: .45; }
@@ -110,16 +110,22 @@
   .slot span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slot.filled { border-style: solid; border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.12); color: #fff; }
   table.sc { border-collapse: collapse; font-size: 22px; margin-top: 12px; }
-  table.sc th, table.sc td { padding: 8px 14px; text-align: center; border-bottom: 1px solid #cfe0d3; }
+  table.sc th, table.sc td { padding: 8px 14px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.12); }
+  table.sc th { color: rgba(255,255,255,.65); font-weight: 700; }
+  table.sc tr:nth-child(2) td { color: rgba(255,255,255,.6); }   /* par */
   table.sc td:first-child, table.sc th:first-child { text-align: left; }
-  table.sc .under { color: #c0392b; font-weight: 800; }
-  table.sc .over { color: #2c5aa0; }
+  table.sc .under { color: #ff9a8a; font-weight: 800; }
+  table.sc .over { color: #8ec5ff; }
   table.sc .tot { font-weight: 900; }
   table.sc.wide { font-size: 17px; }
   table.sc.wide th, table.sc.wide td { padding: 6px 7px; }
   table.sc.xwide { font-size: 14px; }
   table.sc.xwide th, table.sc.xwide td { padding: 4px 4px; }
-  #scorecard h1 { margin: 0; font-size: 38px; }
+  #scorecard .card { background: rgba(12, 34, 22, .7); color: #fff; border: 1px solid rgba(255,255,255,.14);
+                     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #scorecard.on .card { animation: cardIn .32s cubic-bezier(.2, .8, .25, 1); }
+  @keyframes cardIn { from { opacity: 0; transform: scale(.97); } }
+  #scorecard h1 { margin: 0; font-size: 38px; color: #9ff0b4; }
   #scorecard .sub { font-size: 18px; opacity: .75; margin-top: 4px; }
   #music { position: fixed; top: 30px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
            padding: 8px 14px 8px 8px; max-width: 420px; z-index: 2; }
@@ -131,8 +137,8 @@
   #mBar { height: 4px; background: rgba(255,255,255,.25); border-radius: 2px; margin-top: 5px; overflow: hidden; }
   #mProg { height: 100%; width: 0; background: #1ed760; }
   #mState { font-size: 18px; flex: none; }
-  #toast { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 16px;
-           border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; text-align: center; }
+  #toast { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); background: rgba(12, 34, 22, .78); padding: 8px 16px;
+           border: 1px solid rgba(255,255,255,.14); border-radius: 12px; font-size: 15px; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; text-align: center; }
   #toast.on { opacity: 1; }
   #spLine a.spBtn { display: inline-block; background: #1ed760; color: #000; font-weight: 800; padding: 8px 16px; border-radius: 999px; text-decoration: none; }
   #spLine { margin: 0; }
@@ -184,7 +190,7 @@
       <div id="turnName"></div>
     </div>
     <div id="windBox" class="panel">
-      <div style="font-size:13px;opacity:.8">WIND</div>
+      <div style="font-size:13px;opacity:.7;letter-spacing:.12em">WIND</div>
       <div id="windArrow">⬆</div>
       <div id="windTxt"></div>
     </div>

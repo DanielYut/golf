@@ -16,7 +16,7 @@
                 cursor: pointer; touch-action: manipulation; }
   #dlg button:active { transform: scale(.97); }
   #dlgCancel { background: rgba(255,255,255,.16); color: #fff; }
-  #dlgOk { background: #fff; color: #14532d; }
+  #dlgOk { background: #9ff0b4; color: #12391f; }
   #dlg.danger #dlgOk { background: #e5484d; color: #fff; }`;
   let el = null, done = null;
   function build() {
