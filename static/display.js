@@ -3252,7 +3252,7 @@ function snapReveal() {
   snapTimer = setTimeout(() => {                       // done: let the full-size copies go
     snapEl.classList.remove('on', 'out');
     snapEl.width = snapEl.height = snapPrev.width = snapPrev.height = 0;
-  }, 700);
+  }, 350);
 }
 /** The big corner title (course name in the lobby, game name on the start screen) slides in. */
 function slideCourseIn(id = 'lobbyCourse') {
