@@ -240,12 +240,15 @@
     if (!s) return;
     updateSensors();
     if (s.phase === 'turn') {
-      if (s.turnId !== buzzedTurn) { buzzedTurn = s.turnId; buzz([60, 80, 60]); }   // your turn
+      const newTurn = s.turnId !== buzzedTurn;
+      if (newTurn) { buzzedTurn = s.turnId; buzz([60, 80, 60]); }   // your turn
       showPanel('pTurn');
-      $('clubTxt').textContent = t(s.club.name);
-      $('clubDist').textContent = s.club.putter ? t('{d} m to the hole', { d: s.dist }) : t('max ~{m} m · pin {d} m', { m: s.club.max, d: s.dist });
+      // a state still answering an earlier club tap must not flash that club back
+      if (clubPend && (s.turnId !== clubPend.turnId || s.ci === clubPend.ci || performance.now() - clubPend.t > 2000)) clubPend = null;
+      if (clubPend && s.clubs) { s.ci = clubPend.ci; s.club = s.clubs[s.ci]; }
+      showClub();
       $('clubPrev').disabled = $('clubNext').disabled = false;
-      resetSwing();
+      if (newTurn || !swing.armed) resetSwing();   // an echo landing mid-swing must not drop the swing
       updateModeUI();
       gripState = ''; $('grip').textContent = mode === 'motion' ? '' : t('Touch mode');
       return;
@@ -273,8 +276,15 @@
     }
     cb.scrollTop = top;   // rebuilt on every state: keep the list where the player had scrolled it
     const hb = $('hostBtn');
-    if (s.hostAction) { hb.style.display = 'block'; hb.textContent = t(s.hostAction.label); hb.onclick = () => send({ type: s.hostAction.type }); }
-    else hb.style.display = 'none';
+    hb.classList.remove('sent');
+    if (s.hostAction) {
+      hb.style.display = 'block'; hb.textContent = t(s.hostAction.label);
+      hb.onclick = () => {   // dims at once and ignores a double tap; the screen's answer replaces it
+        if (hb.classList.contains('sent')) return;
+        hb.classList.add('sent'); buzz(10); send({ type: s.hostAction.type });
+        setTimeout(() => hb.classList.remove('sent'), 1500);
+      };
+    } else hb.style.display = 'none';
   }
 
   // Music (Spotify, controlled by the host)
@@ -286,17 +296,33 @@
     $('mDuck').classList.toggle('sel', !!m.duck);
   }
   $('mPrev').onclick = () => send({ type: 'music', action: 'prev' });
-  $('mPlay').onclick = () => send({ type: 'music', action: 'toggle' });
+  $('mPlay').onclick = () => { $('mPlay').textContent = $('mPlay').textContent === '⏸' ? '▶' : '⏸'; send({ type: 'music', action: 'toggle' }); };
   $('mNext').onclick = () => send({ type: 'music', action: 'next' });
-  $('mDuck').onclick = () => send({ type: 'music', action: 'duck_toggle' });
+  $('mDuck').onclick = () => { $('mDuck').classList.toggle('sel'); send({ type: 'music', action: 'duck_toggle' }); };
 
-  // Clubs & aim
-  $('clubPrev').onclick = () => send({ type: 'club', dir: -1 });
-  $('clubNext').onclick = () => send({ type: 'club', dir: 1 });
+  // Clubs & aim. A club changes on the press itself (the turn state carries the whole bag); the screen follows.
+  let clubPend = null;
+  function showClub() {
+    const s = state;
+    $('clubTxt').textContent = t(s.club.name);
+    $('clubDist').textContent = s.club.putter ? t('{d} m to the hole', { d: s.dist }) : t('max ~{m} m · pin {d} m', { m: s.club.max, d: s.dist });
+  }
+  function changeClub(dir) {
+    const s = state;
+    if (s?.phase === 'turn' && s.clubs && !swing.armed) {
+      s.ci = (s.ci + dir + s.clubs.length) % s.clubs.length; s.club = s.clubs[s.ci];
+      clubPend = { ci: s.ci, turnId: s.turnId, t: performance.now() };
+      showClub(); updateModeUI(); buzz(6);
+    }
+    send({ type: 'club', dir });
+  }
+  for (const [id, dir] of [['clubPrev', -1], ['clubNext', 1]]) {
+    $(id).addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); changeClub(dir); } });
+  }
   function holdRepeat(el, fn) {
     let timer = null;
     const stop = () => { clearInterval(timer); timer = null; };
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(1); let n = 0; timer = setInterval(() => fn(++n > 8 ? 3 : 1), 70); });
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(1); let n = 0; timer = setInterval(() => fn(++n > 16 ? 3 : 1), 35); });   // small, frequent steps: the aim line glides
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   }
   // while any aim control is held, the display fades your golfer so the aim line is easy to see
@@ -305,8 +331,8 @@
     el.addEventListener('pointerdown', () => send({ type: 'aiming', on: true }));
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => send({ type: 'aiming', on: false }));
   }
-  holdRepeat($('aimL'), (k) => send({ type: 'aim', delta: -0.5 * k }));
-  holdRepeat($('aimR'), (k) => send({ type: 'aim', delta: 0.5 * k }));
+  holdRepeat($('aimL'), (k) => send({ type: 'aim', delta: -0.25 * k }));
+  holdRepeat($('aimR'), (k) => send({ type: 'aim', delta: 0.25 * k }));
 
   // Settings
   $('gear').onclick = () => $('settings').classList.add('on');

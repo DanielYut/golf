@@ -2636,9 +2636,9 @@ function stateFor(id) {
   if (G.phase === 'intro') return { phase: 'wait', title: holeTxt, text: G.hole.name };
   if (G.cur && G.cur.id === id) {
     if (G.phase === 'aim') {
-      const c = CLUBS[G.clubIdx];
-      return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)),
-        club: { name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[G.clubIdx].total) } };
+      // the whole bag goes along, so the phone can switch clubs on the tap without waiting for the echo
+      const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
+      return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx] };
     }
     return { phase: 'watch', title: 'Watch the ball!', text: holeTxt };
   }
