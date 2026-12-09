@@ -2290,9 +2290,9 @@ function connect() {
 }
 const toPlayer = (id, msg) => rtcHost?.send('p:' + id, msg) || (ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'to', id, msg })));
 
-function setRoom(code) {
+function setRoom(code, qr) {
   ROOM = code;
-  $('qr').src = `/qr.svg?room=${ROOM}`;
+  $('qr').src = qr ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr) : `/qr.svg?room=${ROOM}`;
   if (!WATCH) history.replaceState(null, '', `/?room=${ROOM}&mode=${MODE}`);   // a reload reopens this room
   refreshRoomLine();
 }
@@ -2329,7 +2329,7 @@ function onViewer(m) {
   if (m.type === 'hello') {
     viewerJoined = true;
     rtcPeer.start();
-    setRoom(m.room);
+    setRoom(m.room, m.qr); roomReady();
     if (!m.display) banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
   } else if (m.type === 'closed') {
     replaced = true;
@@ -2419,18 +2419,35 @@ function viewerLanded() {
 // ---- start screen: choose a mode, or watch a friend's room
 function showModePick(err = '') {
   $('lobby').classList.remove('on');
+  $('modePick').classList.remove('busy');
   $('modePick').classList.add('on');
   $('pickErr').textContent = err;
   refreshOnline();
   document.activeElement?.blur?.();   // nothing starts out in typing mode; the room box is focused only when tapped
 }
+// The lobby opens once the server has given the room its number and QR code, so they appear together
+// with the rest of the panel instead of popping in a moment later (at most a short wait, then it opens anyway).
+let lobbyWait = 0;
 function startMode(mode) {
   MODE = mode;
-  $('modePick').classList.remove('on');
-  $('lobby').classList.add('on');
   refreshRoomLine();
+  clearTimeout(lobbyWait);
+  lobbyWait = setTimeout(showLobby, 2000);
+  if (!$('modePick').classList.contains('on')) showLobby();   // opened straight from a link: nothing to wait behind
+  else $('modePick').classList.add('busy');
   connect();
-  setTimeout(refreshOnline, 800);
+}
+function showLobby() {
+  clearTimeout(lobbyWait);
+  if ($('lobby').classList.contains('on') || G.phase !== 'lobby') return;
+  $('modePick').classList.remove('on', 'busy');
+  $('lobby').classList.add('on');
+  setTimeout(refreshOnline, 300);
+}
+/** The room is known: open the lobby as soon as its QR code is ready to draw. */
+function roomReady() {
+  const img = $('qr');
+  (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(showLobby);
 }
 $('mLocal').onclick = () => { unlockAudio(); startMode('local'); };
 $('mOnline').onclick = () => { unlockAudio(); startMode('online'); };
@@ -2505,7 +2522,8 @@ function onServer(m) {
   }
   if (m.type === 'hello') {
     if (ROOM && m.room !== ROOM) { G.players.clear(); clearTimeout(G.emptyT); if (G.phase !== 'lobby') backToLobby(); }   // not our room any more: start clean
-    setRoom(m.room);
+    setRoom(m.room, m.qr);
+    if (!$('lobby').classList.contains('on') && $('modePick').classList.contains('busy')) roomReady();
     if (m.owner) try { localStorage.setItem('golf_owner_' + m.room, m.owner); } catch {}
     viewerIds = m.viewerIds || [];
     // If the server restarted it has forgotten the room's players while our game still has them: hand

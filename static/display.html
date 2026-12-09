@@ -65,6 +65,8 @@
                  background: rgba(12, 34, 22, .6); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
                  border: 1px solid rgba(255,255,255,.14); }
   #lobby h1, #modePick h1 { margin: 0; font-size: 30px; text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  #modePick.busy .card { pointer-events: none; cursor: progress; }   /* opening a room: the lobby comes in a moment */
+  #modePick.busy .card > * { opacity: .55; transition: opacity .2s; }
   #homeBtn { position: absolute; left: 12px; top: 12px; width: 42px; height: 42px; border: 0; border-radius: 50%;
     background: rgba(255,255,255,.14); color: inherit; font: 700 22px/42px system-ui, sans-serif; cursor: pointer; }
   #homeBtn:hover { background: rgba(255,255,255,.26); }

@@ -271,7 +271,9 @@ async def ws_handler(request: web.Request):
             await old.close()
         hub.displays.clear()
         hub.displays.add(ws)
-        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
+        join_url = rooms.join_url(request, hub.code)
+        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": join_url,
+                            "qr": make_qr(join_url),   # inline, so the lobby shows it with the room number
                             "owner": hub.owner,
                             "players": [hub.public(p) for p in hub.players.values()],
                             "viewers": len(hub.viewers), "viewerIds": list(hub.viewers),
@@ -331,7 +333,8 @@ async def ws_handler(request: web.Request):
         vid = hub.next_viewer
         hub.next_viewer += 1
         hub.viewers[vid] = ws
-        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
+        join_url = rooms.join_url(request, hub.code)
+        await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": join_url, "qr": make_qr(join_url),
                             "display": bool(hub.displays), "id": vid})
         await hub.to_displays(hub.viewer_info())
         try:
@@ -435,20 +438,26 @@ async def online(request):
                               "rooms": sum(1 for h in hubs if h.displays)})
 
 
-async def qr_svg(request):
-    rooms: Rooms = request.app["rooms"]
-    code = clean_code(request.query.get("room"))
-    if not code:
-        raise web.HTTPNotFound()
+def make_qr(url: str) -> str | None:
+    """The QR code for a join link as SVG text (None without the qrcode package)."""
     try:
         import qrcode
         import qrcode.image.svg
     except ImportError:
-        raise web.HTTPNotFound()
-    img = qrcode.make(rooms.join_url(request, code), image_factory=qrcode.image.svg.SvgPathFillImage, border=2)
+        return None
+    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathFillImage, border=2)
     buf = io.BytesIO()
     img.save(buf)
-    return web.Response(body=buf.getvalue(), content_type="image/svg+xml")
+    return buf.getvalue().decode()
+
+
+async def qr_svg(request):
+    rooms: Rooms = request.app["rooms"]
+    code = clean_code(request.query.get("room"))
+    svg = make_qr(rooms.join_url(request, code)) if code else None
+    if svg is None:
+        raise web.HTTPNotFound()
+    return web.Response(text=svg, content_type="image/svg+xml")
 
 
 # ---------------------------------------------------------------- Spotify
