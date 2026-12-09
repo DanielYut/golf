@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Pocket Swing Golf (Screen)",
+  "short_name": "Golf Screen",
+  "description": "The big screen for Pocket Swing Golf",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "lang": "zh-Hant",
+  "background_color": "#14532d",
+  "theme_color": "#1d6b3a",
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -423,6 +423,11 @@ async def play(request):
     return web.FileResponse(STATIC / "controller.html")
 
 
+async def service_worker(request):
+    # served from the root so it may cover the whole site (needed to install the game as an app)
+    return web.FileResponse(STATIC / "sw.js", headers={"Content-Type": "text/javascript"})
+
+
 async def online(request):
     """How many people are playing right now: connected phones and open rooms (numbers only)."""
     hubs = request.app["rooms"].all()
@@ -568,6 +573,7 @@ def make_app(rooms: Rooms, spotify: Spotify) -> web.Application:
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/qr.svg", qr_svg)
     app.router.add_get("/online", online)
+    app.router.add_get("/sw.js", service_worker)
     app.router.add_static("/static", STATIC)
     return app
 
