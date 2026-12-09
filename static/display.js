@@ -137,13 +137,17 @@ scene.add(sky);
 const envScene = new THREE.Scene();
 envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), skyMat));
 const pmrem = new THREE.PMREMGenerator(renderer);
-let envRT = null;
-function refreshEnvironment() {
-  const t = skyMat.uniforms.time.value; skyMat.uniforms.time.value = 0;
-  envRT?.dispose();
-  envRT = pmrem.fromScene(envScene, 0.02);
-  skyMat.uniforms.time.value = t;
-  scene.environment = envRT.texture;
+// The sky reflection map depends only on the theme: render it once per theme (~100 ms) and reuse it.
+const envCache = new Map();
+function refreshEnvironment(key) {
+  let rt = envCache.get(key);
+  if (!rt) {
+    const t = skyMat.uniforms.time.value; skyMat.uniforms.time.value = 0;
+    rt = pmrem.fromScene(envScene, 0.02);
+    skyMat.uniforms.time.value = t;
+    envCache.set(key, rt);
+  }
+  scene.environment = rt.texture;
 }
 scene.environmentIntensity = 0.55;
 
@@ -172,7 +176,7 @@ function applyTheme(h) {
   sun.color.set(T.light.sun); sun.userData.base = T.light.sunI;
   lightLevels();
   groundMat.color.setRGB(...surfaceColor(h, 'ob').map(c => c / 255), THREE.SRGBColorSpace);
-  refreshEnvironment();
+  refreshEnvironment(h.theme || 'meadow');
   return T;
 }
 
@@ -1268,7 +1272,9 @@ function buildHole(h) {
       const i = (px / S) | 0, a = coarse[r0 + i];
       const s = a === coarse[r0 + i + 1] && a === coarse[r1 + i] && a === coarse[r1 + i + 1] ? a : surfaceAt(h, x, z);
       const c = colors[s] ??= surfaceColor(h, s);
-      let n = ((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1) * 10; // grain
+      let g = Math.imul(px, 374761393) + Math.imul(py, 668265263) | 0;        // grain: integer hash, -10..10
+      g = Math.imul(g ^ (g >>> 13), 1274126177);
+      let n = ((g ^ (g >>> 16)) / 2147483648) * 10;
       if (s === 'fairway' || s === 'tee') n += (Math.floor((z + x * 0.15) / 8) % 2 ? 9 : -3);
       else if (s === 'green') n += (Math.floor((x - z * 0.3) / 2.5) % 2 ? 7 : 0);
       else if (s === 'rough' || s === 'ob' || s === 'waste') n += Math.sin(x * 0.21) * Math.cos(z * 0.17) * 8;
