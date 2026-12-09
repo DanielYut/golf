@@ -1,5 +1,5 @@
 // Big-screen display: renders the course and runs the game.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from './vendor/three.module.min.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor,
@@ -1238,15 +1238,11 @@ function updateProps(dt, now) { for (const f of propAnim) f(dt, now); }
 
 let courseGroup = null, flagGroup = null, trees = [];
 
-function buildHole(h) {
-  if (typeof clearFx === 'function') clearFx();
-  stopDrama();
-  if (courseGroup) { scene.remove(courseGroup); disposeTree(courseGroup); }
-  courseGroup = new THREE.Group();
-  scene.add(courseGroup);
-  const look = applyTheme(h);
-  buildWindFx(h);
-
+// ---- the ground of a hole (surface texture + terrain mesh) is the slow part of building it, so it can
+// be prepared ahead in small slices while the previous hole's scorecard is on screen.
+const groundCache = new Map();   // hole -> { it: generator, res }
+let terrainGrid = null;          // heights of the built hole's terrain mesh, for groundFast()
+function* groundJob(h) {
   // Paint the surface map into a texture.
   const b = holeBounds(h, 95);
   const W = b.maxX - b.minX, D = b.maxZ - b.minZ;
@@ -1280,18 +1276,77 @@ function buildHole(h) {
       else if (s === 'rough' || s === 'ob' || s === 'waste') n += Math.sin(x * 0.21) * Math.cos(z * 0.17) * 8;
       img.data[k++] = c[0] + n; img.data[k++] = c[1] + n; img.data[k++] = c[2] + n * 0.6; img.data[k++] = 255;
     }
+    if (py % 24 === 23) yield;
   }
   ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // Terrain mesh: a grid displaced by the height field.
   const cx0 = (b.minX + b.maxX) / 2, cz0 = (b.minZ + b.maxZ) / 2;
   const segX = Math.ceil(W / 1.0), segZ = Math.ceil(D / 1.0);
   const geo = new THREE.PlaneGeometry(W, D, segX, segZ).rotateX(-Math.PI / 2);
   const gp = geo.attributes.position;
-  for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(h, gp.getX(i) + cx0, gp.getZ(i) + cz0, true));
+  for (let i = 0; i < gp.count; i++) {
+    gp.setY(i, heightAt(h, gp.getX(i) + cx0, gp.getZ(i) + cz0, true));
+    if (i % 12000 === 11999) yield;
+  }
   geo.computeVertexNormals();
+  // the same heights as a lookup table, for things that only need to look right (wind particles)
+  const y = new Float32Array(gp.count);
+  for (let i = 0; i < gp.count; i++) y[i] = gp.getY(i);
+  const grid = { x0: b.minX, z0: b.minZ, sx: W / segX, sz: D / segZ, nx: segX + 1, nz: segZ + 1, y };
+  return { b, cx0, cz0, geo, canvas, grid };
+}
+function groundEntry(h) {
+  let e = groundCache.get(h);
+  if (!e) {
+    e = { it: groundJob(h), res: null };
+    groundCache.set(h, e);
+    if (groundCache.size > 2) groundCache.delete(groundCache.keys().next().value);   // keep this hole + the next
+  }
+  return e;
+}
+/** The ground for hole h, finishing (or doing) the work now if it isn't ready. */
+function prepareGround(h) {
+  const e = groundEntry(h);
+  while (!e.res) { const r = e.it.next(); if (r.done) e.res = r.value; }
+  return e.res;
+}
+/** Start preparing hole h's ground in the background, at most ~6 ms at a time so frames keep flowing. */
+function prepareGroundSoon(h) {
+  if (!h) return;
+  const e = groundEntry(h);
+  if (e.res || e.bg) return;
+  e.bg = true;
+  const step = () => {
+    const t0 = performance.now();
+    while (!e.res && performance.now() - t0 < 6) { const r = e.it.next(); if (r.done) e.res = r.value; }
+    if (!e.res) setTimeout(step, 0);
+  };
+  setTimeout(step, 0);
+}
+/** Terrain height from the built mesh's grid (bilinear): for visuals that run every frame. */
+function groundFast(x, z) {
+  const g = terrainGrid;
+  const fx = g ? (x - g.x0) / g.sx : -1, fz = g ? (z - g.z0) / g.sz : -1;
+  if (fx < 0 || fz < 0 || fx >= g.nx - 1 || fz >= g.nz - 1) return heightAt(G.hole, x, z, true);
+  const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = iz * g.nx + ix, y = g.y;
+  return (y[i] * (1 - tx) + y[i + 1] * tx) * (1 - tz) + (y[i + g.nx] * (1 - tx) + y[i + g.nx + 1] * tx) * tz;
+}
+
+function buildHole(h) {
+  if (typeof clearFx === 'function') clearFx();
+  stopDrama();
+  if (courseGroup) { scene.remove(courseGroup); disposeTree(courseGroup); }
+  courseGroup = new THREE.Group();
+  scene.add(courseGroup);
+  const look = applyTheme(h);
+  buildWindFx(h);
+
+  const gnd = prepareGround(h);             // usually ready: built ahead while the previous scorecard was up
+  const { b, cx0, cz0, geo } = gnd;
+  terrainGrid = gnd.grid;
+  const tex = new THREE.CanvasTexture(gnd.canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const courseMat = mat(0xffffff, { map: tex, roughness: 0.95 });
   // Cut the cup hole out of the ground so the cup is a real depression.
   courseMat.onBeforeCompile = (sh) => {
@@ -2060,7 +2115,7 @@ function updateWindFx(dt, now) {
     if (q.hy < 0.2) q.hy += WIND_H; else if (q.hy > WIND_H + 0.3) q.hy -= WIND_H;
     if (q.x - cx > WIND_R) q.x -= 2 * WIND_R; else if (cx - q.x > WIND_R) q.x += 2 * WIND_R;
     if (q.z - cz > WIND_R) q.z -= 2 * WIND_R; else if (cz - q.z > WIND_R) q.z += 2 * WIND_R;
-    pos[i * 3] = q.x; pos[i * 3 + 1] = heightAt(h, q.x, q.z, true) + q.hy; pos[i * 3 + 2] = q.z;
+    pos[i * 3] = q.x; pos[i * 3 + 1] = groundFast(q.x, q.z) + q.hy; pos[i * 3 + 2] = q.z;
   }
   windFx.pts.geometry.attributes.position.needsUpdate = true;
 }
@@ -2136,7 +2191,11 @@ for (const [name, obj] of [['sfx', sfx], ['crowd', crowd]]) {
 }
 
 function connect() {
-  const q = `role=${WATCH ? 'viewer' : 'display'}${ROOM ? '&room=' + ROOM : ''}`;
+  // the room's owner key (stored when the server opened the room for this browser) lets a reload or a
+  // reconnect after a server restart get the same room back; without it the server opens a new one
+  let key = '';
+  if (!WATCH && ROOM) try { key = localStorage.getItem('golf_owner_' + ROOM) || ''; } catch {}
+  const q = `role=${WATCH ? 'viewer' : 'display'}${ROOM ? '&room=' + ROOM : ''}${key ? '&key=' + encodeURIComponent(key) : ''}`;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
   ws.onmessage = (ev) => { const m = JSON.parse(ev.data); WATCH ? onViewer(m) : onServer(m); };
   ws.onclose = () => { if (!replaced) setTimeout(connect, 1500); };
@@ -2320,7 +2379,9 @@ function onServer(m) {
     return;
   }
   if (m.type === 'hello') {
+    if (ROOM && m.room !== ROOM) { G.players.clear(); clearTimeout(G.emptyT); if (G.phase !== 'lobby') backToLobby(); }   // not our room any more: start clean
     setRoom(m.room);
+    if (m.owner) try { localStorage.setItem('golf_owner_' + m.room, m.owner); } catch {}
     viewerIds = m.viewerIds || [];
     // If the server restarted it has forgotten the room's players while our game still has them: hand
     // them back (id, name, colour, token key) so each phone reclaims its own place when it reconnects,
@@ -2349,7 +2410,10 @@ function onServer(m) {
       if (r.awaySince) { r.awaySince = 0; banner(`${r.name} is back`, '', 1200, r.color); }
       if (G.cur === r && G.phase === 'aim') { clearTimeout(G.awayTimer); refreshHud(); }
     }
-    else if (G.phase !== 'lobby' && G.phase !== 'final') addToRoster(m.player, true);
+    else if (G.phase !== 'lobby' && G.phase !== 'final') {
+      addToRoster(m.player, true);
+      banner(`${m.player.name} joined`, '', 1800, m.player.color);   // so the room can see who came in
+    }
     refreshLobby(); refreshRoster();
     if (G.phase === 'waiting') nextTurn();
     sendState(m.player.id);
@@ -3431,6 +3495,9 @@ function frame(now) {
   if (greenGrid) greenGrid.visible = !!G.cur && !G.padHeld && CLUBS[G.clubIdx].putter && G.phase === 'aim';   // gone from the stroke until the next player's turn
   updateCamera(dt);
   updateOcclusion(rdt);
+  // the scorecard is idle time: build the next hole's ground now so the hole change doesn't stall
+  if (G.phase === 'scorecard') prepareGroundSoon(G.round[G.holeIdx + 1]);
+  else if (G.phase === 'final') prepareGroundSoon(G.round[0]);
   updateWind();
   drawMinimap();
   updateMusicProgress(now);

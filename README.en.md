@@ -113,7 +113,19 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 | `static/controller.html/.js` | Phone UI and swing detection |
 | `static/course.js` | Hole layouts, clubs, surfaces and ball physics (shared, testable in Node) |
 | `static/i18n.js` | Language pack: Traditional Chinese strings and switching (shared by display and phones) |
-| `static/vendor/` | three.js r170 |
+| `static/vendor/` | three.js r170 (official minified build) |
+| `tests/` | End-to-end tests: a real server, big screen, viewer screen and phones in headless Chrome |
+
+### Tests
+
+```bash
+python tests/run_tests.py            # everything (about 4 minutes)
+python tests/run_tests.py rooms      # just some: rooms isolation restart leave smooth
+```
+
+Needs Chrome (or `CHROME=<path>`). Each test starts its own server on a free port and removes its temporary files.
+Covers: viewer screens in sync shot by shot over the direct link, rooms kept apart, identities kept across a server
+restart, leaving and disbanding, no shader compiles mid-swing, and no stall on hole changes.
 
 ## Courses
 

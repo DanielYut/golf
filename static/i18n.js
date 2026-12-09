@@ -52,7 +52,7 @@
     'WIND': '風', 'Calm': '無風',
     'Display opened in another window': '大螢幕已在其他視窗開啟', 'Reload this page to use it here': '重新整理此頁即可在這裡使用',
     '{name} is back': '{name} 回來了',
-    '{name} left the game': '{name} 退出了對局', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
+    '{name} left the game': '{name} 退出了對局', '{name} joined': '{name} 加入了', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
     'Close room {code}? {n} player(s) will be disconnected.': '要關閉房間 {code} 嗎？{n} 位玩家會被中斷連線。',
     'The host closed the room': '主持人已關閉房間',
     'Leave game': '退出對局', 'Leave this game? Your score will be removed.': '確定要退出這局嗎？你的成績會被移除。',

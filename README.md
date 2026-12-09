@@ -107,7 +107,18 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 | `static/controller.html/.js` | 手機介面與揮桿偵測 |
 | `static/course.js` | 球洞配置、球桿、地面與球的物理（共用，可在 Node 中測試） |
 | `static/i18n.js` | 語言包：繁體中文翻譯與切換（大螢幕和手機共用） |
-| `static/vendor/` | three.js r170 |
+| `static/vendor/` | three.js r170（官方壓縮版） |
+| `tests/` | 端對端測試：真的開伺服器、大螢幕、觀戰畫面和手機（無頭 Chrome）來玩 |
+
+### 測試
+
+```bash
+python tests/run_tests.py            # 全部（約 4 分鐘）
+python tests/run_tests.py rooms      # 只跑某幾項：rooms isolation restart leave smooth
+```
+
+需要 Chrome（或用 `CHROME=<路徑>` 指定）。每項測試會在空的連接埠自己開伺服器，結束後清掉暫存檔。
+涵蓋：觀戰畫面逐桿同步與直連、房間互相隔離、伺服器重啟後身分不互換、退出與解散、揮桿中不編譯著色器、換洞不卡頓。
 
 ## 球場
 

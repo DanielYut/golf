@@ -109,6 +109,7 @@ class Hub:
         # Set once the display has told us which players it already has (see "restore"): until then a
         # phone with a token we don't know may belong to one of them, so it waits instead of taking a new id.
         self.ready = asyncio.Event()
+        self.owner = ""        # secret of the display that opened the room (see the display handler)
 
     @staticmethod
     def public(p: dict) -> dict:
@@ -248,15 +249,30 @@ async def ws_handler(request: web.Request):
     await ws.prepare(request)
 
     if role == "display":
-        # The display runs the game. With no room number it opens a new room; with one it (re)opens
-        # that room, and a newly opened display replaces an older one there.
-        hub = rooms.get(request.query.get("room")) or rooms.get(rooms.new_code())
+        # The display runs the game. With no room number it opens a new room. A room belongs to the display
+        # that opened it: only a display holding the room's owner key may reopen it (a reload, or after a
+        # server restart). Anyone else with the number - a copied link, a stale tab, a new room that drew
+        # the same number after a restart - gets a room of its own, so two groups never end up together.
+        key = request.query.get("key") or ""
+        if not isinstance(key, str) or len(key) > 64:
+            key = ""
+        hub = rooms.get(request.query.get("room"), create=False)
+        if hub is not None and not (key and hub.owner and secrets.compare_digest(hub.owner, key)):
+            hub = None
+        elif hub is None and key and clean_code(request.query.get("room")):
+            hub = rooms.get(request.query.get("room"))   # the owner reopening its room after a restart
+            hub.owner = key
+        if hub is None:
+            hub = rooms.get(rooms.new_code())
+        if not hub.owner:
+            hub.owner = secrets.token_urlsafe(16)
         for old in list(hub.displays):
             await hub.send(old, {"type": "replaced"})
             await old.close()
         hub.displays.clear()
         hub.displays.add(ws)
         await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
+                            "owner": hub.owner,
                             "players": [hub.public(p) for p in hub.players.values()],
                             "viewers": len(hub.viewers), "viewerIds": list(hub.viewers),
                             "spotify": request.app["spotify"].status()})
