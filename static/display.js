@@ -3182,10 +3182,14 @@ function previewCourse() {
   const mixed = !C.holes || C.holes.length > 4;
   const pool = HOLES.filter(x => x !== G.hole && x !== previewWant);
   const h = previewWant = mixed ? pool[Math.floor(Math.random() * pool.length)] : HOLES[C.holes[0]];
+  if (h !== G.hole && $('lobby').classList.contains('on')) $('swapFade').classList.add('on');
   prepareGroundSoon(h, () => {
-    if (previewWant !== h || G.phase !== 'lobby' || G.hole === h) return;
-    G.hole = h; buildHole(h); warmUp();
-    broadcastState();                        // viewer screens switch along
+    if (previewWant !== h) return;                         // a newer pick is on its way
+    if (G.phase === 'lobby' && G.hole !== h) {
+      G.hole = h; buildHole(h); warmUp();
+      broadcastState();                      // viewer screens switch along
+    }
+    requestAnimationFrame(() => $('swapFade').classList.remove('on'));   // fade back in on the new course
   });
 }
 /** The big corner title (course name in the lobby, game name on the start screen) slides in. */
