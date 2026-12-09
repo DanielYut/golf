@@ -1,8 +1,8 @@
 {
   "id": "/play",
-  "name": "Pocket Swing Golf",
-  "short_name": "Swing Golf",
-  "description": "Your phone is the golf club",
+  "name": "掌中風聲 Pocket Swing Golf",
+  "short_name": "掌中風聲",
+  "description": "你的手機就是球桿",
   "start_url": "/play",
   "scope": "/play",
   "display": "standalone",

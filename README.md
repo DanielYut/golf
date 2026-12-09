@@ -1,4 +1,4 @@
-# Pocket Swing Golf
+# 掌中風聲 Pocket Swing Golf
 
 **繁體中文** | [English](README.en.md)
 

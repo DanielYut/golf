@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Pocket Swing Golf (Screen)",
-  "short_name": "Golf Screen",
-  "description": "The big screen for Pocket Swing Golf",
+  "name": "掌中風聲 大螢幕",
+  "short_name": "掌中風聲",
+  "description": "掌中風聲的大螢幕",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
