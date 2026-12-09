@@ -105,7 +105,7 @@
     ' — limited: {why}': '・力道受限：{why}',
     'Swing cancelled – keep holding the pad through the swing': '揮桿取消：揮桿過程中要一直按住按鈕',
     'Motion sensors unavailable – use the ◀ ▶ buttons': '無法使用動作感測器，請用 ◀ ▶ 按鈕',
-    'Pocket Swing Golf': '掌中風聲', 'Pocket Swing Golf – Controller': '掌中風聲 – 手機', 'Your phone is the club!': '你的手機就是球桿！', 'Your name': '你的名字', 'Join Game': '加入遊戲',
+    'Pocket Swing Golf': '掌中風聲', 'Pocket Swing Golf – Controller': '掌中風聲 – 手機', 'Your phone is the club': '你的手機就是球桿', 'Your name': '你的名字', 'Join Game': '加入遊戲',
     'Settings': '設定', 'Previous': '上一首', 'Play/Pause': '播放／暫停', 'Next': '下一首', 'Lower music during shots': '擊球時降低音樂音量',
     '🧭 Hold & turn': '🧭 按住轉向', 'Control mode': '操作方式', 'Motion swing': '體感揮桿', 'Touch swipe': '觸控滑動',
     'Handedness': '慣用手', 'Right-handed': '右手', 'Left-handed': '左手', 'Swing sensitivity': '揮桿靈敏度',
