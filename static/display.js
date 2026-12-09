@@ -2432,14 +2432,34 @@ setInterval(refreshOnline, 10000);
 setTimeout(refreshOnline, 300);
 $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mJoin').click(); });
 // ← in the lobby: back to the start screen. The host's room is closed for everyone in it.
+// Done in place (no reload), so the 3D scene, the course and the compiled shaders stay ready for the next game.
 $('homeBtn').onclick = () => {
-  const home = () => location.replace('/');
-  if (WATCH || !ws || ws.readyState !== 1) { replaced = true; return home(); }
+  if (WATCH) { replaced = true; return location.replace('/'); }   // a viewer page is a different page
   const n = [...G.players.values()].filter(p => p.connected).length;
   if (n && !confirm(tl('Close room {code}? {n} player(s) will be disconnected.', { code: ROOM, n }))) return;
-  replaced = true;
-  ws.onclose = home; setTimeout(home, 1500);           // go once the server has closed the room
-  ws.send(JSON.stringify({ type: 'close' }));
+  const old = ws; ws = null;
+  if (old) {
+    old.onmessage = null;
+    if (old.readyState === 1) {
+      old.onclose = null;
+      old.send(JSON.stringify({ type: 'close' }));   // the server ends the room for everyone, then hangs up
+      setTimeout(() => { try { old.close(); } catch {} }, 1500);
+    } else { old.onclose = null; try { old.close(); } catch {} }
+  }
+  rtcHost?.dropAll();
+  try { localStorage.removeItem('golf_owner_' + ROOM); } catch {}
+  ROOM = ''; viewerIds = [];
+  clearTimeout(G.emptyT); G.emptyT = null;
+  clearTimeout(G.timer); clearTimeout(G.awayTimer); stopDrama();
+  G.players.clear(); clearRoster();
+  G.cur = null; G.liveSw = null; G.padHeld = G.aimHeld = false;
+  aimLine.visible = aimRing.visible = false;
+  $('hud').classList.remove('on'); $('scorecard').classList.remove('on');
+  if (G.phase !== 'lobby') { setPhase('lobby'); previewCourse(); }
+  $('qr').removeAttribute('src');
+  history.replaceState(null, '', '/');
+  refreshLobby(); refreshRoomLine();
+  showModePick();
 };
 
 // =====================================================================  game state

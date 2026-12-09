@@ -149,10 +149,18 @@ async def test_leave():
         await phones[0].ev(f"document.getElementById('roomIn').value = '{room}'")
         await phones[0].click("joinBtn")
         await asyncio.sleep(3)
+        await host.ev("window.__samePage = 1")
         await host.click("homeBtn")
         check(await host.wait("document.getElementById('modePick').classList.contains('on')", 10), "back arrow did not go home")
+        check(await host.ev("window.__samePage === 1 && location.search === ''"), "going home reloaded the page or kept the room in the address")
         check(await phones[0].wait("document.getElementById('joinErr').textContent", 10), "phone not told the room closed")
         check(await view.wait("location.search.includes('msg=closed')", 10), "viewer not told the room closed")
+        # the same page opens a new room straight away, and a phone can join it
+        await host.click("mOnline")
+        room2 = await host.wait("(location.search.match(/room=([^&]+)/) || [])[1]", 15)
+        check(room2 and room2 != room, f"no new room after going home: {room2}")
+        await env.join(phones[1], room2, "丁")
+        check(await host.wait("document.getElementById('slots').textContent.includes('丁')", 10), "new room's lobby did not show the player")
         no_errors(host, view, *phones)
 
 

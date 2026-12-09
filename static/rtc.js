@@ -101,6 +101,7 @@
     }
     return {
       handleSignal, drop,
+      dropAll: () => { for (const key of [...links.keys()]) drop(key); },
       send: (key, msg, quick = false) => (quick && sendOn(links.get(key)?.fast, msg)) || sendOn(links.get(key)?.dc, msg),
       isOpen: (key) => links.get(key)?.dc?.readyState === 'open',
     };
