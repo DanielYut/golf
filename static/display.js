@@ -21,8 +21,10 @@ const AWAY_GRACE = 90;   // seconds a player who left the controller page (switc
 const UP = new THREE.Vector3(0, 1, 0);
 
 // =====================================================================  renderer
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const PR_MAX = Math.min(devicePixelRatio, 2), PR_MIN = Math.min(PR_MAX, 0.6);
+let pixelRatio = Math.min(PR_MAX, 1.25);
+renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -72,10 +74,12 @@ const GradeShader = {
     }`,
 };
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
-composer.setPixelRatio(Math.min(devicePixelRatio, 2));
+composer.setPixelRatio(pixelRatio);
 composer.addPass(new RenderPass(scene, camera));
 // Ground-truth ambient occlusion: contact shadows where trees, golfers, bunker lips and slopes meet.
 const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+const GTAO_RES = 0.5;
+{ const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.max(1, Math.round(w * GTAO_RES)), Math.max(1, Math.round(h * GTAO_RES))); }
 gtao.updateGtaoMaterial({ radius: 1.8, distanceExponent: 2, thickness: 4, distanceFallOff: 1, scale: 1.25, samples: 12 });
 gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
 gtao.blendIntensity = 0.9;
@@ -98,7 +102,47 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
+  perf.ceil = PR_MAX; perf.floor = PR_MIN; perf.tried = null;
 });
+
+// ---- adaptive resolution: hold ~60 fps on any GPU by trading render resolution for frame rate.
+// Too slow -> lower the pixel ratio (and remember that ceiling); steady headroom -> raise it again.
+// At the lowest resolution and still slow, ambient occlusion is switched off.
+const perf = { acc: 0, n: 0, good: 0, ceil: PR_MAX, floor: PR_MIN, tried: null };
+function setPixelRatio(pr) {
+  pixelRatio = pr; perf.settle = true;
+  renderer.setPixelRatio(pr);
+  composer.setPixelRatio(pr);
+  composer.setSize(innerWidth, innerHeight);
+}
+function adaptResolution(ms) {
+  if (ms > 120) return;                                   // one-off hitches (building a hole) don't count
+  perf.acc += ms; perf.n++;
+  if (perf.acc < 1000) return;
+  const avg = perf.acc / perf.n;
+  perf.acc = perf.n = 0;
+  if (perf.settle) { perf.settle = false; return; }        // the second after a change includes re-allocating buffers
+  if (avg > 19) {                                         // below ~52 fps
+    perf.good = 0;
+    const t = perf.tried;
+    if (t && avg > t.avg * 0.95) {
+      // the last step down didn't help (something other than pixels is the limit): undo it and stop there
+      perf.tried = null; perf.floor = perf.ceil = t.pr;
+      setPixelRatio(t.pr);
+    } else if (pixelRatio > perf.floor + 0.01) {
+      perf.tried = { pr: pixelRatio, avg };
+      perf.ceil = pixelRatio * 0.95;
+      setPixelRatio(Math.max(perf.floor, pixelRatio * (avg > 30 ? 0.75 : 0.87)));
+    } else if (HQ && gtao.enabled) gtao.enabled = false;
+    return;
+  }
+  perf.tried = null;
+  if (avg < 17.6 && ++perf.good >= 4) {
+    perf.good = 0;
+    const up = Math.min(PR_MAX, perf.ceil, pixelRatio * 1.12);
+    if (up > pixelRatio + 0.01) setPixelRatio(up);
+  }
+}
 
 scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x4d7a3a, 1.4));
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
@@ -131,6 +175,7 @@ function applyGfx() {
   lightLevels();
   grass.mesh.visible = HQ;
   terrainFx.hq.value = HQ ? 1 : 0;
+  perf.ceil = PR_MAX; perf.floor = PR_MIN; perf.tried = null; perf.good = 0; gtao.enabled = true;
 }
 
 // Sky: zenith/horizon gradient, sun disc + glow, horizon haze and slowly drifting clouds.
@@ -2151,12 +2196,25 @@ const WATCH = location.pathname === '/watch';
 const cleanRoom = (s) => String(s || '').replace(/[^0-9a-z]/gi, '').slice(0, 8).toUpperCase();
 let ROOM = cleanRoom(QS.get('room'));
 let MODE = WATCH ? 'watch' : QS.get('mode') === 'online' ? 'online' : 'local';
-let viewerCount = 0;
+let viewerIds = [];              // viewer screens in this room (server ids)
 let fxLocal = 0;                 // > 0 while running effects that viewers produce themselves (ball flight)
 let pendingSync = null, pendingAt = 0;
 let viewerJoined = false;        // a viewer that was in the room keeps retrying (e.g. the server restarted)
 
-const toViewers = (msg) => { if (!WATCH && viewerCount && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg })); };
+// Direct links (WebRTC) to each phone and viewer screen; the server WebSocket is the fallback.
+const rtcHost = WATCH ? null : RTCLink.host({
+  sendSignal: (to, data) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'rtc', to, data })),
+  onMessage: (key, msg) => { if (key.startsWith('p:')) onServer({ type: 'input', id: +key.slice(2), msg }); },
+});
+const rtcPeer = WATCH ? RTCLink.peer({
+  sendSignal: (data) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'rtc', data })),
+  onMessage: (m) => onViewer(m),
+}) : null;
+const toViewers = (msg) => {
+  if (WATCH || !viewerIds.length) return;
+  const direct = viewerIds.filter(id => rtcHost.send('v:' + id, msg));
+  if (direct.length < viewerIds.length && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg, skip: direct }));
+};
 function mirrorFx(fn, a) { if (!fxLocal) toViewers({ type: 'vfx', fn, a }); }
 for (const [name, obj] of [['sfx', sfx], ['crowd', crowd]]) {
   for (const k of Object.keys(obj)) {
@@ -2171,7 +2229,7 @@ function connect() {
   ws.onmessage = (ev) => { const m = JSON.parse(ev.data); WATCH ? onViewer(m) : onServer(m); };
   ws.onclose = () => { if (!replaced) setTimeout(connect, 1500); };
 }
-const toPlayer = (id, msg) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'to', id, msg }));
+const toPlayer = (id, msg) => rtcHost?.send('p:' + id, msg) || (ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'to', id, msg })));
 
 function setRoom(code) {
   ROOM = code;
@@ -2207,8 +2265,10 @@ function sendSync() { toViewers(snapshot()); }
 
 // ---- viewer side
 function onViewer(m) {
+  if (m.type === 'rtc') { rtcPeer.handleSignal(m.data); return; }
   if (m.type === 'hello') {
     viewerJoined = true;
+    rtcPeer.start();
     setRoom(m.room);
     if (!m.display) banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
   } else if (m.type === 'noroom') {
@@ -2328,13 +2388,13 @@ const G = {
 
 function onServer(m) {
   if (m.type === 'replaced') {
-    replaced = true; viewerCount = 0;
+    replaced = true; viewerIds = [];
     banner('Display opened in another window', 'Reload this page to use it here', 1e9, '#ffd84d');
     return;
   }
   if (m.type === 'hello') {
     setRoom(m.room);
-    viewerCount = m.viewers || 0;
+    viewerIds = m.viewerIds || [];
     G.players.clear();
     for (const p of m.players) G.players.set(p.id, p);
     music.status = m.spotify || null;
@@ -2342,8 +2402,10 @@ function onServer(m) {
     refreshLobby();
     broadcastState();
   } else if (m.type === 'viewers') {
-    viewerCount = m.n;
+    viewerIds = m.ids || [];
     sendSync();
+  } else if (m.type === 'rtc') {
+    rtcHost.handleSignal(m.from, m.data);
   } else if (m.type === 'player_joined') {
     G.players.set(m.player.id, m.player);
     const r = G.roster.find(p => p.id === m.player.id);
@@ -2679,7 +2741,7 @@ function launchBall(power, curve, lefty = false) {
   r.strokes++;
   G.shotFrom = { ...r.pos };
   G.shotDir = G.aim;
-  G.flightT = 0; G.simT = 0;
+  G.flightT = 0; G.simT = 0; G.simAcc = 0;
   G.mmTrail = [{ x: r.pos.x, z: r.pos.z }];
   trailReset();
   r.markerOn = false;
@@ -2706,11 +2768,14 @@ function updateFlight(dt) {
     G.pred.dramaDone = true; startDrama();
   }
   const step = 1 / 120;
-  let n = Math.ceil(dt / step);
+  G.simAcc = (G.simAcc || 0) + dt;
+  let n = Math.min(240, Math.floor(G.simAcc / step + 1e-9));
+  G.simAcc -= n * step;
   fxLocal++;
   try {
   while (n-- > 0 && (b.state === 'air' || b.state === 'roll')) {
     const vy = b.v?.y ?? 0, sp = Math.hypot(b.v?.x ?? 0, b.v?.z ?? 0);
+    b.pp = { x: b.p.x, y: b.p.y, z: b.p.z };
     const ev = stepBall(b, G.hole, G.wind, step, trees);
     G.simT += step;
     const putter = CLUBS[G.clubIdx].putter;
@@ -2737,8 +2802,12 @@ function updateFlight(dt) {
   if (G.flightT > 30 && (b.state === 'air' || b.state === 'roll')) b.state = 'stop';
   G.mmTrail.push({ x: b.p.x, z: b.p.z });
   if (b.state === 'holed') r.ball.position.set(b.p.x, heightAt(G.hole, b.p.x, b.p.z) + 0.09, b.p.z);  // then sinks in the frame loop
-  else r.ball.position.set(b.p.x, b.p.y + 0.09, b.p.z);
-  if (b.state === 'air' || (b.state === 'roll' && G.flightT < 15)) trailPush(b.p);
+  else if (b.pp && (b.state === 'air' || b.state === 'roll')) {
+    // between two physics steps: draw the ball where it is *now*, so it moves evenly every frame
+    const u = Math.min(1, G.simAcc / step);
+    r.ball.position.set(b.pp.x + (b.p.x - b.pp.x) * u, b.pp.y + (b.p.y - b.pp.y) * u + 0.09, b.pp.z + (b.p.z - b.pp.z) * u);
+  } else r.ball.position.set(b.p.x, b.p.y + 0.09, b.p.z);
+  if (b.state === 'air' || (b.state === 'roll' && G.flightT < 15)) trailPush(r.ball.position.clone().setY(r.ball.position.y - 0.09));
   if (b.state !== 'air' && b.state !== 'roll') resolveShot();
 }
 
@@ -3331,6 +3400,7 @@ function updateFaceMeter(now) {
 
 function frame(now) {
   const rdt = Math.max(0, Math.min(0.05, (now - last) / 1000));   // rAF time can be slightly behind performance.now() on the first frame
+  if (!previewHole) adaptResolution(now - last);
   last = now;
   const dt = rdt * timeScale(rdt);            // game time (slow motion after a big strike)
   G.phaseT += dt;

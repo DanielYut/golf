@@ -47,6 +47,8 @@ Open the URL and pick a mode:
 Every big screen opens its own room, so different groups can play at the same time.
 The host screen runs the game; viewer screens get every shot and fly the ball with the same physics, so they stay smooth.
 If the server restarts (for example on a redeploy), screens and phones reconnect by themselves.
+Phones, the host screen and viewer screens connect directly over WebRTC when they can, so swings skip the server; if the network blocks that, they fall back to the server.
+The big screen adjusts its render resolution to the GPU to hold about 60 fps.
 
 - No Spotify in the cloud version (Spotify login only works locally).
 - On the free plan the service sleeps after about 15 minutes idle, and the next visit takes about a minute to wake it.

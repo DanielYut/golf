@@ -99,7 +99,8 @@ class Hub:
     def __init__(self, code: str):
         self.code = code
         self.displays: set[web.WebSocketResponse] = set()
-        self.viewers: set[web.WebSocketResponse] = set()
+        self.viewers: dict[int, web.WebSocketResponse] = {}
+        self.next_viewer = 1
         self.players: dict[int, dict] = {}
         self.tokens: dict[str, int] = {}
         self.next_id = 1
@@ -116,9 +117,25 @@ class Hub:
         for ws in list(self.displays):
             await self.send(ws, msg)
 
-    async def to_viewers(self, msg: dict):
-        for ws in list(self.viewers):
-            await self.send(ws, msg)
+    async def to_viewers(self, msg: dict, skip=()):
+        for vid, ws in list(self.viewers.items()):
+            if vid not in skip:
+                await self.send(ws, msg)
+
+    async def to_peer(self, key, msg: dict):
+        """key 'p:<player id>' or 'v:<viewer id>' (used to relay WebRTC setup messages)."""
+        kind, _, num = str(key).partition(":")
+        try:
+            num = int(num)
+        except ValueError:
+            return
+        if kind == "p":
+            await self.to_player(num, msg)
+        elif kind == "v" and num in self.viewers:
+            await self.send(self.viewers[num], msg)
+
+    def viewer_info(self) -> dict:
+        return {"type": "viewers", "n": len(self.viewers), "ids": list(self.viewers)}
 
     async def to_player(self, pid, msg: dict):
         p = self.players.get(pid)
@@ -208,7 +225,7 @@ async def ws_handler(request: web.Request):
         hub.displays.add(ws)
         await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
                             "players": [hub.public(p) for p in hub.players.values()],
-                            "viewers": len(hub.viewers),
+                            "viewers": len(hub.viewers), "viewerIds": list(hub.viewers),
                             "spotify": request.app["spotify"].status()})
         if request.app["spotify"].last.get("active"):
             await hub.send(ws, {"type": "music", **request.app["spotify"].last})
@@ -228,7 +245,10 @@ async def ws_handler(request: web.Request):
                     for pid in list(hub.players):
                         await hub.to_player(pid, data.get("msg", {}))
                 elif kind == "viewers":
-                    await hub.to_viewers(data.get("msg", {}))
+                    skip = data.get("skip") or ()
+                    await hub.to_viewers(data.get("msg", {}), skip=set(skip) if isinstance(skip, list) else ())
+                elif kind == "rtc":
+                    await hub.to_peer(data.get("to"), {"type": "rtc", "data": data.get("data")})
         finally:
             hub.displays.discard(ws)
             if not hub.displays:
@@ -244,16 +264,25 @@ async def ws_handler(request: web.Request):
 
     if role == "viewer":
         # A remote screen: it mirrors the room's game (the display sends it the game state).
-        hub.viewers.add(ws)
+        vid = hub.next_viewer
+        hub.next_viewer += 1
+        hub.viewers[vid] = ws
         await hub.send(ws, {"type": "hello", "room": hub.code, "joinUrl": rooms.join_url(request, hub.code),
-                            "display": bool(hub.displays)})
-        await hub.to_displays({"type": "viewers", "n": len(hub.viewers)})
+                            "display": bool(hub.displays), "id": vid})
+        await hub.to_displays(hub.viewer_info())
         try:
-            async for _ in ws:
-                pass
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    data = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if data.get("type") == "rtc":
+                    await hub.to_displays({"type": "rtc", "from": f"v:{vid}", "data": data.get("data")})
         finally:
-            hub.viewers.discard(ws)
-            await hub.to_displays({"type": "viewers", "n": len(hub.viewers)})
+            hub.viewers.pop(vid, None)
+            await hub.to_displays(hub.viewer_info())
         return ws
 
     # ---- phone controller ----
@@ -294,6 +323,8 @@ async def ws_handler(request: web.Request):
                                     "color": player["color"], "token": player["token"], "room": hub.code,
                                     "display": bool(hub.displays)})
                 await hub.to_displays({"type": "player_joined", "player": hub.public(player)})
+            elif data.get("type") == "rtc":
+                await hub.to_displays({"type": "rtc", "from": f"p:{player['id']}", "data": data.get("data")})
             else:
                 await hub.to_displays({"type": "input", "id": player["id"], "msg": data})
     finally:

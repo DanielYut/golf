@@ -30,10 +30,20 @@
       $('conn').textContent = '';
       ws.send(JSON.stringify({ type: 'join', name: store.get('name', ''), token: store.get('token_' + room, null) }));
     };
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
+    ws.onmessage = (ev) => onMsg(JSON.parse(ev.data));
+    ws.onclose = () => {
+      if (sock !== ws) return;
+      if (replaced) { $('conn').textContent = t('disconnected'); return; }
+      $('conn').textContent = t('reconnecting…');
+      reconnectT = setTimeout(connect, 1500);
+    };
+  }
+  // Messages from the screen arrive over the direct link when it's up, else over the WebSocket.
+  function onMsg(m) {
+      if (m.type === 'rtc') { link.handleSignal(m.data); return; }
       if (m.type === 'welcome') {
         me = m; store.set('token_' + room, m.token);
+        link.start();
         document.documentElement.style.setProperty('--pc', m.color);
         $('pname').textContent = m.name;
         if (!state) showInfo(m.display ? 'Connected!' : 'Waiting for the display…',
@@ -47,7 +57,7 @@
         $('joinErr').textContent = t('Room {code} not found. Check the number on the big screen.', { code: room });
         $('joinErr').style.display = 'block';
       } else if (m.type === 'replaced') {
-        replaced = true;
+        replaced = true; link.stop();
         showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
       } else if (m.type === 'full') {
         showInfo('Game is full', t('Only {n} players can play at once.', { n: m.max }));
@@ -56,15 +66,11 @@
       } else if (m.type === 'music') {
         lastMusic = m; renderMusic(m);
       }
-    };
-    ws.onclose = () => {
-      if (sock !== ws) return;
-      if (replaced) { $('conn').textContent = t('disconnected'); return; }
-      $('conn').textContent = t('reconnecting…');
-      reconnectT = setTimeout(connect, 1500);
-    };
   }
-  const send = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+  const wsSend = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+  // Direct phone -> screen link (WebRTC): swings skip the server. Falls back to the WebSocket.
+  const link = RTCLink.peer({ sendSignal: (data) => wsSend({ type: 'rtc', data }), onMessage: onMsg });
+  const send = (msg) => { if (!link.send(msg)) wsSend(msg); };
 
   // ------------------------------------------------------------------ join
   $('nameIn').value = store.get('name', '');
@@ -111,7 +117,7 @@
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     if (!joined || replaced) return;
     requestWakeLock();
-    if (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000) { $('conn').textContent = t('reconnecting…'); connect(); }
+    if (!ws || ws.readyState !== 1 || Date.now() - hiddenAt > 3000) { $('conn').textContent = t('reconnecting…'); link.stop(); connect(); }
   });
   addEventListener('pageshow', (e) => { if (e.persisted && joined && !replaced) connect(); });
   addEventListener('online', () => { if (joined && !replaced && (!ws || ws.readyState !== 1)) connect(); });
