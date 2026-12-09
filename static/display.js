@@ -3041,6 +3041,11 @@ function previewCourse() {
   if (G.phase === 'lobby' && C.holes) { G.hole = HOLES[C.holes[0]]; buildHole(G.hole); warmUp(); }
 }
 function refreshLobby() {
+  const C = COURSES[G.courseIdx], cl = $('lobbyCourse');            // the course shown behind the panel
+  cl.innerHTML = '';
+  const b = document.createElement('b'), s = document.createElement('span');
+  b.textContent = tl(C.name); s.textContent = tl(C.desc);
+  cl.append(b, s);
   const slots = $('slots');
   slots.innerHTML = '';
   const ps = [...G.players.values()].filter(p => p.connected);
@@ -3049,9 +3054,13 @@ function refreshLobby() {
     const d = document.createElement('div');
     d.className = 'slot' + (p ? ' filled' : '');
     if (p) {
-      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color; dot.style.borderColor = '#17351f';
-      const n = document.createElement('span'); n.textContent = p.name + (p.id === hostId() ? tl(' (host)') : '');
+      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color;
+      const n = document.createElement('span'); n.textContent = p.name;
       d.append(dot, n);
+      if (p.id === hostId()) {                       // a crown keeps long names readable in the narrow panel
+        const c = document.createElement('span'); c.textContent = '👑'; c.title = tl(' (host)').trim().replace(/^[(（]\s*|\s*[)）]$/g, '');
+        d.append(c);
+      }
     } else d.textContent = tl('Player {n}', { n: i + 1 });
     slots.append(d);
   }

@@ -57,19 +57,40 @@
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
   .overlay.on { display: flex; }
   .card { background: rgba(255,255,255,.95); color: #17351f; border-radius: 24px; padding: 28px 36px; box-shadow: 0 10px 40px rgba(0,0,0,.4); max-width: 92vw; }
-  #lobby .card { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 28px 40px 32px; }
-  #lobby h1 { margin: 0; font-size: 46px; text-align: center; }
-  #lobby .card { position: relative; }
-  #homeBtn { position: absolute; left: 14px; top: 14px; width: 48px; height: 48px; border: 0; border-radius: 50%;
-    background: rgba(0,0,0,.08); color: inherit; font: 700 26px/48px system-ui, sans-serif; cursor: pointer; }
-  #homeBtn:hover { background: rgba(0,0,0,.16); }
-  #lobby .row { display: flex; gap: 36px; align-items: center; }
-  #lobby p { margin: 6px 0; font-size: 18px; line-height: 1.45; }
-  #qr { width: 260px; height: 260px; background: #fff; border-radius: 12px; image-rendering: pixelated; }
+  /* lobby: a glass side panel on the left, the chosen course flying by behind it */
+  #lobby { justify-content: flex-start; align-items: center; padding: 24px;
+           background: linear-gradient(90deg, rgba(0,0,0,.38), rgba(0,0,0,.12) 34%, rgba(0,0,0,0) 52%); }
+  #lobby .card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+                 gap: 16px; width: 380px; padding: 58px 26px 22px; overflow-y: auto; max-height: calc(100vh - 48px); box-sizing: border-box;
+                 background: rgba(12, 34, 22, .6); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+                 border: 1px solid rgba(255,255,255,.14); }
+  #lobby h1 { margin: 0; font-size: 30px; text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  #homeBtn { position: absolute; left: 12px; top: 12px; width: 42px; height: 42px; border: 0; border-radius: 50%;
+    background: rgba(255,255,255,.14); color: inherit; font: 700 22px/42px system-ui, sans-serif; cursor: pointer; }
+  #homeBtn:hover { background: rgba(255,255,255,.26); }
+  #lobby .row { display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
+  #lobby p { margin: 0; font-size: 16px; line-height: 1.45; text-align: center; }
+  #lobbyCourse { text-align: center; }
+  #lobbyCourse b { display: block; font-size: 22px; }
+  #lobbyCourse span { font-size: 15px; opacity: .8; }
+  #qr { width: 210px; height: 210px; background: #fff; border-radius: 12px; padding: 6px; image-rendering: pixelated; }
+  @media (max-height: 780px) {                 /* short screens (720p): everything still fits without scrolling */
+    #lobby .card { gap: 10px; padding-top: 54px; }
+    #lobby h1 { font-size: 26px; }
+    #qr { width: 170px; height: 170px; }
+    #roomLine .num { font-size: 30px; }
+    .slot { padding: 6px 12px; }
+  }
+  @media (max-width: 600px) {                  /* a phone held upright as a viewer screen */
+    #lobby { justify-content: center; padding: 12px; }
+    #lobby .card { width: 100%; }
+  }
   #joinUrl { font-family: ui-monospace, Consolas, monospace; font-size: 18px; background: #e8f3ea; padding: 6px 10px; border-radius: 8px; display: inline-block; }
-  #slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 440px; }
-  .slot { border: 2px dashed #9bbfa4; border-radius: 12px; padding: 10px 14px; font-size: 20px; font-weight: 700; color: #7a9a82; display: flex; align-items: center; gap: 10px; min-height: 26px; }
-  .slot.filled { border-style: solid; color: #17351f; }
+  #slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .slot { border: 2px dashed rgba(255,255,255,.3); border-radius: 12px; padding: 8px 12px; font-size: 17px; font-weight: 700;
+          color: rgba(255,255,255,.5); display: flex; align-items: center; gap: 8px; min-height: 24px; min-width: 0; }
+  .slot span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot.filled { border-style: solid; border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.12); color: #fff; }
   table.sc { border-collapse: collapse; font-size: 22px; margin-top: 12px; }
   table.sc th, table.sc td { padding: 8px 14px; text-align: center; border-bottom: 1px solid #cfe0d3; }
   table.sc td:first-child, table.sc th:first-child { text-align: left; }
@@ -100,7 +121,7 @@
   #roomLine { margin: 0; text-align: center; }
   #roster .room { font-weight: 800; opacity: .8; font-size: 15px; }
   #roomLine:empty { display: none; }
-  #roomLine .num { font-size: 40px; font-weight: 900; letter-spacing: 4px; color: #1d6b34; }
+  #roomLine .num { font-size: 36px; font-weight: 900; letter-spacing: 4px; color: #9ff0b4; }
   #roomLine small { display: block; font-size: 16px; opacity: .8; margin-top: 4px; line-height: 1.5; }
   #modePick .card { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 30px 40px 28px; }
   #modePick h1 { margin: 0; font-size: 46px; }
@@ -165,11 +186,12 @@
     <div class="card">
       <button id="homeBtn" aria-label="Back" title="Back">←</button>
       <h1>⛳ Pocket Swing Golf</h1>
+      <p id="lobbyCourse"></p>
       <div class="row">
         <img id="qr" alt="">
+        <p id="roomLine"></p>
         <div id="slots"></div>
       </div>
-      <p id="roomLine"></p>
       <p id="spLine"></p>
       <p class="online" id="lobbyOnline"></p>
     </div>
