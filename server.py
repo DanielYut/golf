@@ -29,6 +29,9 @@ STATIC = ROOT / "static"
 CERT_DIR = ROOT / "certs"
 HTTP_PORT = int(os.environ.get("GOLF_HTTP_PORT", 8000))
 HTTPS_PORT = int(os.environ.get("GOLF_HTTPS_PORT", 8443))
+# Cloud hosting (Render, etc.): the platform gives one port and terminates HTTPS itself.
+CLOUD_PORT = os.environ.get("PORT")
+PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
 MAX_PLAYERS = 6
 COLORS = ["#e74c3c", "#3498db", "#f1c40f", "#9b59b6", "#e67e22", "#1abc9c", "#ff7eb6", "#ecf0f1"]
 
@@ -82,10 +85,16 @@ def ensure_cert(ip: str) -> tuple[Path, Path]:
     return cert_path, key_path
 
 
+def public_join_url(request) -> str:
+    """Join URL as seen through the host's proxy (used when no fixed URL is known)."""
+    proto = request.headers.get("X-Forwarded-Proto", request.scheme).split(",")[0].strip()
+    return f"{proto}://{request.host}/play"
+
+
 class Hub:
     """Tracks the display(s) and players, relays messages."""
 
-    def __init__(self, join_url: str):
+    def __init__(self, join_url: str | None):
         self.join_url = join_url
         self.displays: set[web.WebSocketResponse] = set()
         self.players: dict[int, dict] = {}
@@ -138,7 +147,7 @@ async def ws_handler(request: web.Request):
             await old.close()
         hub.displays.clear()
         hub.displays.add(ws)
-        await hub.send(ws, {"type": "hello", "joinUrl": hub.join_url,
+        await hub.send(ws, {"type": "hello", "joinUrl": hub.join_url or public_join_url(request),
                             "players": [hub.public(p) for p in hub.players.values()],
                             "spotify": request.app["spotify"].status()})
         if request.app["spotify"].last.get("active"):
@@ -223,7 +232,7 @@ async def qr_svg(request):
         import qrcode.image.svg
     except ImportError:
         raise web.HTTPNotFound()
-    img = qrcode.make(hub.join_url, image_factory=qrcode.image.svg.SvgPathFillImage, border=2)
+    img = qrcode.make(hub.join_url or public_join_url(request), image_factory=qrcode.image.svg.SvgPathFillImage, border=2)
     buf = io.BytesIO()
     img.save(buf)
     return web.Response(body=buf.getvalue(), content_type="image/svg+xml")
@@ -339,6 +348,17 @@ def make_app(hub: Hub, spotify: Spotify) -> web.Application:
     return app
 
 
+async def main_cloud():
+    """Single plain-HTTP port behind the host's HTTPS proxy; Spotify is off (it needs a local login)."""
+    hub = Hub(f"{PUBLIC_URL}/play" if PUBLIC_URL else None)
+    spotify = Spotify(None, "", ROOT / ".spotify_token.json")
+    runner = web.AppRunner(make_app(hub, spotify))
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", int(CLOUD_PORT)).start()
+    print(f"Pocket Swing Golf (cloud) on port {CLOUD_PORT}; phones join at {hub.join_url or '<this host>/play'}", flush=True)
+    await asyncio.Event().wait()
+
+
 async def main(open_browser: bool):
     ip = lan_ip()
     cert, key = ensure_cert(ip)
@@ -375,6 +395,6 @@ async def main(open_browser: bool):
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main(open_browser="--no-browser" not in sys.argv))
+        asyncio.run(main_cloud() if CLOUD_PORT else main(open_browser="--no-browser" not in sys.argv))
     except KeyboardInterrupt:
         pass

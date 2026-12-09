@@ -33,6 +33,16 @@ python server.py            # add --no-browser to skip opening the display
 
 If phones can't connect, allow Python through the Windows Firewall on private networks (ports 8000 and 8443).
 
+### Deploy to Render (play anywhere)
+
+The repo includes `render.yaml`. In Render choose **New → Blueprint** and pick this GitHub repo.
+The cloud version uses Render's HTTPS URL, so phones don't need the same Wi-Fi and there is no certificate warning.
+Open the URL for the big screen; phones scan the QR code to join.
+
+- One game at a time: opening the display on another device takes over from the first.
+- No Spotify in the cloud version (Spotify login only works locally).
+- On the free plan the service sleeps after about 15 minutes idle, and the next visit takes about a minute to wake it.
+
 ## How to play
 
 - **Motion mode (default):** hold the big pad with your thumb and grip the phone like a club.
