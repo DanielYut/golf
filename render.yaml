@@ -2,6 +2,7 @@ services:
   - type: web
     name: pocket-swing-golf
     runtime: python
+    region: singapore
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: python server.py --no-browser
