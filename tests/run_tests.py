@@ -222,8 +222,8 @@ async def test_power():
 
 @test
 async def test_scan():
-    """QR scan on the phone: a camera pointed at the big screen's join code fills in the room number
-    (decoded with jsQR, as on iPhones), then the camera is switched off."""
+    """QR scan on the phone: a camera pointed at the big screen's join code joins that room straight away
+    (decoded with jsQR, as on iPhones), and the camera is switched off."""
     import base64
     import io
     import qrcode
@@ -248,11 +248,10 @@ async def test_scan():
         check(await phone.ev("getComputedStyle(document.getElementById('scanBtn')).display !== 'none'"), "no scan button")
         await phone.ev("document.getElementById('nameIn').value = '掃'")
         await phone.click("scanBtn")
-        got = await phone.wait("!document.getElementById('scanner').classList.contains('on') && document.getElementById('roomIn').value", 15)
-        check(got == room, f"scanned room {got!r}, expected {room}")
+        check(await phone.wait("window.__welcome.length", 20), "scanning did not join the room")
+        check(await phone.ev("location.search") == f"?room={room}", f"joined the wrong room: {await phone.ev('location.search')}")
+        check(await phone.ev("document.getElementById('sGame').classList.contains('on')"), "not on the game screen after scanning")
         check(await phone.ev("!document.getElementById('scanVideo').srcObject"), "camera left on after scanning")
-        await phone.click("joinBtn")
-        check(await phone.wait("window.__welcome.length", 10), "could not join with the scanned room")
         await phone.goto(f"{env.base}/play?room={room}", 2)      # came in through the QR link: nothing to scan
         check(await phone.ev("getComputedStyle(document.getElementById('scanBtn')).display === 'none'"), "scan button shown with a room in the link")
         no_errors(phone)

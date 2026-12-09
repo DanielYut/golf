@@ -89,8 +89,21 @@
   $('roomIn').value = room || store.get('room', '');
   if (!window.isSecureContext) $('secureWarn').style.display = 'block';
 
-  // ---- scan the big screen's QR code with the camera: fills in the room number (joining stays a tap,
-  // as iPhones only grant the motion sensors from one). Chrome/Android decode natively; others load jsQR.
+  /** iOS only grants the motion sensors from a tap: asked when joining, or already when scanning. */
+  async function askMotion() {
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        await DeviceMotionEvent.requestPermission();
+      }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        await DeviceOrientationEvent.requestPermission();
+      }
+    } catch (e) { /* denied, or not from a tap -> touch mode */ }
+  }
+
+  // ---- scan the big screen's QR code with the camera and join that room straight away.
+  // The scan button's tap asks for the motion sensors first (iOS), so joining needs no second tap.
+  // Chrome/Android decode natively; others load jsQR.
   let scanStream = null, scanTimer = 0;
   if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) $('scanBtn').hidden = true;
   function roomFromText(s) {
@@ -126,6 +139,7 @@
     };
   }
   $('scanBtn').onclick = async () => {
+    await askMotion();
     $('scanNote').textContent = t('Point the camera at the QR code on the big screen');
     $('scanner').classList.add('on');
     const video = $('scanVideo');
@@ -145,7 +159,7 @@
       stopScan();
       $('roomIn').value = r; $('joinErr').style.display = 'none';
       buzz(30);
-      ($('nameIn').value.trim() ? $('joinBtn') : $('nameIn')).focus();
+      $('joinBtn').click();                                  // straight into the room
     };
     tick();
   };
@@ -163,15 +177,7 @@
     $('joinErr').style.display = 'none';
     const name = $('nameIn').value.trim().slice(0, 12) || t('Player');
     store.set('name', name);
-    // iOS needs permission from a user gesture.
-    try {
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        await DeviceMotionEvent.requestPermission();
-      }
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        await DeviceOrientationEvent.requestPermission();
-      }
-    } catch (e) { /* denied -> touch mode */ }
+    await askMotion();
     requestWakeLock();
     $('sJoin').classList.remove('on');
     $('sGame').classList.add('on');
