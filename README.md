@@ -107,7 +107,7 @@ python server.py            # 加上 --no-browser 就不會自動開啟大螢幕
 | `static/controller.html/.js` | 手機介面與揮桿偵測 |
 | `static/course.js` | 球洞配置、球桿、地面與球的物理（共用，可在 Node 中測試） |
 | `static/i18n.js` | 語言包：繁體中文翻譯與切換（大螢幕和手機共用） |
-| `static/vendor/` | three.js r170 與它官方的後製特效模組（`addons/`） |
+| `static/vendor/` | three.js r170 |
 
 ## 球場
 

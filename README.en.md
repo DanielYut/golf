@@ -113,7 +113,7 @@ Some devices don't allow remote volume control. If auto-lowering shows an error,
 | `static/controller.html/.js` | Phone UI and swing detection |
 | `static/course.js` | Hole layouts, clubs, surfaces and ball physics (shared, testable in Node) |
 | `static/i18n.js` | Language pack: Traditional Chinese strings and switching (shared by display and phones) |
-| `static/vendor/` | three.js r170 and its official post-processing add-ons (`addons/`) |
+| `static/vendor/` | three.js r170 |
 
 ## Courses
 
