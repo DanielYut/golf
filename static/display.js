@@ -1773,6 +1773,12 @@ function unlockAudio() {
 }
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
+// A game screen nobody can see (a background tab, a minimised window) stays silent: an old tab left open
+// in another room can't be mistaken for this one. Sound comes back as soon as it's in front again.
+document.addEventListener('visibilitychange', () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend(); else actx.resume();
+});
 function tone(freq, dur, type = 'sine', vol = 0.25, delay = 0) {
   if (!actx || actx.state !== 'running') return;
   const t = actx.currentTime + delay;
