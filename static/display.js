@@ -1,12 +1,5 @@
 // Big-screen display: renders the course and runs the game.
 import * as THREE from './vendor/three.module.js';
-import { EffectComposer } from './vendor/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from './vendor/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from './vendor/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from './vendor/addons/postprocessing/UnrealBloomPass.js';
-import { BokehPass } from './vendor/addons/postprocessing/BokehPass.js';
-import { OutputPass } from './vendor/addons/postprocessing/OutputPass.js';
-import { GTAOPass } from './vendor/addons/postprocessing/GTAOPass.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor,
@@ -22,7 +15,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 // =====================================================================  renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const PR_MAX = Math.min(devicePixelRatio, 2), PR_MIN = Math.min(PR_MAX, 0.6);
+// Tablets / phones used as a (remote) screen: cap the resolution at 1 CSS pixel and the frame rate
+// (see frame()) so they stay cool and keep their battery; the GPU savings are invisible at arm's length.
+const HANDHELD = matchMedia('(pointer: coarse)').matches;
+const PR_MAX = Math.min(devicePixelRatio, HANDHELD ? 1 : 2), PR_MIN = Math.min(PR_MAX, 0.6);
 let pixelRatio = Math.min(PR_MAX, 1.25);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
@@ -36,84 +32,23 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe8f7, 260, 1100);
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000);
 
-// ---- graphics quality: "high" adds post-processing (bloom, grading, close-up depth of field).
-// ?gfx=low|high in the URL, or press G on the display to toggle (remembered).
-const GFX_KEY = 'golf.gfx';
-let HQ = (new URLSearchParams(location.search).get('gfx') || localStorage.getItem(GFX_KEY) || 'high') !== 'low';
 addEventListener('keydown', (e) => {
   if (e.target?.tagName === 'INPUT') return;
-  if (e.key === 'l' || e.key === 'L') { switchLang(); return; }   // L: 中文 / English
-  if (e.key !== 'g' && e.key !== 'G') return;
-  HQ = !HQ; localStorage.setItem(GFX_KEY, HQ ? 'high' : 'low');
-  applyGfx();
-  if (typeof toast === 'function') toast(`Graphics: ${HQ ? 'high' : 'low'}`);
+  if (e.key === 'l' || e.key === 'L') switchLang();   // L: 中文 / English
 });
-
-// Colour grading: a touch more saturation and contrast, warm tint, soft vignette.
-const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, saturation: { value: 1.14 }, contrast: { value: 1.1 },
-    tint: { value: new THREE.Vector3(1.02, 1.0, 0.97) }, vignette: { value: 0.32 }, grain: { value: 0.035 }, time: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float saturation, contrast, vignette, grain, time; uniform vec3 tint; varying vec2 vUv;
-    float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      vec3 col = c.rgb;
-      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(vec3(l), col, saturation);
-      col = max((col - 0.18) * contrast + 0.18, 0.0);
-      col *= tint;
-      // split toning: cool shadows, warm highlights (film look)
-      float lt = clamp(l * 1.6, 0.0, 1.0);
-      col *= mix(vec3(0.98, 1.0, 1.03), vec3(1.015, 1.0, 0.975), lt);
-      vec2 d = vUv - 0.5;
-      col *= 1.0 - vignette * dot(d, d) * 1.8;
-      col *= 1.0 + (rnd(vUv * 1013.0 + fract(time * 7.13)) - 0.5) * grain;   // fine film grain
-      gl_FragColor = vec4(col, c.a);
-    }`,
-};
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
-composer.setPixelRatio(pixelRatio);
-composer.addPass(new RenderPass(scene, camera));
-// Ground-truth ambient occlusion: contact shadows where trees, golfers, bunker lips and slopes meet.
-const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
-const GTAO_RES = 0.5;
-{ const setSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => setSize(Math.max(1, Math.round(w * GTAO_RES)), Math.max(1, Math.round(h * GTAO_RES))); }
-gtao.updateGtaoMaterial({ radius: 1.8, distanceExponent: 2, thickness: 4, distanceFallOff: 1, scale: 1.25, samples: 12 });
-gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
-gtao.blendIntensity = 0.9;
-composer.addPass(gtao);
-const bokeh = new BokehPass(scene, camera, { focus: 12, aperture: 0.00012, maxblur: 0.012 });
-bokeh.enabled = false;                        // only during the dramatic close-up (it re-renders the scene for depth)
-composer.addPass(bokeh);
-// Passes that re-render the scene with an override material can't draw the shader-placed grass: hide it there.
-for (const pass of [gtao, bokeh]) {
-  const r = pass.render.bind(pass);
-  pass.render = (...a) => { const v = grass.mesh.visible; grass.mesh.visible = false; r(...a); grass.mesh.visible = v; };
-}
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.4, 1.05);   // only real highlights glow (sun, lava, glints)
-composer.addPass(bloom);
-const grade = new ShaderPass(GradeShader);
-composer.addPass(grade);
-composer.addPass(new OutputPass());           // tone mapping + sRGB, same as rendering straight to the screen
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
   perf.ceil = PR_MAX; perf.floor = PR_MIN; perf.tried = null;
 });
 
 // ---- adaptive resolution: hold ~60 fps on any GPU by trading render resolution for frame rate.
 // Too slow -> lower the pixel ratio (and remember that ceiling); steady headroom -> raise it again.
-// At the lowest resolution and still slow, ambient occlusion is switched off.
 const perf = { acc: 0, n: 0, good: 0, ceil: PR_MAX, floor: PR_MIN, tried: null };
 function setPixelRatio(pr) {
   pixelRatio = pr; perf.settle = true;
   renderer.setPixelRatio(pr);
-  composer.setPixelRatio(pr);
-  composer.setSize(innerWidth, innerHeight);
 }
 function adaptResolution(ms) {
   if (ms > 120) return;                                   // one-off hitches (building a hole) don't count
@@ -133,7 +68,7 @@ function adaptResolution(ms) {
       perf.tried = { pr: pixelRatio, avg };
       perf.ceil = pixelRatio * 0.95;
       setPixelRatio(Math.max(perf.floor, pixelRatio * (avg > 30 ? 0.75 : 0.87)));
-    } else if (HQ && gtao.enabled) gtao.enabled = false;
+    }
     return;
   }
   perf.tried = null;
@@ -154,28 +89,10 @@ scene.add(sun, sun.target);
 const SUN_OFFSET = new THREE.Vector3(-40, 90, -30);      // sun sits here relative to what the camera looks at
 const SUN_DIR = SUN_OFFSET.clone().normalize();
 
-/** High quality: stronger direct sun against a dimmer sky fill, for deeper, more defined shading. */
 function lightLevels() {
-  sun.intensity = (sun.userData.base ?? 2.4) * (HQ ? 1.3 : 1);
-  hemi.intensity = (hemi.userData.base ?? 1.12) * (HQ ? 0.6 : 1);
-  scene.environmentIntensity = HQ ? 0.5 : 0.55;
-}
-/** Switch everything that differs between the graphics modes (called at start and on the G key). */
-function applyGfx() {
-  // High: filmic ACES curve (deeper shadows, rolled-off highlights), a big crisp shadow map, AO, 3D grass, haze.
-  renderer.toneMapping = HQ ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = HQ ? 1.0 : 1.0;
-  const size = HQ ? 4096 : 2048, ext = HQ ? 70 : 45;
-  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = HQ ? 0.03 : 0;
-  sun.shadow.radius = HQ ? 3 : 1;
-  scene.fog.near = HQ ? 200 : 260; scene.fog.far = HQ ? 1500 : 1100;   // aerial perspective: distance fades into the sky
-  lightLevels();
-  grass.mesh.visible = HQ;
-  terrainFx.hq.value = HQ ? 1 : 0;
-  perf.ceil = PR_MAX; perf.floor = PR_MIN; perf.tried = null; perf.good = 0; gtao.enabled = true;
+  sun.intensity = sun.userData.base ?? 2.4;
+  hemi.intensity = hemi.userData.base ?? 1.12;
+  scene.environmentIntensity = 0.55;
 }
 
 // Sky: zenith/horizon gradient, sun disc + glow, horizon haze and slowly drifting clouds.
@@ -350,135 +267,11 @@ function waterMaterial(w, look = {}) {
 }
 
 // =====================================================================  course
-// =====================================================================  grass (high quality)
-// Hundreds of thousands of blades, placed and animated entirely on the GPU: a grid of clumps that
-// follows the camera (snapped, so blades stay put in the world), standing on the terrain height
-// field, coloured by the ground texture underneath, as long as the surface says (tall in the rough,
-// stubble on the fairway, none on greens/sand/water), bending in the wind and flattened by the ball.
-const terrainFx = { hq: { value: 1 } };
-const GRASS_SPACING = 0.27, GRASS_R = 40;
-const GRASS_LEN = { rough: 1, ob: 0.9, fringe: 0.32, fairway: 0.2, tee: 0.16 };
-function grassLen(h, s) {
-  const th = h.theme || 'meadow';
-  if (th === 'winter' && (s === 'rough' || s === 'ob')) return 0;      // snow
-  if (th === 'volcano' && (s === 'waste' || s === 'ob')) return 0;     // black ash
-  if (th === 'desert' && (s === 'waste' || s === 'ob')) return 0.3;    // sparse dry tufts
-  if (th === 'links' && s === 'rough') return 1;                       // tall fescue
-  if (th === 'candy' && (s === 'rough' || s === 'ob')) return 0;       // smooth pink frosting
-  return (GRASS_LEN[s] ?? 0) * (s === 'rough' || s === 'ob' ? 0.85 : 1);
-}
-const grass = (() => {
-  const N = Math.ceil(GRASS_R * 2 / GRASS_SPACING);
-  const BL = 5;                                   // blades per clump; each = 2 segments + a tip (7 vertices)
-  const pos = [], bl = [], idx = [];
-  for (let b = 0; b < BL; b++) {
-    const o = pos.length / 3;
-    for (const t of [0, 0.45, 0.8]) for (const sd of [-1, 1]) { pos.push(0, 0, 0); bl.push(b, t, sd); }
-    pos.push(0, 0, 0); bl.push(b, 1, 0);
-    idx.push(o, o + 1, o + 3, o, o + 3, o + 2, o + 2, o + 3, o + 5, o + 2, o + 5, o + 4, o + 4, o + 5, o + 6);
-  }
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('aBlade', new THREE.Float32BufferAttribute(bl, 3));
-  geo.setIndex(idx);
-  const cells = new Float32Array(N * N * 2);
-  for (let i = 0, k = 0; i < N; i++) for (let j = 0; j < N; j++) { cells[k++] = (i - N / 2) * GRASS_SPACING; cells[k++] = (j - N / 2) * GRASS_SPACING; }
-  geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 2));
-  geo.instanceCount = N * N;
-  const u = {
-    uOrigin: { value: new THREE.Vector2() }, uCam: { value: new THREE.Vector3() }, uR: { value: GRASS_R }, uSpacing: { value: GRASS_SPACING },
-    uTime: waterTime, uWind: { value: new THREE.Vector3(0, 0, 1) }, uBall: { value: new THREE.Vector3(0, -999, 0) },
-    uHeight: { value: null }, uHgrid: { value: new THREE.Vector4() }, uMap: { value: null }, uLen: { value: null },
-    uMapRect: { value: new THREE.Vector4() },
-  };
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = `
-      attribute vec3 aBlade; attribute vec2 aCell;
-      uniform vec2 uOrigin; uniform vec3 uCam, uWind, uBall; uniform vec4 uHgrid; uniform float uR, uSpacing, uTime;
-      uniform sampler2D uHeight, uMap, uLen; uniform vec4 uMapRect;
-      varying vec3 vGrassCol; varying float vGrassT;
-      float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float hf(ivec2 i) { return texelFetch(uHeight, i, 0).r; }
-      // terrain height, interpolated over the same two triangles per cell as the terrain mesh
-      float terrainH(vec2 p) {
-        ivec2 sz = textureSize(uHeight, 0);
-        vec2 g = clamp((p - uHgrid.xy) / uHgrid.zw, vec2(0.0), vec2(sz - 1) - 0.001);
-        ivec2 i = ivec2(floor(g)); vec2 f = g - vec2(i);
-        float a = hf(i), b = hf(i + ivec2(0, 1)), c = hf(i + ivec2(1, 1)), d = hf(i + ivec2(1, 0));
-        return f.x + f.y <= 1.0 ? a + (d - a) * f.x + (b - a) * f.y : c + (b - c) * (1.0 - f.x) + (d - c) * (1.0 - f.y);
-      }
-      vec3 grassPos; vec3 grassN;
-    ` + sh.vertexShader.replace('#include <beginnormal_vertex>', `
-      {
-        vec2 cell = uOrigin + aCell;
-        float r1 = gh(cell), r2 = gh(cell + 7.31), r3 = gh(cell + 3.7), bi = aBlade.x;
-        vec2 root = cell + (vec2(r1, r2) - 0.5) * uSpacing;
-        float ang = (r3 + bi * 0.618) * 6.2832;
-        vec2 bdir = vec2(cos(ang), sin(ang)), side = vec2(-bdir.y, bdir.x);
-        root += bdir * gh(cell + bi) * 0.13;
-        vec2 uv = (root - uMapRect.xy) * uMapRect.zw;
-        float len = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? 0.0 : texture2D(uLen, uv).r;
-        float dist = distance(root, uCam.xz);
-        float bh = len * smoothstep(uR, uR * 0.55, dist) * (0.15 + 0.17 * gh(cell + bi * 1.37));
-        bh *= mix(0.25, 1.0, smoothstep(0.1, 0.5, distance(root, uBall.xz)));       // the ball nestles into the grass
-        float t = aBlade.y;
-        float w = 0.016 * (1.0 - t * 0.85) * (0.7 + 0.6 * r1) * (1.0 + dist * 0.035);  // wider far away: no shimmer
-        float gust = sin(uTime * 1.6 - dot(root, uWind.xz) * 0.22 + r1 * 2.0) * 0.5 + 0.5;
-        vec2 bend = bdir * (0.12 + 0.35 * gh(cell + bi * 2.1))
-                  + uWind.xz * (0.08 + uWind.y * 0.05) * (0.35 + 0.65 * gust)
-                  + vec2(sin(uTime * 2.3 + r2 * 20.0), cos(uTime * 1.9 + r1 * 20.0)) * 0.05;
-        float bl = length(bend);
-        grassPos = vec3(root.x, terrainH(root), root.y);
-        grassPos.xz += side * w * aBlade.z + bend * bh * t * t;
-        grassPos.y += bh * t * (1.0 - 0.35 * min(bl, 1.0) * t);
-        if (bh < 0.012) grassPos = vec3(0.0, -1000.0, 0.0);                          // no grass here: degenerate
-        grassN = normalize(vec3(side.x * 0.4 * aBlade.z + bend.x * 0.3, 1.0, side.y * 0.4 * aBlade.z + bend.y * 0.3));
-        vec3 ground = texture2D(uMap, vec2(uv.x, 1.0 - uv.y)).rgb;
-        vGrassCol = ground * mix(0.5, 1.22, t) * (0.88 + 0.24 * r3) + vec3(0.035, 0.03, 0.0) * t * t;
-        vGrassT = t;
-      }
-      vec3 objectNormal = grassN;`).replace('#include <begin_vertex>', 'vec3 transformed = grassPos;');
-    sh.fragmentShader = 'varying vec3 vGrassCol;\nvarying float vGrassT;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= vGrassCol;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal *= faceDirection;   // both sides lit like the front')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGrassCol * vGrassT * 0.12;   // light through the blade tips');
-  };
-  const mesh = new THREE.Mesh(geo, m);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  return { mesh, u, heightTex: null, lenTex: null };
-})();
-/** Point the grass at a new hole: terrain height grid, ground colour texture and grass-length map. */
-function setGrassHole(gp, nx, nz, x0, z0, sx, sz, map, lenData, cw, ch, b, ppm) {
-  const hd = new Float32Array(nx * nz);
-  for (let i = 0; i < gp.count; i++) hd[i] = gp.getY(i);                 // PlaneGeometry: rows along +z, columns along +x
-  grass.heightTex?.dispose(); grass.lenTex?.dispose();
-  grass.heightTex = new THREE.DataTexture(hd, nx, nz, THREE.RedFormat, THREE.FloatType);
-  grass.heightTex.needsUpdate = true;
-  grass.lenTex = new THREE.DataTexture(lenData, cw, ch, THREE.RedFormat, THREE.UnsignedByteType);
-  grass.lenTex.unpackAlignment = 1;
-  grass.lenTex.magFilter = grass.lenTex.minFilter = THREE.LinearFilter;
-  grass.lenTex.needsUpdate = true;
-  const u = grass.u;
-  u.uHeight.value = grass.heightTex; u.uLen.value = grass.lenTex; u.uMap.value = map;
-  u.uHgrid.value.set(x0, z0, sx, sz);
-  u.uMapRect.value.set(b.minX, b.minZ, ppm / cw, ppm / ch);
-}
-applyGfx();
-function updateGrass() {
-  if (!grass.mesh.visible) return;
-  const u = grass.u;
-  const fx = camLook.x - camera.position.x, fz = camLook.z - camera.position.z, fl = Math.hypot(fx, fz) || 1;
-  const cx = camera.position.x + fx / fl * GRASS_R * 0.55, cz = camera.position.z + fz / fl * GRASS_R * 0.55;
-  u.uOrigin.value.set(Math.round(cx / GRASS_SPACING) * GRASS_SPACING, Math.round(cz / GRASS_SPACING) * GRASS_SPACING);
-  u.uCam.value.copy(camera.position);
+// =====================================================================  wind sway
+const windU = { value: new THREE.Vector3(0, 0, 1) };   // (dir.x, speed, dir.z) for swaying foliage
+function updateWind() {
   const ws = G.wind.speed || 0;
-  u.uWind.value.set(ws ? G.wind.x / ws : 0, ws, ws ? G.wind.z / ws : 1);
-  const ball = G.cur?.ball?.position;
-  if (ball) u.uBall.value.copy(ball); else u.uBall.value.set(0, -999, 0);
+  windU.value.set(ws ? G.wind.x / ws : 0, ws, ws ? G.wind.z / ws : 1);
 }
 
 // =====================================================================  tree models
@@ -572,7 +365,7 @@ const palmGeo = (() => {
 /** Make an instanced foliage material sway in the wind (more at the top). */
 function swaying(m, amp, tips = false) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = waterTime; sh.uniforms.uWind = grass.u.uWind;
+    sh.uniforms.uTime = waterTime; sh.uniforms.uWind = windU;
     sh.vertexShader = 'uniform float uTime; uniform vec3 uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec3 ip = instanceMatrix[3].xyz;
@@ -1406,11 +1199,6 @@ function buildHole(h) {
   canvas.width = cw; canvas.height = ch;
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(cw, ch);
-  const lenData = new Uint8Array(cw * ch);                    // grass length per pixel (0..255)
-  const desert = h.theme === 'desert';
-  // no grass blades poking through props (balloons float, torii/arch/walls are open or thin enough)
-  const footprints = (h.propsW || []).filter(q => !['balloon', 'torii', 'arch', 'ruins', 'skilift', 'wall', 'lollipop', 'candycane', 'donut',
-    'mayaarch', 'ballcourt', 'macaw'].includes(q.k)).map(q => ({ x: q.x, z: q.z, r: q.R * 0.85 }));
   let k = 0;
   for (let py = 0; py < ch; py++) {
     const z = b.minZ + (py + 0.5) / ppm;
@@ -1422,10 +1210,6 @@ function buildHole(h) {
       if (s === 'fairway' || s === 'tee') n += (Math.floor((z + x * 0.15) / 8) % 2 ? 9 : -3);
       else if (s === 'green') n += (Math.floor((x - z * 0.3) / 2.5) % 2 ? 7 : 0);
       else if (s === 'rough' || s === 'ob' || s === 'waste') n += Math.sin(x * 0.21) * Math.cos(z * 0.17) * 8;
-      let gl = grassLen(h, s);
-      if (gl) for (const q of footprints) if (Math.abs(x - q.x) < q.r && Math.abs(z - q.z) < q.r && Math.hypot(x - q.x, z - q.z) < q.r) { gl = 0; break; }
-      if (desert && gl && gl < 0.5) gl = ((Math.sin(Math.floor(x * 0.8) * 12.9898 + Math.floor(z * 0.8) * 78.233) * 43758.5453) % 1 + 1) % 1 > 0.78 ? 0.5 : 0;
-      lenData[k >> 2] = Math.round(gl * 255);
       img.data[k++] = c[0] + n; img.data[k++] = c[1] + n; img.data[k++] = c[2] + n * 0.6; img.data[k++] = 255;
     }
   }
@@ -1440,7 +1224,6 @@ function buildHole(h) {
   const gp = geo.attributes.position;
   for (let i = 0; i < gp.count; i++) gp.setY(i, heightAt(h, gp.getX(i) + cx0, gp.getZ(i) + cz0, true));
   geo.computeVertexNormals();
-  setGrassHole(gp, segX + 1, segZ + 1, b.minX, b.minZ, W / segX, D / segZ, tex, lenData, cw, ch, b, ppm);
   const courseMat = mat(0xffffff, { map: tex, roughness: 0.95 });
   // Cut the cup hole out of the ground so the cup is a real depression.
   courseMat.onBeforeCompile = (sh) => {
@@ -1448,24 +1231,8 @@ function buildHole(h) {
     sh.uniforms.uCupR = { value: CUP_R };
     sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.uniforms.uHQ = terrainFx.hq;
-    // High quality: large-scale colour variation (patchy, sun-dried areas) and micro bumps in the lighting.
-    sh.fragmentShader = 'uniform vec2 uCup;\nuniform float uCupR, uHQ;\nvarying vec3 vWPos;\n' + GLSL_NOISE + sh.fragmentShader.replace('void main() {',
-      'void main() {\n  if (distance(vWPos.xz, uCup) < uCupR) discard;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        if (uHQ > 0.5) {
-          float n1 = fbm(vWPos.xz * 0.035), n2 = noise(vWPos.xz * 0.4), n3 = noise(vWPos.xz * 3.7);
-          diffuseColor.rgb *= 0.84 + 0.26 * n1 + 0.1 * n2 + 0.08 * n3;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.05, 0.78), smoothstep(0.55, 0.75, n1) * 0.5);
-        }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (uHQ > 0.5) {
-          vec2 q = vWPos.xz * 2.2; float e = 0.15;
-          float c0 = noise(q) + 0.5 * noise(q * 2.7);
-          vec2 gd = vec2(noise(q + vec2(e, 0.0)) + 0.5 * noise((q + vec2(e, 0.0)) * 2.7) - c0,
-                         noise(q + vec2(0.0, e)) + 0.5 * noise((q + vec2(0.0, e)) * 2.7) - c0) / e;
-          normal = normalize(normal - (viewMatrix * vec4(gd.x, 0.0, gd.y, 0.0)).xyz * 0.07);
-        }`);
+    sh.fragmentShader = 'uniform vec2 uCup;\nuniform float uCupR;\nvarying vec3 vWPos;\n' + sh.fragmentShader.replace('void main() {',
+      'void main() {\n  if (distance(vWPos.xz, uCup) < uCupR) discard;');
   };
   const course = new THREE.Mesh(geo, courseMat);
   course.position.set(cx0, 0, cz0);
@@ -1757,7 +1524,6 @@ function disposeGolfer(gf) {
  * in the middle of a turn: golfers (solid and faded), balls, markers, aim guides, trail, impact rings,
  * particles and the close-up depth of field.
  */
-const warmRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
 function warmUp() {
   const shown = [];
   const show = (o) => { if (o && !o.visible) { o.visible = true; shown.push(o); } };
@@ -1771,16 +1537,15 @@ function warmUp() {
   const culled = [];
   scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
   try {
-    // Render for real into a tiny half-float target: same program variants as the composer path
-    // (no tone mapping / sRGB output) plus the shadow-map depth pass, which compile() alone misses.
-    renderer.setRenderTarget(warmRT);
+    // Render for real, but only into one screen pixel (overdrawn next frame): the exact program variants
+    // the frame uses, plus the shadow-map depth pass, which compile() alone misses.
+    renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
     renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
     for (const r of G.roster) setGolferLook(r.golfer, false, 0.3);
     renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
     for (const r of G.roster) setGolferLook(r.golfer, (r.golfer.alpha ?? 1) > 0.995, r.golfer.alpha ?? 1);
-    if (HQ) bokeh.render(renderer, warmRT, warmRT);
   } catch (e) { console.warn('warm-up', e); }
-  renderer.setRenderTarget(null);
+  renderer.setScissorTest(false);
   for (const o of culled) o.frustumCulled = true;
   fxMesh.count = fxN;
   scene.remove(rm); ringPool.push(rm);
@@ -2311,7 +2076,7 @@ function snapshot() {
   return {
     type: 'sync', phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
     hole: HOLES.indexOf(G.hole), wind: G.wind, cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
-    padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()],
+    padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()].map(({ key, ...p }) => p),
     roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, scores: r.scores, strokes: r.strokes, holed: r.holed,
       pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible })),
   };
@@ -2452,8 +2217,15 @@ function onServer(m) {
   if (m.type === 'hello') {
     setRoom(m.room);
     viewerIds = m.viewerIds || [];
+    // If the server restarted it has forgotten the room's players while our game still has them: hand
+    // them back (id, name, colour, token key) so each phone reclaims its own place when it reconnects,
+    // instead of being numbered afresh in reconnect order and taking over someone else's ball and score.
+    const back = new Map();
+    for (const p of [...G.players.values(), ...G.roster]) if (p.key && !m.players.some(q => q.id === p.id)) back.set(p.id, p);
+    ws.send(JSON.stringify({ type: 'restore', players: [...back.values()].map(p => ({ id: p.id, name: p.name, color: p.color, key: p.key })) }));
     G.players.clear();
     for (const p of m.players) G.players.set(p.id, p);
+    for (const p of back.values()) G.players.set(p.id, { id: p.id, name: p.name, color: p.color, key: p.key, connected: false });
     music.status = m.spotify || null;
     refreshSpotifyLine();
     refreshLobby();
@@ -2503,7 +2275,7 @@ function hostId() {
 
 function addToRoster(p, late = false) {
   const r = {
-    id: p.id, name: p.name, color: p.color,
+    id: p.id, name: p.name, color: p.color, key: p.key,
     scores: late ? Array(G.holeIdx).fill(null) : [],
     strokes: 0, holed: false, pos: { x: G.hole.tee[0], z: G.hole.tee[1] }, prev: null,
     ...makeBall(p.color), golfer: makeGolfer(p.color),
@@ -3464,8 +3236,11 @@ function updateFaceMeter(now) {
 }
 
 function frame(now) {
+  // handheld screens: 30 fps while nothing fast is moving, never above 60 (120 Hz iPads would double the work)
+  const calm = HANDHELD && G.phase !== 'swing' && G.phase !== 'flight';
+  if (HANDHELD && now - last < (calm ? 31 : 15)) { requestAnimationFrame(frame); return; }
   const rdt = Math.max(0, Math.min(0.05, (now - last) / 1000));   // rAF time can be slightly behind performance.now() on the first frame
-  if (!previewHole) adaptResolution(now - last);
+  if (!previewHole && !calm) adaptResolution(now - last);
   last = now;
   const dt = rdt * timeScale(rdt);            // game time (slow motion after a big strike)
   G.phaseT += dt;
@@ -3499,19 +3274,12 @@ function frame(now) {
   aimRing.rotation.y += dt;
   if (greenGrid) greenGrid.visible = !!G.cur && !G.padHeld && CLUBS[G.clubIdx].putter && ['aim', 'swing', 'flight', 'result'].includes(G.phase);
   updateCamera(dt);
-  updateGrass();
+  updateWind();
   drawMinimap();
   updateMusicProgress(now);
   skyMat.uniforms.time.value = now / 1000;
   waterTime.value = now / 1000;
-  if (HQ) {
-    // close-up drama: shallow depth of field on the cup, stronger vignette
-    bokeh.enabled = drama.on;
-    if (drama.on) bokeh.uniforms.focus.value = camera.position.distanceTo(camLook);
-    grade.uniforms.time.value = now / 1000;
-    grade.uniforms.vignette.value += ((drama.on ? 0.75 : 0.32) - grade.uniforms.vignette.value) * Math.min(1, rdt * 4);
-    composer.render(rdt);
-  } else renderer.render(scene, camera);
+  renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 

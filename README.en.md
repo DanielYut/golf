@@ -215,12 +215,8 @@ The minimap of every hole (tee at the bottom, green at the top):
 - **Doglegs and S-curves**: most par 4s and 5s bend (about 30°–55°), and the inside of each corner is tree-lined out of bounds, so you can't simply cut it.
   The default aim follows the hole round the corner: it goes straight at the pin only when the green is in reach and the line stays clear of the trees.
   Otherwise it aims at the farthest reachable point on the fairway and picks a club that won't run through the corner. Landing zones also avoid water and lava.
-- **Graphics**: a cloudy sky with a sun glow, sky reflections (water, balls and clubs reflect it), rippling water with shore foam, flowing lava,
-  bloom and colour grading. During dramatic close-ups the background blurs (depth of field). Trees sway in the wind.
-  **High** graphics add GPU-generated 3D grass (thick in the rough, short on the fairway, waving in the wind, the ball sits down in it),
-  ambient occlusion (GTAO), a filmic ACES tone curve, sharp 4096 shadows, ground detail and micro-relief lighting, aerial haze,
-  split toning and film grain. If the PC struggles, press **G** on the display
-  to switch between high and low graphics (remembered), or add `?gfx=low` to the URL.
+- **Graphics**: a cloudy sky with a sun glow, sky reflections (water, balls and clubs reflect it), rippling water with shore foam, flowing lava.
+  Trees sway in the wind. There is a single graphics level tuned for smoothness; the render resolution adapts to the PC automatically.
 - **Language**: Traditional Chinese by default. Press **L** on the big screen to switch between Chinese and English; each phone picks its own under Settings → Language (or add `?lang=en` to the URL).
 - **Obstacles and multiple routes**: 54 kinds, 294 in all, 6–11 per hole (windmills, cows, hot-air balloons, desert rock arches,
   lighthouses, ruins, igloos, ice crystals, ski lifts, volcanoes, geysers, pagodas, torii gates, bamboo groves, lollipops, donuts,

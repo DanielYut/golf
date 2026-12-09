@@ -50,7 +50,6 @@
 
     // ---- big screen
     'WIND': '風', 'Calm': '無風',
-    'Graphics: {q}': '畫質：{q}', 'high': '高', 'low': '低',
     'Display opened in another window': '大螢幕已在其他視窗開啟', 'Reload this page to use it here': '重新整理此頁即可在這裡使用',
     '{name} is back': '{name} 回來了',
     "You're in!": '你已加入！',

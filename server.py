@@ -9,6 +9,7 @@ Phones need HTTPS for motion sensors, so a self-signed certificate is created.
 """
 import asyncio
 import datetime
+import hashlib
 import io
 import ipaddress
 import json
@@ -105,10 +106,37 @@ class Hub:
         self.tokens: dict[str, int] = {}
         self.next_id = 1
         self.idle_since = time.monotonic()
+        # Set once the display has told us which players it already has (see "restore"): until then a
+        # phone with a token we don't know may belong to one of them, so it waits instead of taking a new id.
+        self.ready = asyncio.Event()
 
     @staticmethod
     def public(p: dict) -> dict:
-        return {"id": p["id"], "name": p["name"], "color": p["color"], "connected": p["ws"] is not None}
+        return {"id": p["id"], "name": p["name"], "color": p["color"], "connected": p["ws"] is not None,
+                "key": p["key"]}
+
+    def restore(self, players) -> None:
+        """After a server restart the room comes back empty while the display still has its game. It sends
+        its roster (id, name, colour, key); reserve those ids so each phone gets its own place back when it
+        reconnects with its token, and new players can't take them."""
+        for q in players if isinstance(players, list) else ():
+            if not isinstance(q, dict):
+                continue
+            pid, key = q.get("id"), q.get("key")
+            if not isinstance(pid, int) or isinstance(pid, bool) or not 0 < pid < 10_000 or pid in self.players:
+                continue
+            if not isinstance(key, str) or not key or any(p["key"] == key for p in self.players.values()):
+                continue
+            color = q.get("color") if q.get("color") in COLORS else self.free_color()
+            self.players[pid] = {"id": pid, "name": clean_name(q.get("name")), "color": color,
+                                 "token": None, "key": key, "ws": None}
+            self.next_id = max(self.next_id, pid + 1)
+        self.ready.set()
+
+    def claim(self, token: str):
+        """A reserved (restored) player whose key matches this token, or None."""
+        key = token_key(token)
+        return next((p for p in self.players.values() if p["token"] is None and p["key"] == key), None)
 
     async def send(self, ws, msg: dict):
         await ws_send(ws, msg)
@@ -192,6 +220,11 @@ class Rooms:
                 del self.rooms[code]
 
 
+def token_key(token: str) -> str:
+    """A one-way id for a player's token: the display keeps it to recognise them after a server restart."""
+    return hashlib.sha256(token.encode()).hexdigest()[:20]
+
+
 def clean_code(raw) -> str:
     return "".join(ch for ch in str(raw or "") if ch.isascii() and ch.isalnum())[:8].upper()
 
@@ -249,6 +282,8 @@ async def ws_handler(request: web.Request):
                     await hub.to_viewers(data.get("msg", {}), skip=set(skip) if isinstance(skip, list) else ())
                 elif kind == "rtc":
                     await hub.to_peer(data.get("to"), {"type": "rtc", "data": data.get("data")})
+                elif kind == "restore":
+                    hub.restore(data.get("players"))
         finally:
             hub.displays.discard(ws)
             if not hub.displays:
@@ -299,7 +334,17 @@ async def ws_handler(request: web.Request):
                 if data.get("type") != "join":
                     continue
                 token = data.get("token")
-                pid = hub.tokens.get(token) if isinstance(token, str) else None
+                if not isinstance(token, str) or len(token) > 64:
+                    token = None
+                if token and token not in hub.tokens and not hub.ready.is_set():
+                    try:   # the display may be about to restore this player after a server restart
+                        await asyncio.wait_for(hub.ready.wait(), 4)
+                    except asyncio.TimeoutError:
+                        pass
+                pid = hub.tokens.get(token) if token else None
+                if pid is None and token and (claimed := hub.claim(token)):
+                    claimed["token"] = token
+                    hub.tokens[token] = pid = claimed["id"]
                 if pid is not None:
                     player = hub.players[pid]
                     old = player["ws"]
@@ -314,7 +359,7 @@ async def ws_handler(request: web.Request):
                         break
                     token = secrets.token_urlsafe(16)
                     player = {"id": hub.next_id, "name": clean_name(data.get("name")),
-                              "color": hub.free_color(), "token": token, "ws": None}
+                              "color": hub.free_color(), "token": token, "key": token_key(token), "ws": None}
                     hub.next_id += 1
                     hub.players[player["id"]] = player
                     hub.tokens[token] = player["id"]
