@@ -2401,7 +2401,7 @@ function showModePick(err = '') {
   $('modePick').classList.add('on');
   $('pickErr').textContent = err;
   refreshOnline();
-  setTimeout(() => $('roomCode').focus(), 50);
+  document.activeElement?.blur?.();   // nothing starts out in typing mode; the room box is focused only when tapped
 }
 function startMode(mode) {
   MODE = mode;
