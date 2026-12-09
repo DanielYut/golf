@@ -212,7 +212,7 @@ export const HOLES = [
     bunkers: [[12, 160, 5], [-8, 186, 5]],
     water: [{ c: [-28, 138], rx: 15, rz: 12 }],
     // boulders on the slope below the peak
-    props: [{ k: 'cairn', s: 40, off: 10 }, { k: 'cairn', s: 140, off: 12 }, { k: 'skilift', s: 110, off: -34 }, { k: 'cairn', s: 60, off: 22 }, { k: 'boulder', s: 70, off: -4 }, { k: 'rock', s: 98, off: 14, size: 1.3 }, { k: 'rock', s: 88, off: -22 }, { k: 'boulder', s: 120, off: 24, size: 0.8 }],
+    props: [{ k: 'cairn', s: 40, off: 10 }, { k: 'cairn', s: 140, off: 12 }, { k: 'skilift', s: 110, off: -42 }, { k: 'cairn', s: 60, off: 22 }, { k: 'boulder', s: 70, off: -4 }, { k: 'rock', s: 98, off: 14, size: 1.3 }, { k: 'rock', s: 88, off: -22 }, { k: 'boulder', s: 120, off: 24, size: 0.8 }],
     seed: 79,
     // tee on a peak ~20 m above the green: the ball hangs in the air and plays shorter
     terrain: { amp: 2.5, rise: -12, teeLift: 8, greenLift: 0.6, greenSlope: [0.015, 0.02] },
@@ -324,7 +324,7 @@ export const HOLES = [
     bunkers: [[-22, 205, 7], [22, 215, 7], [-38, 318, 5], [-78, 292, 5]],
     water: [{ c: [-40, 150], rx: 22, rz: 40 }],
     // an igloo village inside the corner, a boulder in the fairway
-    props: [{ k: 'crystal', s: 100, off: -18 }, { k: 'skilift', s: 60, off: 24 }, { k: 'skilift', s: 262, off: -30 }, { k: 'crystal', s: 282, off: 14 }, { k: 'snowman', s: 90, off: 16 }, { k: 'igloo', s: 176, off: 30 }, { k: 'igloo', s: 196, off: 42, size: 0.8 }, { k: 'boulder', s: 222, off: -8 },
+    props: [{ k: 'crystal', s: 100, off: -18 }, { k: 'skilift', s: 60, off: 24 }, { k: 'skilift', s: 284, off: -30 }, { k: 'crystal', s: 282, off: 14 }, { k: 'snowman', s: 90, off: 16 }, { k: 'igloo', s: 176, off: 30 }, { k: 'igloo', s: 196, off: 42, size: 0.8 }, { k: 'boulder', s: 222, off: -8 },
             { k: 'snowman', s: 150, off: -18 }],
     routes: [{ pts: [[120, 6], [180, 56], [250, 46]], fw: 14 }],
     seed: 109,
@@ -341,7 +341,7 @@ export const HOLES = [
     // a frozen lake along the right: risky shortcut, the ball can slide a long way
     water: [{ c: [62, 270], rx: 34, rz: 95, kind: 'ice' }, { c: [12, 440], rx: 12, rz: 9 }],
     // an igloo splits the first landing zone; the frozen lake is the shortcut
-    props: [{ k: 'crystal', s: 100, off: -16 }, { k: 'skilift', s: 300, off: -44 }, { k: 'snowman', s: 420, off: 14 }, { k: 'balloon', s: 282, off: 20 }, { k: 'crystal', s: 196, off: 18 }, { k: 'igloo', s: 140, off: 0, size: 1.1 }, { k: 'boulder', s: 360, off: 12 }, { k: 'snowman', s: 250, off: -14 }],
+    props: [{ k: 'crystal', s: 100, off: -16 }, { k: 'skilift', s: 300, off: -54 }, { k: 'snowman', s: 420, off: 14 }, { k: 'balloon', s: 282, off: 20 }, { k: 'crystal', s: 196, off: 18 }, { k: 'igloo', s: 140, off: 0, size: 1.1 }, { k: 'boulder', s: 360, off: 12 }, { k: 'snowman', s: 250, off: -14 }],
     routes: [{ pts: [[200, -8], [270, -40], [360, -30]], fw: 14 }],
     seed: 113,
     terrain: { amp: 1.6, rise: 3, greenLift: 0.7, greenSlope: [-0.015, 0.012], tier: { n: [1, 0.5], h: 0.3 } },
@@ -715,6 +715,7 @@ function gableBoxes(hl, hw, y0, hgt, ridge, n = 3) {
 function discBoxes(r, y, t) {
   return [0.45, 0.8, 0.97].map(f => ({ t: 'box', hx: r * f, hz: t, y0: y - r * Math.sqrt(1 - f * f) - 0.05, y1: y + r * Math.sqrt(1 - f * f) + 0.05 }));
 }
+export const LIFT_SPAN = 40;   // metres between chairlift towers
 export const PROP_KINDS = {
   rock:      { prims: [{ t: 'dome', r: 2.4, h: 1.8 }] },
   boulder:   { prims: [{ t: 'dome', r: 4.2, h: 3.6 }, { t: 'dome', x: 3.4, z: 1.6, r: 2.2, h: 1.6 }] },
@@ -762,7 +763,11 @@ export const PROP_KINDS = {
                        { t: 'box', x: 0.37, z: -2.98, ry: 0.4, hx: 1.6, hz: 0.85, y0: 0, y1: 1.65 }] },     // + the fallen column
   // winter
   crystal:   { prims: [{ t: 'cone', r0: 1.6, r1: 0.1, h: 6.5 }, { t: 'cone', x: 1.6, z: 0.5, r0: 0.9, r1: 0.1, h: 3.6 }, { t: 'cone', x: -1.1, z: 0.7, r0: 0.7, r1: 0.1, h: 2.8 }] },
-  skilift:   { prims: [{ t: 'cone', r0: 0.45, r1: 0.35, h: 13 }, { t: 'box', hx: 2.5, hz: 0.25, y0: 12.8, y1: 13.2 }] },
+  // a chairlift line along the hole: three towers, each standing on its own ground; trees are kept out
+  // of the strip under the cables (`line`: its half length) and only the middle tower counts for its size
+  skilift:   { line: 46, prims: [-LIFT_SPAN, 0, LIFT_SPAN].flatMap(z => [
+                 { t: 'cone', z, r0: 0.45, r1: 0.35, h: 12, ground: true, far: z !== 0 },
+                 { t: 'box', z, hx: 2.6, hz: 0.25, y0: 11.6, y1: 12, ground: true, far: z !== 0 }]) },
   // volcano
   geyser:    { prims: [{ t: 'dome', r: 2.4, h: 1.2 }] },
   lavarock:  { prims: [{ t: 'dome', r: 3.2, h: 2.6 }] },
@@ -813,7 +818,7 @@ export const PROP_KINDS = {
 };
 // bounding radius and top of each kind (for aiming and tree placement)
 for (const K of Object.values(PROP_KINDS)) {
-  K.R = Math.max(...K.prims.map(q => Math.hypot(q.x || 0, q.z || 0) + (q.t === 'box' ? Math.hypot(q.hx, q.hz) : q.r ?? Math.max(q.r0, q.r1))));
+  K.R = Math.max(...K.prims.filter(q => !q.far).map(q => Math.hypot(q.x || 0, q.z || 0) + (q.t === 'box' ? Math.hypot(q.hx, q.hz) : q.r ?? Math.max(q.r0, q.r1))));
   K.H = Math.max(...K.prims.map(q => q.t === 'sph' ? q.y + q.r : q.h ?? q.y1));
   // floating things (balloons) leave room underneath: aiming only cares about the band they occupy
   K.low = Math.min(...K.prims.map(q => q.t === 'sph' ? q.y - q.r : q.y0 ?? 0));
@@ -861,11 +866,13 @@ export function obstaclesOf(h) {
     for (const P of PROP_KINDS[q.k].prims) {
       // local (x across, z along) -> world: along = (sin yaw, cos yaw), across = (cos yaw, -sin yaw)
       const lx = (P.x || 0) * k, lz = (P.z || 0) * k;
-      const o = { t: P.t, x: q.x + lx * c + lz * sn, z: q.z - lx * sn + lz * c, y0: q.y + (P.y0 ?? 0) * k, yaw: q.yaw + (P.ry ?? 0) };
+      const ox = q.x + lx * c + lz * sn, oz = q.z - lx * sn + lz * c;
+      const base = P.ground ? heightAt(h, ox, oz) - 0.15 : q.y;      // a part standing on its own patch of ground
+      const o = { t: P.t, x: ox, z: oz, y0: base + (P.y0 ?? 0) * k, yaw: q.yaw + (P.ry ?? 0) };
       if (P.t === 'dome') Object.assign(o, { r: P.r * k, h: P.h * k });
-      else if (P.t === 'sph') Object.assign(o, { r: P.r * k, y0: q.y + P.y * k });
-      else if (P.t === 'cone') Object.assign(o, { r0: P.r0 * k, r1: P.r1 * k, y1: q.y + P.h * k });
-      else Object.assign(o, { hx: P.hx * k, hz: P.hz * k, y1: q.y + P.y1 * k });
+      else if (P.t === 'sph') Object.assign(o, { r: P.r * k, y0: base + P.y * k });
+      else if (P.t === 'cone') Object.assign(o, { r0: P.r0 * k, r1: P.r1 * k, y1: base + P.h * k });
+      else Object.assign(o, { hx: P.hx * k, hz: P.hz * k, y1: base + P.y1 * k });
       prims.push(o);
     }
   }
@@ -1154,6 +1161,12 @@ export function makeTrees(h) {
     if (!ok) continue;
     if (h.fairways.some(f => distToPath(x, z, f.path) < f.width / 2 + 6)) continue;
     if ((h.propsW || []).some(q => Math.hypot(q.x - x, q.z - z) < q.R + 4)) continue;
+    if ((h.propsW || []).some(q => {                       // the cleared strip under a chairlift
+      const L = PROP_KINDS[q.k].line;
+      if (!L) return false;
+      const dx = x - q.x, dz = z - q.z, c = Math.cos(q.yaw), sn = Math.sin(q.yaw);
+      return Math.abs(dx * sn + dz * c) < L * q.size && Math.abs(dx * c - dz * sn) < 7 * q.size;
+    })) continue;
     if (trees.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
     const t = { x, z, y: heightAt(h, x, z), r: 1.6 + rnd() * 1.4, h: 7 + rnd() * 7, kind: 0 };
     let u = rnd(); while (t.kind < 3 && u >= kinds[t.kind]) u -= kinds[t.kind++];

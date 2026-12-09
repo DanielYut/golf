@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor,
-  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf,
+  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN,
 } from './course.js';
 
 const $ = (id) => document.getElementById(id);
@@ -725,20 +725,65 @@ const PROP_BUILD = {
     }
   },
   skilift(g, q, h, seed) {
-    const steel = mat(0x8a929a, { metalness: 0.6, roughness: 0.4 });
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 13, 12).translate(0, 6.5, 0), steel));
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(5, 0.35, 0.5).translate(0, 13, 0), steel));
-    for (const x of [-2.3, 2.3]) {
-      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 14).rotateX(Math.PI / 2).translate(x, 12.6, 0), mat(0x2a2a2e)));
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 120, 4).rotateX(Math.PI / 2).translate(x, 12.3, 0), mat(0x2a2a2e));
-      g.add(cable);
+    // A chairlift line along the hole: three towers on their own ground, cables sagging between them and
+    // looping round a bull wheel on each end tower, chairs going up one side and down the other.
+    const k = q.size, c = Math.cos(q.yaw), sn = Math.sin(q.yaw), W = 2.3, SAG = 1.2;
+    const ground = (lx, lz) => (heightAt(h, q.x + (lx * c + lz * sn) * k, q.z + (-lx * sn + lz * c) * k) - q.y) / k;
+    const Z = [-LIFT_SPAN, 0, LIFT_SPAN];
+    // tower tops 11 m up, raised where needed so the cables keep 5 m over the snow between towers
+    const top = Z.map(z => Math.max(ground(-W, z), ground(0, z), ground(W, z)) + 11);
+    const cableY = (z) => {                                // cable height at z (between the end towers)
+      const i = Math.min(Z.length - 2, Math.max(0, Math.floor((z - Z[0]) / LIFT_SPAN))), t = (z - Z[i]) / LIFT_SPAN;
+      return top[i] + (top[i + 1] - top[i]) * t - SAG * 4 * t * (1 - t) - 0.3;
+    };
+    for (let i = 0; i < Z.length - 1; i++) {
+      let need = 0;
+      for (let s = 1; s < 12; s++) {
+        const z = Z[i] + LIFT_SPAN * s / 12;
+        need = Math.max(need, Math.max(ground(-W, z), ground(W, z)) + 5 - cableY(z));
+      }
+      if (need > 0) { top[i] += need; top[i + 1] += need; }
     }
-    const chair = new THREE.Group();
-    chair.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.06).translate(0, -1.1, 0), steel));
-    chair.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.6).translate(0, -2.2, 0), mat(0xc8302a)));
-    chair.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 0.1).translate(0, -1.9, -0.3), mat(0xc8302a)));
-    g.add(chair);
-    propAnim.push((dt, now) => { const t = ((now / 16000 + seed) % 1) * 120 - 60; chair.position.set(2.3, 12.3, t); });
+    const steel = mat(0x8a929a, { metalness: 0.6, roughness: 0.4 }), dark = mat(0x2a2a2e);
+    Z.forEach((z, i) => {
+      const y0 = ground(0, z) - 0.4, hgt = top[i] - y0;
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, hgt, 10).translate(0, y0 + hgt / 2, z), steel));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 0.6, 0.35, 0.45).translate(0, top[i], z), steel));
+      if (i === 0 || i === Z.length - 1) {                 // end tower: the bull wheel the cable turns round
+        g.add(new THREE.Mesh(new THREE.CylinderGeometry(W, W, 0.3, 28).translate(0, top[i] - 0.3, z), dark));
+      } else {
+        for (const x of [-W, W]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 12).rotateX(Math.PI / 2).translate(x, top[i] - 0.25, z), dark));
+      }
+    });
+    // the cable loop: up the +x side, round the far wheel, down the -x side, round the near wheel
+    const z0 = Z[0], z1 = Z[Z.length - 1], L = z1 - z0, arc = Math.PI * W, loop = 2 * L + 2 * arc;
+    const at = (u) => {                                    // point and heading on the loop, u in metres
+      u = ((u % loop) + loop) % loop;
+      if (u < L) return { x: W, z: z0 + u, yaw: 0 };
+      if ((u -= L) < arc) { const a = u / W; return { x: W * Math.cos(a), z: z1 + W * Math.sin(a), yaw: -a }; }
+      if ((u -= arc) < L) return { x: -W, z: z1 - u, yaw: Math.PI };
+      u -= L; const a = u / W; return { x: -W * Math.cos(a), z: z0 - W * Math.sin(a), yaw: Math.PI - a };
+    };
+    const pts = [];
+    for (let s = 0; s <= 160; s++) { const p = at(loop * s / 160); pts.push(new THREE.Vector3(p.x, cableY(Math.max(z0, Math.min(z1, p.z))), p.z)); }
+    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x2a2a2e })));
+    // chairs: one shared set of shapes, spaced evenly round the loop
+    const hanger = new THREE.BoxGeometry(0.07, 2.2, 0.07).translate(0, -1.1, 0), seatG = new THREE.BoxGeometry(1.6, 0.12, 0.6).translate(0, -2.2, 0.1);
+    const backG = new THREE.BoxGeometry(1.6, 0.6, 0.1).translate(0, -1.9, -0.2), red = mat(0xc8302a);
+    const chairs = Array.from({ length: 8 }, () => {
+      const ch = new THREE.Group();
+      ch.add(new THREE.Mesh(hanger, steel), new THREE.Mesh(seatG, red), new THREE.Mesh(backG, red));
+      g.add(ch); return ch;
+    });
+    const period = 70;                                     // seconds for a chair to go round once
+    propAnim.push((dt, now) => {
+      const base = (now / 1000 / period + seed) * loop;
+      chairs.forEach((ch, i) => {
+        const p = at(base + i * loop / chairs.length);
+        ch.position.set(p.x, cableY(Math.max(z0, Math.min(z1, p.z))), p.z);
+        ch.rotation.y = p.yaw;
+      });
+    });
   },
   // ---- volcano
   geyser(g, q, h, seed) {
@@ -3526,7 +3571,7 @@ function updateCamera(dt) {
       if (pv === 'prop') {                                       // dev: close-up of prop number &p=
         const q = h.propsW?.[+PREVIEW.get('p') || 0];
         if (q) {
-          const d = Math.max(9, q.R * 2.6), mid = q.k === 'balloon' ? 21 : Math.min(q.H, 16) * 0.45;
+          const d = q.k === 'skilift' ? LIFT_SPAN * 2.2 : Math.max(9, q.R * 2.6), mid = q.k === 'balloon' ? 21 : Math.min(q.H, 16) * 0.45;
           tPos.set(q.x - Math.sin(q.yaw - 0.6) * d, q.y + mid + d * 0.35, q.z - Math.cos(q.yaw - 0.6) * d);
           tLook.set(q.x, q.y + mid, q.z); k = 50; break;
         }
