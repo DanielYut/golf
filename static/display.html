@@ -134,17 +134,26 @@
   #roomLine small { display: block; font-size: 16px; opacity: .8; margin-top: 4px; line-height: 1.5; }
   #modePick .card { padding-top: 28px; }           /* no back arrow here */
   .modes { display: flex; flex-direction: column; gap: 14px; width: 100%; }
-  .mode { width: 100%; box-sizing: border-box; border: 0; border-radius: 16px; padding: 18px 18px; cursor: pointer; text-align: left;
-          background: #1d6b34; color: #fff; font: inherit; box-shadow: 0 4px 0 #134a23; }
-  .mode:hover { filter: brightness(1.1); }
+  /* same glass and mint as the lobby panel */
+  .mode { width: 100%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.2); border-radius: 16px; padding: 18px 18px;
+          cursor: pointer; text-align: left; background: rgba(255,255,255,.08); color: #fff; font: inherit;
+          transition: background .15s, border-color .15s, transform .1s; }
+  .mode:hover { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.4); }
+  .mode:active { transform: scale(.98); }
   .mode b { display: block; font-size: 24px; margin-bottom: 6px; }
-  .mode span { font-size: 15px; opacity: .9; line-height: 1.45; }
-  .mode.alt { background: #2c5aa0; box-shadow: 0 4px 0 #1d3d6e; }
+  .mode span { font-size: 15px; opacity: .8; line-height: 1.45; }
+  .mode:not(.alt) { border-color: rgba(159,240,180,.6); background: rgba(159,240,180,.12); }
+  .mode:not(.alt) b { color: #9ff0b4; }
+  .mode:not(.alt):hover { background: rgba(159,240,180,.2); border-color: #9ff0b4; }
   .joinRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; font-size: 16px; width: 100%; }
   .joinRow span { width: 100%; text-align: center; opacity: .85; }
   .joinRow input { flex: 1; min-width: 0; font: inherit; font-size: 24px; font-weight: 800; letter-spacing: 3px; text-align: center;
-                   padding: 8px 10px; border: 2px solid rgba(255,255,255,.35); border-radius: 12px; background: rgba(255,255,255,.92); color: #17351f; }
-  .joinRow button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 18px; background: #2c5aa0; color: #fff; cursor: pointer; }
+                   padding: 8px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; background: rgba(0,0,0,.22); color: #fff;
+                   outline: none; transition: border-color .15s, background .15s; }
+  .joinRow input:focus { border-color: #9ff0b4; background: rgba(0,0,0,.3); }
+  .joinRow button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 20px; background: #9ff0b4; color: #12391f;
+                    cursor: pointer; transition: filter .15s; }
+  .joinRow button:hover { filter: brightness(1.08); }
   #pickErr { margin: 0; color: #ff9a8c; font-weight: 700; text-align: center; }
   #pickErr:empty { display: none; }
   .online { margin: 0; font-size: 15px; opacity: .75; }
