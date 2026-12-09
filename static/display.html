@@ -57,14 +57,14 @@
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
   .overlay.on { display: flex; }
   .card { background: rgba(255,255,255,.95); color: #17351f; border-radius: 24px; padding: 28px 36px; box-shadow: 0 10px 40px rgba(0,0,0,.4); max-width: 92vw; }
-  /* lobby: a glass side panel on the left, the chosen course flying by behind it */
-  #lobby { justify-content: flex-start; align-items: center; padding: 24px;
+  /* start screen and lobby: a glass side panel on the left, the course flying by behind it */
+  #lobby, #modePick { justify-content: flex-start; align-items: center; padding: 24px;
            background: linear-gradient(90deg, rgba(0,0,0,.38), rgba(0,0,0,.12) 34%, rgba(0,0,0,0) 52%); }
-  #lobby .card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  #lobby .card, #modePick .card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
                  gap: 16px; width: 380px; padding: 58px 26px 22px; overflow-y: auto; max-height: calc(100vh - 48px); box-sizing: border-box;
                  background: rgba(12, 34, 22, .6); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
                  border: 1px solid rgba(255,255,255,.14); }
-  #lobby h1 { margin: 0; font-size: 30px; text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  #lobby h1, #modePick h1 { margin: 0; font-size: 30px; text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.35); }
   #homeBtn { position: absolute; left: 12px; top: 12px; width: 42px; height: 42px; border: 0; border-radius: 50%;
     background: rgba(255,255,255,.14); color: inherit; font: 700 22px/42px system-ui, sans-serif; cursor: pointer; }
   #homeBtn:hover { background: rgba(255,255,255,.26); }
@@ -76,14 +76,14 @@
   #qr { width: 210px; height: 210px; background: #fff; border-radius: 12px; padding: 6px; image-rendering: pixelated; }
   @media (max-height: 780px) {                 /* short screens (720p): everything still fits without scrolling */
     #lobby .card { gap: 10px; padding-top: 54px; }
-    #lobby h1 { font-size: 26px; }
+    #lobby h1, #modePick h1 { font-size: 26px; }
     #qr { width: 170px; height: 170px; }
     #roomLine .num { font-size: 30px; }
     .slot { padding: 6px 12px; }
   }
   @media (max-width: 600px) {                  /* a phone held upright as a viewer screen */
-    #lobby { justify-content: center; padding: 12px; }
-    #lobby .card { width: 100%; }
+    #lobby, #modePick { justify-content: center; padding: 12px; }
+    #lobby .card, #modePick .card { width: 100%; }
   }
   #joinUrl { font-family: ui-monospace, Consolas, monospace; font-size: 18px; background: #e8f3ea; padding: 6px 10px; border-radius: 8px; display: inline-block; }
   #slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
@@ -123,20 +123,21 @@
   #roomLine:empty { display: none; }
   #roomLine .num { font-size: 36px; font-weight: 900; letter-spacing: 4px; color: #9ff0b4; }
   #roomLine small { display: block; font-size: 16px; opacity: .8; margin-top: 4px; line-height: 1.5; }
-  #modePick .card { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 30px 40px 28px; }
-  #modePick h1 { margin: 0; font-size: 46px; }
-  .modes { display: flex; gap: 20px; }
-  .mode { width: 300px; border: 0; border-radius: 18px; padding: 22px 20px; cursor: pointer; text-align: left;
+  #modePick .card { padding-top: 28px; }           /* no back arrow here */
+  .modes { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+  .mode { width: 100%; box-sizing: border-box; border: 0; border-radius: 16px; padding: 18px 18px; cursor: pointer; text-align: left;
           background: #1d6b34; color: #fff; font: inherit; box-shadow: 0 4px 0 #134a23; }
   .mode:hover { filter: brightness(1.1); }
-  .mode b { display: block; font-size: 28px; margin-bottom: 8px; }
-  .mode span { font-size: 16px; opacity: .9; line-height: 1.45; }
+  .mode b { display: block; font-size: 24px; margin-bottom: 6px; }
+  .mode span { font-size: 15px; opacity: .9; line-height: 1.45; }
   .mode.alt { background: #2c5aa0; box-shadow: 0 4px 0 #1d3d6e; }
-  .joinRow { display: flex; gap: 10px; align-items: center; font-size: 18px; }
-  .joinRow input { width: 150px; font: inherit; font-size: 24px; font-weight: 800; letter-spacing: 3px; text-align: center;
-                   padding: 8px 10px; border: 2px solid #9bbfa4; border-radius: 12px; }
+  .joinRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; font-size: 16px; width: 100%; }
+  .joinRow span { width: 100%; text-align: center; opacity: .85; }
+  .joinRow input { flex: 1; min-width: 0; font: inherit; font-size: 24px; font-weight: 800; letter-spacing: 3px; text-align: center;
+                   padding: 8px 10px; border: 2px solid rgba(255,255,255,.35); border-radius: 12px; background: rgba(255,255,255,.92); color: #17351f; }
   .joinRow button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 18px; background: #2c5aa0; color: #fff; cursor: pointer; }
-  #pickErr { margin: 0; color: #c0392b; font-weight: 700; min-height: 1em; }
+  #pickErr { margin: 0; color: #ff9a8c; font-weight: 700; text-align: center; }
+  #pickErr:empty { display: none; }
   .online { margin: 0; font-size: 15px; opacity: .75; }
   .online:empty { display: none; }
   #spLine:empty { display: none; }
