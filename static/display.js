@@ -1164,6 +1164,58 @@ Object.assign(PROP_BUILD, {
   },
 });
 
+// ---- see-through scenery: trees and props between the camera and the player (or the ball in flight)
+// are cut away with a screen-door dither inside a capsule round the line of sight. Done in the shaders,
+// so it costs nothing on the CPU, needs no transparency sorting or recompiles, and shadows stay put.
+const occU = { uOccA: { value: new THREE.Vector3() }, uOccB: { value: new THREE.Vector3() }, uOccOn: { value: 0 }, uOccR: { value: 3 } };
+const OCC_VERT = `
+  { vec4 occW = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      occW = instanceMatrix * occW;
+    #endif
+    vOccW = (modelMatrix * occW).xyz; }`;
+const OCC_FRAG = `
+  if (uOccOn > 0.0) {
+    vec3 ab = uOccB - uOccA; float L = max(length(ab), 0.01);
+    float t = clamp(dot(vOccW - uOccA, ab) / (L * L), 0.0, 1.0);
+    float f = smoothstep(uOccR, uOccR * 0.5, distance(vOccW, uOccA + ab * t))
+            * (1.0 - smoothstep(L - 1.5, L - 0.5, t * L)) * uOccOn;   // never right at / behind the player
+    ivec2 q = ivec2(gl_FragCoord.xy) & 3;
+    if (f > 0.0 && (OCC_BAYER[q.x + q.y * 4] + 0.5) / 16.0 < f * 0.85) discard;
+  }`;
+/** Let every mesh under `root` be cut away when it hides the player (patches each material once). */
+function occludable(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || m.userData.occ || !m.isMeshStandardMaterial && !m.isMeshLambertMaterial && !m.isMeshPhongMaterial && !m.isMeshBasicMaterial) continue;
+      m.userData.occ = true;
+      const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey();
+      m.onBeforeCompile = (sh, r) => {
+        prev.call(m, sh, r);
+        Object.assign(sh.uniforms, occU);
+        sh.vertexShader = 'varying vec3 vOccW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + OCC_VERT);
+        sh.fragmentShader = 'uniform vec3 uOccA, uOccB; uniform float uOccOn, uOccR; varying vec3 vOccW;\n'
+          + 'const float OCC_BAYER[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);\n'
+          + sh.fragmentShader.replace('void main() {', 'void main() {' + OCC_FRAG);
+      };
+      m.customProgramCacheKey = () => prevKey + '|occ';
+      m.needsUpdate = true;
+    }
+  });
+}
+/** Aim the cut-away at who/what the camera is following this frame. */
+function updateOcclusion(dt) {
+  let tgt = null;
+  const r = G.cur;
+  if (r && (G.phase === 'flight' || G.phase === 'result')) tgt = occU.uOccB.value.copy(r.ball.position);
+  else if (r && (G.phase === 'aim' || G.phase === 'swing')) tgt = occU.uOccB.value.copy(r.golfer.group.position).add(r.ball.position).multiplyScalar(0.5).setY(r.golfer.group.position.y + 1.0);
+  occU.uOccA.value.copy(camera.position);
+  const on = tgt ? 1 : 0;
+  occU.uOccOn.value += (on - occU.uOccOn.value) * Math.min(1, dt * 6);
+  if (occU.uOccOn.value < 0.01) occU.uOccOn.value = 0;
+}
+
 function buildProps(h) {
   propAnim.length = 0;
   obstaclesOf(h);                            // sets each prop's base height
@@ -1174,6 +1226,7 @@ function buildProps(h) {
     g.rotation.y = q.yaw;
     g.scale.setScalar(q.size);
     g.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
+    occludable(g);
     courseGroup.add(g);
   });
 }
@@ -1323,7 +1376,7 @@ function buildHole(h) {
   });
   cones.count = nc; blobs.count = nb; fronds.count = nf; cacti.count = nk; trunks.count = nt;
   caps.count = ns;
-  for (const m of [trunks, cones, blobs, fronds, cacti, caps]) { m.castShadow = true; m.receiveShadow = true; courseGroup.add(m); }
+  for (const m of [trunks, cones, blobs, fronds, cacti, caps]) { m.castShadow = true; m.receiveShadow = true; occludable(m); courseGroup.add(m); }
 
   buildProps(h);
 
@@ -3336,8 +3389,9 @@ function frame(now) {
   }
   if (flagGroup) flagGroup.children[1].rotation.y = Math.sin(now / 250) * 0.15 * Math.min(1, G.wind.speed / 3);
   aimRing.rotation.y += dt;
-  if (greenGrid) greenGrid.visible = !!G.cur && !G.padHeld && CLUBS[G.clubIdx].putter && ['aim', 'swing', 'flight', 'result'].includes(G.phase);
+  if (greenGrid) greenGrid.visible = !!G.cur && !G.padHeld && CLUBS[G.clubIdx].putter && G.phase === 'aim';   // gone from the stroke until the next player's turn
   updateCamera(dt);
+  updateOcclusion(rdt);
   updateWind();
   drawMinimap();
   updateMusicProgress(now);
