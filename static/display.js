@@ -1252,13 +1252,22 @@ function buildHole(h) {
   canvas.width = cw; canvas.height = ch;
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(cw, ch);
+  // Surfaces on a coarse grid (every 4 px) first; a pixel is looked up on its own only near a boundary
+  // (where its block's corners disagree): ~10x fewer surfaceAt calls, identical apart from a few slivers.
+  const S = 4, gw = Math.ceil(cw / S) + 1, gh = Math.ceil(ch / S) + 1, coarse = new Array(gw * gh);
+  for (let j = 0; j < gh; j++) {
+    const z = b.minZ + (Math.min(j * S, ch - 1) + 0.5) / ppm;
+    for (let i = 0; i < gw; i++) coarse[j * gw + i] = surfaceAt(h, b.minX + (Math.min(i * S, cw - 1) + 0.5) / ppm, z);
+  }
+  const colors = {};
   let k = 0;
   for (let py = 0; py < ch; py++) {
-    const z = b.minZ + (py + 0.5) / ppm;
+    const z = b.minZ + (py + 0.5) / ppm, r0 = ((py / S) | 0) * gw, r1 = r0 + gw;
     for (let px = 0; px < cw; px++) {
       const x = b.minX + (px + 0.5) / ppm;
-      const s = surfaceAt(h, x, z);
-      const c = surfaceColor(h, s);
+      const i = (px / S) | 0, a = coarse[r0 + i];
+      const s = a === coarse[r0 + i + 1] && a === coarse[r1 + i] && a === coarse[r1 + i + 1] ? a : surfaceAt(h, x, z);
+      const c = colors[s] ??= surfaceColor(h, s);
       let n = ((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1) * 10; // grain
       if (s === 'fairway' || s === 'tee') n += (Math.floor((z + x * 0.15) / 8) % 2 ? 9 : -3);
       else if (s === 'green') n += (Math.floor((x - z * 0.3) / 2.5) % 2 ? 7 : 0);
@@ -1577,7 +1586,9 @@ function disposeGolfer(gf) {
  * in the middle of a turn: golfers (solid and faded), balls, markers, aim guides, trail, impact rings,
  * particles and the close-up depth of field.
  */
-function warmUp() {
+let warming = false, warmAgain = false;
+/** Make everything a turn can show visible and un-culled, run fn, then put it all back. */
+function withEverything(fn) {
   const shown = [];
   const show = (o) => { if (o && !o.visible) { o.visible = true; shown.push(o); } };
   for (const r of G.roster) { show(r.golfer.group); show(r.ball); show(r.marker); }
@@ -1585,24 +1596,46 @@ function warmUp() {
   const rm = ringPool.pop() || new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   rm.visible = true; scene.add(rm);
   const fxN = fxMesh.count; fxMesh.count = Math.max(1, fxN);
-  // draw everything regardless of where the intro camera / shadow frustum points, so objects that are
-  // off-screen right now (other golfers, the impact ring, far props) still get their programs built
+  // regardless of where the intro camera / shadow frustum points, so objects that are off-screen right
+  // now (other golfers, the impact ring, far props) still get their programs built
   const culled = [];
   scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-  try {
-    // Render for real, but only into one screen pixel (overdrawn next frame): the exact program variants
-    // the frame uses, plus the shadow-map depth pass, which compile() alone misses.
-    renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
-    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
-    for (const r of G.roster) setGolferLook(r.golfer, false, 0.3);
-    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
-    for (const r of G.roster) setGolferLook(r.golfer, (r.golfer.alpha ?? 1) > 0.995, r.golfer.alpha ?? 1);
-  } catch (e) { console.warn('warm-up', e); }
-  renderer.setScissorTest(false);
+  try { fn(); } catch (e) { console.warn('warm-up', e); }
   for (const o of culled) o.frustumCulled = true;
   fxMesh.count = fxN;
   scene.remove(rm); ringPool.push(rm);
   for (const o of shown) o.visible = false;
+}
+/** Both golfer looks (solid and faded while swinging) get compiled. */
+function bothLooks(fn) {
+  fn();
+  for (const r of G.roster) setGolferLook(r.golfer, false, 0.3);
+  fn();
+  for (const r of G.roster) setGolferLook(r.golfer, (r.golfer.alpha ?? 1) > 0.995, r.golfer.alpha ?? 1);
+}
+function warmUp() {
+  if (warming) { warmAgain = true; return; }
+  warming = true;                              // frame() holds the last picture until the shaders are ready
+  // 1) start compiling every program on the GPU driver's own threads (KHR_parallel_shader_compile):
+  //    the page keeps running instead of freezing for a second or two on the first frame.
+  const pending = [];
+  withEverything(() => bothLooks(() => pending.push(renderer.compileAsync(scene, camera))));
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    // 2) one real render into a single screen pixel: the shadow-map depth variants, which compile()
+    //    doesn't build; everything else is ready by now, so this is quick.
+    withEverything(() => {
+      renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+      bothLooks(() => { renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); });
+    });
+    renderer.setScissorTest(false);
+    warming = false;
+    if (warmAgain) { warmAgain = false; warmUp(); }
+  };
+  Promise.all(pending).then(finish, finish);
+  setTimeout(finish, 5000);                    // never hold the screen for long, whatever happens
 }
 
 /** Place a golfer addressing a ball at `pos` aiming along `aim`. */
@@ -2215,7 +2248,7 @@ function applySync(s) {
     }
   }
   refreshLobby(); refreshHud(); refreshRoster();
-  if (warm) setTimeout(warmUp, 60);
+  if (warm) warmUp();
 }
 
 /** Viewer: our copy of the shot has stopped. The display decides the result; show where the ball is meanwhile. */
@@ -2580,7 +2613,7 @@ function startHole() {
   const len = Math.round(Math.hypot(G.hole.pin[0] - G.hole.tee[0], G.hole.pin[1] - G.hole.tee[1]));
   banner(`Hole ${G.holeIdx + 1} · Par ${G.hole.par}`, `${G.hole.name} — ${len} m`, 3800);
   refreshHud(); refreshRoster(); broadcastState();
-  setTimeout(warmUp, 60);
+  warmUp();
   G.timer = setTimeout(nextTurn, 4500);
 }
 
@@ -2857,7 +2890,7 @@ function banner(title, sub = '', ms = 2000, color = '#fff') {
 
 function previewCourse() {
   const C = COURSES[G.courseIdx];
-  if (G.phase === 'lobby' && C.holes) { G.hole = HOLES[C.holes[0]]; buildHole(G.hole); }
+  if (G.phase === 'lobby' && C.holes) { G.hole = HOLES[C.holes[0]]; buildHole(G.hole); warmUp(); }
 }
 function refreshLobby() {
   const slots = $('slots');
@@ -3397,7 +3430,7 @@ function frame(now) {
   updateMusicProgress(now);
   skyMat.uniforms.time.value = now / 1000;
   waterTime.value = now / 1000;
-  renderer.render(scene, camera);
+  if (!warming) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
@@ -3423,6 +3456,7 @@ if (previewHole) {
   }
 } else {
   buildHole(HOLES[0]);
+  warmUp();
   refreshLobby();
   if (WATCH && !ROOM) location.href = '/';
   else if (WATCH || ROOM) { if (ROOM) $('qr').src = `/qr.svg?room=${ROOM}`; startMode(MODE); }

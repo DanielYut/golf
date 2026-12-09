@@ -522,7 +522,9 @@ async def on_cleanup(app):
 @web.middleware
 async def no_cache(request, handler):
     resp = await handler(request)
-    resp.headers["Cache-Control"] = "no-cache"
+    # three.js never changes between deploys: let browsers keep it for a day; everything else is revalidated
+    vendor = request.path.startswith("/static/vendor/")
+    resp.headers["Cache-Control"] = "public, max-age=86400" if vendor else "no-cache"
     return resp
 
 
