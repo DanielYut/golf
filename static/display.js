@@ -3872,6 +3872,32 @@ function faceWords(f, lefty, putter) {
   if (a < 9) return { txt: `${arrowL}${I18N.curve(right, false, lefty)}${arrowR}`, col: '#ffd84d' };
   return { txt: `${arrowL}${I18N.curve(right, true, lefty)}${arrowR}`, col: '#ff6b5b' };
 }
+/** The face meter's zones: square in the middle, a little open or closed either side, then a lot. */
+function fmZones(putter) {
+  const range = putter ? 8 : 20, sq = putter ? 1.5 : 2.5, mid = putter ? 4 : 9, pc = (x) => `${50 + x / range * 50}%`;
+  return `linear-gradient(90deg, #ff6b5b 0 ${pc(-mid)}, #ffd84d ${pc(-mid)} ${pc(-sq)}, #7dff7d ${pc(-sq)} ${pc(sq)}, #ffd84d ${pc(sq)} ${pc(mid)}, #ff6b5b ${pc(mid)} 100%)`;
+}
+/** Draw the in-game panels (the face meter with its zones), a distance tag and the lobby once, almost
+ *  invisibly, as the page loads. The GPU builds the programs for their blurs, shadows and gradients now
+ *  (a quarter of a second the first time on a machine, cached after that), not in the frame of the
+ *  first swing or the first shot's tag. */
+function warmUi(done) {
+  const tag = document.createElement('div');
+  tag.className = 'fxTag'; tag.textContent = '🔥 238 m';
+  tag.style.cssText = 'left: 40%; top: 40%; font-size: 52px; color: #ffd84d; opacity: .002';
+  document.body.append(tag);
+  $('fmBar').style.background = fmZones(false);
+  fmEl.classList.add('done');
+  document.body.classList.add('warmui');
+  let n = 0;
+  const step = () => {
+    if (++n < 4) { requestAnimationFrame(step); return; }
+    document.body.classList.remove('warmui');
+    fmEl.classList.remove('done'); tag.remove();
+    done?.();
+  };
+  requestAnimationFrame(step);
+}
 function updateFaceMeter(now) {
   const putter = !!CLUBS[G.clubIdx]?.putter;
   let d = null, done = false;
@@ -3879,12 +3905,11 @@ function updateFaceMeter(now) {
   else if (G.faceShot && now - G.faceShot.t < 2800) { d = G.faceShot; done = true; }
   fmEl.classList.toggle('on', !!d);
   if (!d) { fmKey = ''; return; }
-  const range = d.putter ? 8 : 20, sq = d.putter ? 1.5 : 2.5, mid = d.putter ? 4 : 9;
+  const range = d.putter ? 8 : 20;
   const key = `${d.putter}|${d.l}`;
   if (key !== fmKey) {          // zone colours depend on the club; end labels on handedness
     fmKey = key;
-    const pc = (x) => `${50 + x / range * 50}%`;
-    $('fmBar').style.background = `linear-gradient(90deg, #ff6b5b 0 ${pc(-mid)}, #ffd84d ${pc(-mid)} ${pc(-sq)}, #7dff7d ${pc(-sq)} ${pc(sq)}, #ffd84d ${pc(sq)} ${pc(mid)}, #ff6b5b ${pc(mid)} 100%)`;
+    $('fmBar').style.background = fmZones(d.putter);
     $('fmL').textContent = tl(d.putter ? '← pull' : d.l ? '← slice' : '← hook');
     $('fmR').textContent = tl(d.putter ? 'push →' : d.l ? 'hook →' : 'slice →');
   }
@@ -3976,11 +4001,21 @@ if (previewHole) {
 } else {
   G.hole = HOLES[COURSES[G.courseIdx].holes?.[0] ?? 0];   // the kept course pick after a reload, else the first
   buildHole(G.hole);
-  warmUp();
+  // The start panel slides in once the course is drawn and the panels are warm - through the busiest
+  // moments of loading it would only jump into place over a black screen - or after 1.5 s regardless.
+  const intro = !WATCH && !ROOM;
+  let toGo = 2;
+  const ready = () => {
+    if (--toGo) return;
+    clearTimeout(cap);
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!modeSet) showModePick(); }));
+  };
+  const cap = intro && setTimeout(() => { toGo = 1; ready(); }, 1500);
+  warmUp(intro ? ready : undefined);
   warmCourses();
+  warmUi(intro ? ready : undefined);
   refreshLobby();
   if (WATCH && !ROOM) location.href = '/';
   else if (WATCH || ROOM) { if (ROOM) $('qr').src = `/qr.svg?room=${ROOM}`; startMode(MODE); }
-  else showModePick();
 }
 requestAnimationFrame(frame);

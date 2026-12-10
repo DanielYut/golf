@@ -700,6 +700,20 @@
 
   updateModeUI();
 
+  // Draw the turn screen with the pad held and the power bar part-filled once, almost invisibly, as the
+  // page loads: the GPU builds the programs for the pad's glow and the bar's gradient now, not in the
+  // frames of the first swing (a few hundred ms there the first time on a device).
+  (function warmUi() {
+    const pw = $('power'), h0 = pw.style.height;
+    document.body.classList.add('warmui'); pad.classList.add('held'); pw.style.height = '60%';
+    let n = 0;
+    const step = () => {
+      if (++n < 4) { requestAnimationFrame(step); return; }
+      document.body.classList.remove('warmui'); pad.classList.remove('held'); pw.style.height = h0;
+    };
+    requestAnimationFrame(step);
+  })();
+
   // reloaded into a new version mid-game (see reloadIfStale): straight back into the same room
   let autojoin = null;
   try { autojoin = sessionStorage.getItem('golf_autojoin'); sessionStorage.removeItem('golf_autojoin'); } catch {}

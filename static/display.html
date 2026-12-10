@@ -47,6 +47,10 @@
   #fmNeedle { position: absolute; top: -5px; width: 6px; height: 24px; margin-left: -3px; border-radius: 3px; background: #fff;
               box-shadow: 0 0 6px rgba(0,0,0,.6); left: 50%; }
   #fmEnds { display: flex; justify-content: space-between; font-size: 12px; opacity: .75; margin-top: 4px; }
+  /* drawn once at load, almost invisibly (see warmUi): the in-game panels and the lobby */
+  body.warmui #hud, body.warmui #faceMeter { display: block; }
+  body.warmui #lobby { display: flex; }
+  body.warmui #hud, body.warmui #lobby { opacity: .002; pointer-events: none; }
   #minimap { position: absolute; right: 18px; bottom: 22px; width: 180px; height: 290px; border-radius: 18px;
              border: 1px solid rgba(255,255,255,.3); box-shadow: 0 6px 24px rgba(0,0,0,.35); background: #2d6a2a; }
   #roster { position: absolute; bottom: 22px; left: 18px; font-size: 16px; }
