@@ -176,11 +176,10 @@ async def test_names():
         check(shots == 3, f"the game stalled after {shots} shots")
         slots = await host.text("slots")
         check(all(n in slots for n in names), f"screen roster: {slots!r}")
-        # Esc on the big screen ends the match: it asks first, Enter confirms
-        key = "dispatchEvent(new KeyboardEvent('keydown', { key: '%s', bubbles: true }))"
-        await host.ev(key % "Escape")
-        check(await host.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "Esc didn't ask to end the match")
-        await host.ev(key % "Enter")
+        # the big screen's End match button: it asks first, then everyone is back in the lobby
+        await host.click("endBtn")
+        check(await host.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "End match didn't ask first")
+        await host.ev("document.getElementById('dlgOk').click()")
         check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "the match didn't end")
         check(await phones[0].wait("document.getElementById('hostBtn').textContent.includes('開始')", 10), "the host's phone isn't in the lobby")
         no_errors(host, *phones)
@@ -419,7 +418,7 @@ GYRO_SWING = r"""
   };
   const pad = document.getElementById('pad'), r = pad.getBoundingClientRect();
   document.getElementById('lastShot').textContent = '';
-  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1 }));
+  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height * 0.75, pointerId: 1 }));
   for (let i = 0; i < 20; i++) { send(0); orient(); await tick(); }
   const T1 = 0.8, t1 = performance.now();
   for (;;) { const t = (performance.now() - t1) / 1000; if (t > T1) break; send(back * Math.PI / 2 / T1 * Math.sin(Math.PI * t / T1)); await tick(); }
@@ -477,7 +476,7 @@ BODY_SWING = r"""
   const tick = () => new Promise(r => setTimeout(r, 16));
   const pad = document.getElementById('pad'), r = pad.getBoundingClientRect();
   document.getElementById('lastShot').textContent = '';
-  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1 }));
+  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height * 0.75, pointerId: 1 }));
   for (let i = 0; i < 20; i++) {
     window.dispatchEvent(new DeviceMotionEvent('devicemotion', sample(-1)));
     window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma }));
@@ -515,44 +514,50 @@ async def motion_swing(phone, js, putter=False):
 
 
 AIM_TURN = r"""
-(async () => {
-  // At address (the phone upright as the grip) with the pad held, turn on the spot 24° to the left, stand still.
+(async (withOrient = true) => {
+  // Holding the turn button (the pad's top half), the phone upright as the grip, turn on the spot 24° to the
+  // left - with a wobble about a level axis as hands have - stand still and let go. withOrient false: no
+  // orientation events (some phones are slow with them); "up" then comes from gravity.
   const tick = () => new Promise(r => setTimeout(r, 16));
-  const motion = (g) => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { interval: 16, rotationRate: { alpha: 0, beta: 0, gamma: g } }));
-  const orient = () => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 90, gamma: 0 }));
+  const motion = (g, b = 0) => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { interval: 16, rotationRate: { alpha: 0, beta: b, gamma: g },
+    accelerationIncludingGravity: { x: 0, y: 9.81, z: 0 }, acceleration: { x: 0, y: 0, z: 0 } }));
+  const orient = () => withOrient && window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 90, gamma: 0 }));
+  if (!withOrient) await new Promise(r => setTimeout(r, 700));
   const pad = document.getElementById('pad'), r = pad.getBoundingClientRect();
-  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1 }));
+  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height * 0.25, pointerId: 1 }));
   for (let i = 0; i < 20; i++) { motion(0); orient(); await tick(); }
   const t0 = performance.now();
-  while (performance.now() - t0 < 600) { motion(40); orient(); await tick(); }
+  while (performance.now() - t0 < 600) { const t = performance.now() - t0; motion(40, 25 * Math.sin(t / 40)); orient(); await tick(); }
   for (let i = 0; i < 30; i++) { motion(0); orient(); await tick(); }
+  pad.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
   return document.getElementById('lastShot').textContent;
-})()
+})
 """
 
 
 @test
 async def test_aim():
-    """Motion mode aims by turning on the spot with the pad held (no ◀ ▶ there); it fires no shot, and the
-    swing right after still counts. Touch mode has the ◀ ▶ buttons."""
+    """Motion mode: hold the pad's top half and turn on the spot to aim (no ◀ ▶ there); it fires no shot, and
+    a swing on the bottom half right after counts. Touch mode has the ◀ ▶ buttons."""
     async with Env() as env:
         host, phone = await env.tab(), await env.tab("phone")
         room = await env.open_room(host)
         await env.join(phone, room, "")
         await phone.click("hostBtn")
         count = "['ws', 'dc'].reduce((n, c) => n + (window.__msg[c]['%s'] || 0), 0)"
-        js = f"(async () => {{ const a = await ({AIM_TURN}); window.__aimTxt = a; return await ({GYRO_SWING})([1, 0, 0], 90, 0, 150, 0.28, 0); }})()"
+        js = (f"(async () => {{ const a = await ({AIM_TURN})(true) + await ({AIM_TURN})(false); window.__aimTxt = a;"
+              f" return await ({GYRO_SWING})([1, 0, 0], 90, 0, 150, 0.28, 0); }})()")
         a0 = await host.ev(count % "aim")
         shot = await motion_swing(phone, js)
         turned, aiming = await host.ev(count % "aim") - a0, await host.ev(count % "aiming")
         check(not await phone.ev("window.__aimTxt"), f"turning to aim fired a shot: {await phone.ev('window.__aimTxt')!r}")
-        check(turned >= 3 and aiming >= 2, f"turning on the spot didn't aim: {turned} aim, {aiming} aiming messages")
+        check(turned >= 12 and aiming >= 4, f"turning on the spot didn't aim (twice, with and without orientation): {turned} aim, {aiming} aiming messages")
         p = re.search(r"(\d+)%", shot)
         check(p and int(p.group(1)) >= 60, f"the swing after aiming: {shot!r}")
         check(await phone.ev("document.getElementById('aimRow').classList.contains('off')"), "◀ ▶ shown in motion mode")
         await phone.ev("document.getElementById('modeTouch').click()")
         check(not await phone.ev("document.getElementById('aimRow').classList.contains('off')"), "no ◀ ▶ in touch mode")
-        print(f"      {turned} aim steps from a 24° turn; then {shot!r}")
+        print(f"      {turned} aim steps from two 24° turns; then {shot!r}")
         no_errors(host, phone)
 
 

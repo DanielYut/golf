@@ -34,6 +34,9 @@
   #turnName { font-size: 22px; font-weight: 800; margin-top: 8px; display: flex; align-items: center; gap: 8px; }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; display: inline-block; flex: none; }
   #windBox { position: absolute; top: 18px; right: 18px; text-align: center; min-width: 96px; }
+  #endBtn { position: absolute; top: 166px; right: 18px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22);
+    background: rgba(12, 34, 22, .55); color: #fff; font: 700 14px system-ui, sans-serif; cursor: pointer; opacity: .75; }
+  #endBtn:hover { opacity: 1; background: #e5484d; border-color: #e5484d; }
   #windArrow { font-size: 44px; line-height: 50px; display: inline-block; transition: transform .3s; }
   #windTxt { font-size: 16px; font-weight: 700; }
   /* the lobby line-up: each player's ball, like a starting grid */
@@ -221,6 +224,7 @@
       <div id="windTxt"></div>
       <div id="weatherTxt"></div>
     </div>
+    <button id="endBtn" type="button"></button>
     <div id="roster" class="panel"></div>
     <div id="clubBox" class="panel"></div>
     <div id="faceMeter" class="panel">

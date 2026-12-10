@@ -393,12 +393,14 @@
     $('modeTouch').classList.toggle('sel', mode === 'touch');
     const putter = state?.club?.putter;
     $('aimRow').classList.toggle('off', mode === 'motion');   // ◀ ▶ for touch; motion aims by turning
+    $('pad').classList.toggle('split', mode === 'motion');     // motion: top half turns, bottom half swings
+    $('padAim').textContent = t('HOLD & TURN to aim');
     if (mode === 'motion') {
       $('padLabel').textContent = t('HOLD & SWING');
       $('padHint').textContent = t(putter
         ? 'Hold the pad, draw the phone back gently, then stroke through.'
         : 'Hold the pad with your thumb, grip the phone like a club, swing back and through.')
-        + ' ' + t('To aim: hold the pad at address and turn on the spot; pause, then swing.');
+
     } else {
       $('padLabel').textContent = t('DRAG DOWN');
       $('padHint').textContent = t('Drag down to set power, then let go to swing. Drift sideways to hook/slice.');
@@ -559,6 +561,13 @@
     if (!state || state.phase !== 'turn' || swing.fired) return;
     e.preventDefault();
     try { pad.setPointerCapture(e.pointerId); } catch {}
+    const r = pad.getBoundingClientRect();
+    if (mode === 'motion' && e.clientY < r.top + r.height / 2) {   // top half: hold and turn to aim
+      if (!motionAvailable) { $('lastShot').textContent = t('Motion sensors unavailable – use the ◀ ▶ buttons'); return; }
+      aimHold = true; aimAcc = 0; $('padAim').classList.add('held');
+      send({ type: 'aiming', on: true });
+      return;
+    }
     swing.armed = true; swing.started = false; swing.ang = [0, 0, 0]; swing.n = null; swing.top = false; swing.rate0 = null; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0;
     swing.v = [0, 0, 0]; swing.vmax = 0; swing.amax = 0; swing.aw = null; swing.handOk = false; swing.g0 = lastInc;
     swing.down = haveUp() ? up.map(v => -v) : null;
@@ -578,9 +587,9 @@
     return Math.abs(c) < 0.15 ? 0 : c * 0.5;
   }
   const release = (e) => {
+    if (aimHold) { aimHold = false; $('padAim').classList.remove('held'); send({ type: 'aiming', on: false }); return; }
     if (!swing.armed) return;
     swing.armed = false;
-    aimEnd();
     send({ type: 'pad', held: false });
     pad.classList.remove('held');
     if (swing.fired) return;
@@ -598,21 +607,23 @@
   pad.addEventListener('pointerup', release);
   pad.addEventListener('pointercancel', release);
 
-  // ---- motion mode: aim by turning on the spot, at address with the pad held (as for the swing).
-  // A turn about the vertical with little else - the phone points at the ground, so it is a twist - is
-  // aiming; the swing is the club going back about a level axis. Stand still a moment and swing.
+  // ---- motion mode: the pad's top half is the turn button - hold it and turn on the spot (any grip) to
+  // aim; the bottom half is the swing.
   const AIM_GAIN = 0.6;                       // aim degrees per degree turned
-  let aimAcc = 0, aimSentT = 0;
+  let aimAcc = 0, aimSentT = 0, aimHold = false;
   function aimBy(yawRate, dt, now) {          // yawRate: deg/s about the vertical, + = anticlockwise from above (left)
     aimAcc += yawRate * dt;
     if (now - aimSentT > 50 && Math.abs(aimAcc) > 0.05) {
-      send({ type: 'aim', delta: Math.max(-5, Math.min(5, -aimAcc * AIM_GAIN)) });
+      const d = Math.max(-5, Math.min(5, -aimAcc * AIM_GAIN));
+      send({ type: 'aim', delta: d });
       aimAcc = 0; aimSentT = now;
     }
   }
-  function aimEnd() {
-    if (!swing.aiming) return;
-    swing.aiming = false; send({ type: 'aiming', on: false });
+  /** World up in phone coordinates: from the orientation sensor, or else from gravity in the accelerometer. */
+  function upNow() {
+    if (haveUp()) return up;
+    const g = lastInc, n = g && Math.hypot(g[0], g[1], g[2]);
+    return n > 6 && n < 14 ? g.map(v => v / n) : null;
   }
 
   // Motion. The club angle is the gyro summed about one axis held in the phone - the way the phone
@@ -634,6 +645,11 @@
     const inc = e.accelerationIncludingGravity?.x != null ? e.accelerationIncludingGravity : null;
     if (inc) lastInc = [inc.x, inc.y, inc.z];
 
+    if (aimHold && state?.phase === 'turn') {    // the turn button held: turning on the spot aims
+      const U = upNow();
+      if (U) aimBy(w[0] * U[0] + w[1] * U[1] + w[2] * U[2], dt, now);
+      return;
+    }
     if (mode !== 'motion' || !swing.armed || swing.fired) return;
 
     const putter = !!state?.club?.putter;
@@ -656,25 +672,7 @@
     swing.aw = aw;
 
     const minBack = putter ? 3 : 25;
-    if (!swing.started && haveUp() && state?.phase === 'turn') {
-      const yaw = w[0] * up[0] + w[1] * up[1] + w[2] * up[2];
-      const hor = Math.hypot(w[0] - yaw * up[0], w[1] - yaw * up[1], w[2] - yaw * up[2]);
-      if (!swing.aiming && Math.abs(yaw) > 15 && hor < 0.45 * Math.abs(yaw) && Math.hypot(...swing.ang) < 8) {
-        swing.aiming = true; swing.still = 0; aimAcc = 0; send({ type: 'aiming', on: true });
-      }
-      if (swing.aiming) {
-        if (hor > 40 && hor > 1.5 * Math.abs(yaw)) aimEnd();          // went straight into a swing: let it count
-        else {
-          aimBy(yaw, dt, now);
-          swing.still = mag < 8 ? swing.still + dt : 0;
-          if (swing.still > 0.3) aimEnd();                            // settled: the next move is the swing
-          swing.ang = [0, 0, 0]; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; swing.v = [0, 0, 0];   // still at address
-          if (inc) swing.g0 = lastInc;
-          sendPose(0);
-          return;
-        }
-      }
-    }
+    const U = !swing.started ? upNow() : null;   // the swing starts from turning about a level axis, not the vertical
     if (!swing.started) {
       if (mag < (putter ? 3 : 12)) {                     // still at address: re-zero (a short putt's backswing is slow)
         swing.ang = [0, 0, 0]; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; swing.v = [0, 0, 0];
@@ -684,8 +682,10 @@
         return;
       }
       const turned = Math.hypot(swing.ang[0], swing.ang[1], swing.ang[2]);
-      sendPose(-turned * Math.PI / 180);
-      if (turned > minBack) {                             // the swing's axis: the way the phone has turned so far
+      const ay = U ? swing.ang[0] * U[0] + swing.ang[1] * U[1] + swing.ang[2] * U[2] : 0;
+      const level = U ? Math.hypot(swing.ang[0] - ay * U[0], swing.ang[1] - ay * U[1], swing.ang[2] - ay * U[2]) : turned;
+      sendPose(-level * Math.PI / 180);
+      if (level > minBack) {                              // the swing's axis: the way the phone has turned so far
         swing.started = true; swing.top = false; swing.n = swing.ang.map(a => a / turned); swing.rate0 = null; swing.t0 = now;
         send({ type: 'swing_start' });
       }

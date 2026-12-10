@@ -36,17 +36,14 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 40
 addEventListener('keydown', (e) => {
   if (e.target?.tagName === 'INPUT') return;
   if (e.key === 'l' || e.key === 'L') switchLang();   // L: 中文 / English
-  else if (e.key === 'Escape' && !$('dlg')?.classList.contains('on')) {
-    e.stopImmediatePropagation();                     // (the dialog it opens would take this same Esc as "cancel")
-    askEndMatch();
-  }
 });
-/** Esc on the big screen: end the match (after a yes) and take everyone back to the lobby. */
+/** The big screen's "End match" button: after a yes, everyone goes back to the lobby. */
 async function askEndMatch() {
   if (WATCH || G.phase === 'lobby' || !G.roster.length) return;
   if (!await Dialog.ask(tl('End this match? Everyone goes back to the lobby.'), { ok: 'End match', danger: true })) return;
   if (G.phase !== 'lobby') backToLobby('Match ended', 'Back in the lobby');
 }
+$('endBtn').onclick = askEndMatch;
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -3838,6 +3835,8 @@ function refreshHud() {
     $('clubBox').style.display = 'none';
   }
   $('windTxt').textContent = G.wind.speed < 0.3 ? tl('Calm') : `${G.wind.speed.toFixed(1)} m/s`;
+  $('endBtn').textContent = tl('End match');
+  $('endBtn').style.display = WATCH ? 'none' : '';             // a viewer screen can't end the game
   const w = WEATHERS[G.weather] || WEATHERS.sunny;
   $('weatherTxt').textContent = tl(wLabel(w));
   $('windArrow').style.visibility = G.wind.speed < 0.3 ? 'hidden' : 'visible';

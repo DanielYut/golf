@@ -136,6 +136,12 @@
     transition: border-color .12s, box-shadow .12s;
   }
   #pad.held { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(159,240,180,.35) inset; }
+  /* motion mode: the top half is the turn button, the swing button is the bottom half */
+  #padAim { display: none; position: absolute; left: 0; right: 0; top: 0; height: 50%; align-items: center; justify-content: center;
+    font-size: 20px; background: rgba(0,0,0,.28); border-bottom: 2px dashed rgba(255,255,255,.35); }
+  #padAim.held { background: rgba(159,240,180,.3); color: var(--mint); }
+  #pad.split #padAim { display: flex; }
+  #pad.split #padLabel { position: absolute; top: 55%; left: 0; right: 0; }
   #pad .hint { position: absolute; bottom: 14px; left: 0; right: 0; font-size: 13px; font-weight: 500; opacity: .8; padding: 0 40px; line-height: 1.45; }
   #powerWrap { position: absolute; left: 14px; top: 14px; bottom: 14px; width: 14px; background: rgba(0,0,0,.35); border-radius: 8px; overflow: hidden; }
   #power { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: linear-gradient(#ff4d4d, #ffd84d 30%, #7dff7d); }
@@ -236,6 +242,7 @@
       </div>
       <div id="grip"></div>
       <div id="pad">
+        <div id="padAim"></div>
         <div id="powerWrap"><div id="power"></div><div id="powerTick"></div></div>
         <div id="padLabel">HOLD &amp; SWING</div>
         <div class="hint" id="padHint"></div>
