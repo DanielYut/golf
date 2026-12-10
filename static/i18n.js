@@ -80,7 +80,23 @@
     'Hit from a bay: distance and line': '從打擊位擊球：看距離和方向', 'Putts from 1.5 to 8 m': '1.5 到 8 公尺的推桿',
     'Range: {n} balls · longest {b} m': '擊球 {n} 顆・最遠 {b} 公尺', 'Putts holed {m}/{t}': '推進 {m}/{t}', 'No balls hit yet': '還沒打球',
     'In the hole!': '進洞！', 'Carry {c} m · {o} m left of the line': '飛行 {c} 公尺・偏左 {o} 公尺', 'Carry {c} m · {o} m right of the line': '飛行 {c} 公尺・偏右 {o} 公尺', 'Carry {c} m · dead straight': '飛行 {c} 公尺・筆直', 'dead straight': '筆直', '{o} m left of the line': '偏左 {o} 公尺', '{o} m right of the line': '偏右 {o} 公尺',
-    'No penalty on the range': '練習場不罰桿', 'End practice': '結束練習', 'Putt length': '推桿距離', 'Tap the green where you want to putt from · lighter is higher': '點果嶺選擇推桿位置 · 顏色越淺越高', 'Ball': '球', 'Wind': '風', 'Random': '隨機', 'Putts of the length you set': '推你設定的距離', 'End practice?': '要結束練習嗎？', 'Practice over': '練習結束', 'max ~{m} m': '最遠約 {m} 公尺', 'Map': '小地圖', 'Close map': '關閉地圖', 'Watch the big screen': '請看大螢幕', 'Skip highlights ▶': '跳過精彩重播 ▶', 'Skip': '跳過', 'Hole {n}': '第 {n} 洞',
+    'No penalty on the range': '練習場不罰桿', 'End practice': '結束練習', 'Putt length': '推桿距離',
+    // the range's swing and ball-flight report
+    'Last ball · {club}': '上一球分析 · {club}', 'tap for more': '點開看詳細', 'tap to fold': '點一下收起',
+    'Carry {c} m · total {d} m · {side} · apex {h} m': '飛行 {c} 公尺 · 總距 {d} 公尺 · {side} · 最高 {h} 公尺',
+    'on the line': '在中線上', '{d} m right': '偏右 {d} 公尺', '{d} m left': '偏左 {d} 公尺', 'Straight': '直球',
+    'face square': '桿面方正', 'face {d}° right': '桿面朝右 {d}°', 'face {d}° left': '桿面朝左 {d}°', 'power {p}%': '力道 {p}%',
+    'Tempo {r}:1 (back {b} s · down {d} s)': '節奏 {r}:1（上桿 {b} 秒 · 下桿 {d} 秒）', 'hands {v} m/s': '手速 {v} m/s', 'tempo {r}:1': '節奏 {r}:1',
+    'This session: {n} balls · average {side} · spread ±{w} m · {p}% straight': '本次 {n} 球 · 平均{side} · 散布 ±{w} 公尺 · 直球 {p}%',
+    'Over-swung: stay within 100% for a straighter ball': '用力過猛：力道控制在 100% 以內，球會更直',
+    'Face {d}° right at impact: let the forearms turn over through the ball': '擊球時桿面朝右 {d}°：下桿時讓前臂自然翻轉，把桿面轉正',
+    'Face {d}° left at impact: hold the release a little longer, face square through the ball': '擊球時桿面朝左 {d}°：手腕晚一點翻轉，讓桿面方正通過擊球點',
+    'Quick backswing (tempo {r}:1): take it back slower, about 3:1': '上桿太快（節奏 {r}:1）：上桿放慢，理想約 3:1',
+    'Hesitant downswing (tempo {r}:1): swing through without stopping, about 3:1': '下桿不夠果斷（節奏 {r}:1）：頂點別停頓，一氣呵成，理想約 3:1',
+    'Square face, but off the line: check your aim and stance before the swing': '桿面方正但偏離中線：揮桿前檢查瞄準方向和站姿',
+    'Good ball: keep that rhythm': '好球！保持這個節奏',
+    'most balls finish right of the line': '多數球偏右', 'most balls finish left of the line': '多數球偏左',
+    'the line varies a lot: the same swing every time': '方向不穩定：每次用一樣的揮桿', 'Tap the green where you want to putt from · lighter is higher': '點果嶺選擇推桿位置 · 顏色越淺越高', 'Ball': '球', 'Wind': '風', 'Random': '隨機', 'Putts of the length you set': '推你設定的距離', 'End practice?': '要結束練習嗎？', 'Practice over': '練習結束', 'max ~{m} m': '最遠約 {m} 公尺', 'Map': '小地圖', 'Close map': '關閉地圖', 'Watch the big screen': '請看大螢幕', 'Skip highlights ▶': '跳過精彩重播 ▶', 'Skip': '跳過', 'Hole {n}': '第 {n} 洞',
     'End this match? Everyone goes back to the lobby.': '要解散這場對局嗎？所有人會回到大廳。', 'Pick your ball and play again': '回到大廳：換顆球再來一場',
     'Final standings · back to the lobby soon': '最終排名・稍後回到大廳', 'Back to the lobby ▶': '回到大廳 ▶',
     'Close room {code}? {n} player(s) will be disconnected.': '要關閉房間 {code} 嗎？{n} 位玩家會被中斷連線。',
@@ -227,5 +243,31 @@
     return t(away ? (big ? 'Slice' : 'Fade') : (big ? 'Hook' : 'Draw'));
   }
 
-  window.I18N = { t, curve, setLang, get lang() { return lang; } };
+  /** The range's swing and ball-flight report, the same on the phone and the big screen: a = the last ball,
+   *  s = this session. Returns { head, flight, swing, tip, sum } (swing: only for a motion swing). */
+  function swingReport(a, s) {
+    if (!a) return null;
+    const side = Math.abs(a.side) < 1 ? t('on the line') : t(a.side > 0 ? '{d} m right' : '{d} m left', { d: Math.round(Math.abs(a.side)) });
+    const shape = Math.abs(a.curve) < 0.1 ? t('Straight') : curve(a.curve > 0, Math.abs(a.curve) >= 0.64, a.lefty);
+    const face = Math.abs(a.face) < 2 ? t('face square') : t(a.face > 0 ? 'face {d}° right' : 'face {d}° left', { d: Math.round(Math.abs(a.face)) });
+    const r = {
+      head: t('Last ball · {club}', { club: t(a.club) }),
+      flight: t('Carry {c} m · total {d} m · {side} · apex {h} m', { c: a.carry, d: a.total, side, h: a.apex }),
+      shape: `${shape} · ${face} · ${t('power {p}%', { p: a.power })}`,
+      swing: a.tempo ? t('Tempo {r}:1 (back {b} s · down {d} s)', { r: a.tempo.toFixed(1), b: (a.bk / 1000).toFixed(2), d: (a.dn / 1000).toFixed(2) })
+        + (a.hands ? ' · ' + t('hands {v} m/s', { v: a.hands.toFixed(1) }) : '') : '',
+      tip: t(a.tip[0], a.tip[1]),
+      sum: '',
+    };
+    if (s?.n > 1) {
+      r.sum = t('This session: {n} balls · average {side} · spread ±{w} m · {p}% straight', {
+        n: s.n, side: Math.abs(s.side) < 1 ? t('on the line') : t(s.side > 0 ? '{d} m right' : '{d} m left', { d: Math.round(Math.abs(s.side)) }),
+        w: Math.round(s.spread), p: s.straight });
+      if (s.tempo) r.sum += ' · ' + t('tempo {r}:1', { r: s.tempo.toFixed(1) });
+      if (s.tip) r.sum += ' — ' + t(s.tip);
+    }
+    return r;
+  }
+
+  window.I18N = { t, curve, swingReport, setLang, get lang() { return lang; } };
 })();

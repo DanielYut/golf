@@ -376,6 +376,7 @@
   const DIRS = [[45, '↖'], [0, '↑'], [315, '↗'], [90, '←'], [null, ''], [270, '→'], [135, '↙'], [180, '↓'], [225, '↘']];
   function renderPrac() {
     const s = state, P = s?.pset;
+    renderAna();
     $('drSet').textContent = t('Settings'); $('drSet').classList.toggle('sel', psOpen);
     $('drSet').style.display = P ? '' : 'none';
     $('pracSet').classList.toggle('on', psOpen && !!P);
@@ -479,6 +480,23 @@
     if (Math.hypot(dx - G.c[0], dz - G.c[1]) > G.r - 0.6 || d < 1 || d > (state.puttMax || 20)) { buzz(30); return; }   // off the green, or too close / far
     pset({ spot: [Math.round(dx * 10) / 10, Math.round(dz * 10) / 10] });
   });
+  // ---- the range: the last ball's swing and flight (a tap shows all of it)
+  let anaFull = false;
+  function renderAna() {
+    const el = $('anaCard'), A = state?.phase === 'turn' && state.ana, rep = A && I18N.swingReport(A.a, A.s);
+    el.classList.toggle('on', !!rep && !psOpen);
+    el.classList.toggle('full', anaFull);
+    if (!rep) return;
+    el.innerHTML = '';
+    const h = document.createElement('div'); h.className = 'head'; h.textContent = rep.head;
+    const sm = document.createElement('small'); sm.textContent = t(anaFull ? 'tap to fold' : 'tap for more'); h.append(sm);
+    el.append(h);
+    for (const [cls, txt] of [['line', rep.flight], ['line more', rep.shape], ['line more', rep.swing], ['tip', rep.tip], ['sum more', rep.sum]]) {
+      if (!txt) continue;
+      const d = document.createElement('div'); d.className = cls; d.textContent = txt; el.append(d);
+    }
+  }
+  $('anaCard').addEventListener('click', () => { anaFull = !anaFull; buzz(6); renderAna(); });
   /** Change a setting: shown at once, the screen applies it (and echoes it back in the next state). */
   function pset(m) {
     if (!state?.pset || swing.armed) return;
@@ -685,7 +703,7 @@
     return twistAbout(q, swing.n && Math.abs(swing.n[1]) > 0.7 ? [1, 0, 0] : [0, 1, 0]) * 0.6;
   }
 
-  function fire(power, curve, face = curve * 14) {
+  function fire(power, curve, face = curve * 14, sw = null) {   // sw: the motion swing's timing, for the range's analysis
     if (swing.fired || !state || state.phase !== 'turn') return;
     swing.fired = true;
     buzz(state?.club?.putter ? 15 : 25 + Math.round(Math.min(1, power) * 35));   // contact: a tap, stronger for a big hit
@@ -693,7 +711,7 @@
     curve = Math.max(-1.2, Math.min(1.2, curve));
     setPower(power);
     pad.classList.remove('held');
-    send({ type: 'shot', power, curve, face: Math.round(face * 10) / 10, l: lefty, turnId: state.turnId });
+    send({ type: 'shot', power, curve, face: Math.round(face * 10) / 10, l: lefty, turnId: state.turnId, ...(sw ? { sw } : {}) });
     const putter = !!state?.club?.putter;
     const right = curve > 0;
     const side = putter
@@ -842,7 +860,7 @@
     const gain = swing.rate0 == null ? 0 : rate - swing.rate0;      // since the last reading
     swing.rate0 = rate;
     if (cur > swing.maxBack) {                              // the hands stop for a moment at the top: their speed counts from there
-      swing.maxBack = cur; swing.v = [0, 0, 0]; swing.vmax = 0; swing.amax = 0; swing.handOk = !!aw;
+      swing.maxBack = cur; swing.tTop = now; swing.v = [0, 0, 0]; swing.vmax = 0; swing.amax = 0; swing.handOk = !!aw;
     }
     const full = (putter ? 320 : 800) / sens;
     if (!swing.top && rate > full * 0.01 && cur < swing.maxBack * 0.95) {
@@ -872,7 +890,8 @@
       const curve = Math.abs(face) < (putter ? 1.5 : 2.5) ? 0 : face / 14;
       const { cap, why } = powerCap(putter);
       const raw = strokePower(atBall / full, putter), hands = putter ? null : handSpeed();
-      fire(Math.min(raw, cap), curve, face);
+      fire(Math.min(raw, cap), curve, face, { bk: Math.round(swing.tTop - swing.t0), dn: Math.round(now - swing.tTop), top: Math.round(swing.maxBack),
+        ...(hands != null ? { hands: Math.round(hands * 10) / 10 } : {}) });
       $('lastShot').textContent += t(' · face {o} {d}°', { o: t((face > 0) !== lefty ? 'open' : 'closed'), d: Math.abs(face).toFixed(0) });
       if (hands != null) $('lastShot').textContent += t(' · hands {v} m/s', { v: hands.toFixed(1) });
       if (raw > cap + 0.02 && why) $('lastShot').textContent += t(' — limited: {why}', { why: t(why) });

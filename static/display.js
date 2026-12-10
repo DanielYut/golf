@@ -3417,7 +3417,7 @@ function stateFor(id) {
       // the whole bag goes along, so the phone can switch clubs on the tap without waiting for the echo
       const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
       return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx],
-        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: { ...G.pracSet, ball: G.cur.ballKind || 'standard' }, green: G.curDrill === 'putt' ? greenInfo(G.cur) : undefined,
+        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: { ...G.pracSet, ball: G.cur.ballKind || 'standard' }, ana: G.curDrill === 'range' && G.cur.prac?.last ? { a: G.cur.prac.last, s: pracSummary(G.cur.prac) } : undefined, green: G.curDrill === 'putt' ? greenInfo(G.cur) : undefined,
           balls: Object.entries(BALLS).map(([v, b]) => [v, b.label]),
           weathers: PRAC_WEATHER.map(v => [v, WEATHERS[v].label]), puttMax: PUTT_MAX, windMax: WIND_MAX } : {}) };
     }
@@ -3532,6 +3532,7 @@ function handleInput(id, m) {
       gf.queue = []; gf.seg = null; gf.live = null;
       golferTo(gf, 0, 0.4);
     } else if (m.type === 'shot' && m.turnId === G.turnId) {
+      G.swingInfo = { power: +m.power || 0, curve: +m.curve || 0, face: +m.face || 0, lefty: !!m.l, sw: cleanSw(m.sw) };
       takeShot(+m.power || 0, +m.curve || 0, !!m.l);
     }
   }
@@ -3713,6 +3714,61 @@ function pracLine(r) {
   if (P.tries) parts.push(tl('Putts holed {m}/{t}', { m: P.made, t: P.tries }));
   return parts.join(' · ') || tl('No balls hit yet');
 }
+// ---- swing and ball-flight analysis of each range ball (the report is drawn by I18N.swingReport)
+/** The phone's swing timing, checked: back / down in ms, the top in degrees, hand speed in m/s. */
+function cleanSw(sw) {
+  if (!sw || typeof sw !== 'object') return null;
+  const n = (v, lo, hi) => { v = +v; return isFinite(v) && v >= lo && v <= hi ? v : null; };
+  const o = { bk: n(sw.bk, 1, 8000), dn: n(sw.dn, 1, 3000), top: n(sw.top, 0, 720), hands: n(sw.hands, 0, 60) };
+  return o.bk && o.dn ? o : null;
+}
+/** One tip for this ball, the most useful first: over-swinging, the face at impact, then the tempo. [text, vars] */
+function swingTip(a) {
+  if (a.power > 100) return ['Over-swung: stay within 100% for a straighter ball', {}];
+  if (Math.abs(a.face) >= 6) return [a.face > 0 ? 'Face {d}° right at impact: let the forearms turn over through the ball'
+    : 'Face {d}° left at impact: hold the release a little longer, face square through the ball', { d: Math.round(Math.abs(a.face)) }];
+  if (a.tempo && a.tempo < 2) return ['Quick backswing (tempo {r}:1): take it back slower, about 3:1', { r: a.tempo.toFixed(1) }];
+  if (a.tempo && a.tempo > 4.5) return ['Hesitant downswing (tempo {r}:1): swing through without stopping, about 3:1', { r: a.tempo.toFixed(1) }];
+  if (Math.abs(a.side) > Math.max(8, a.total * 0.08)) return ['Square face, but off the line: check your aim and stance before the swing', {}];
+  return ['Good ball: keep that rhythm', {}];
+}
+function analyseShot(r, total, side) {      // side: + = right of the line
+  const S = G.swingInfo || {}, P = pracOf(r), sw = S.sw;
+  const a = { club: CLUBS[G.clubIdx].name, carry: G.carry ?? total, total, side: Math.round(side * 10) / 10, apex: Math.round(G.apex || 0),
+    power: Math.round((S.power || 0) * 100), face: Math.round(S.face || 0), curve: Math.round((S.curve || 0) * 100) / 100, lefty: !!S.lefty };
+  if (sw) { a.bk = sw.bk; a.dn = sw.dn; a.tempo = Math.round(sw.bk / sw.dn * 10) / 10; if (sw.hands) a.hands = sw.hands; }
+  a.tip = swingTip(a);
+  P.last = a;
+  (P.log ||= []).push([a.side, a.total, a.tempo || 0]);
+  if (P.log.length > 40) P.log.shift();
+}
+/** This session's range balls in brief: how many, the average miss, the spread, how many straight, the tempo, and a tendency. */
+function pracSummary(P) {
+  const L = P?.log || [];
+  if (!L.length) return null;
+  const n = L.length, side = L.reduce((s, x) => s + x[0], 0) / n;
+  const spread = Math.sqrt(L.reduce((s, x) => s + (x[0] - side) ** 2, 0) / n);
+  const straight = Math.round(100 * L.filter(x => Math.abs(x[0]) <= Math.max(5, x[1] * 0.05)).length / n);
+  const tp = L.filter(x => x[2]), tempo = tp.length ? Math.round(tp.reduce((s, x) => s + x[2], 0) / tp.length * 10) / 10 : 0;
+  const tip = n >= 3 && side > 6 ? 'most balls finish right of the line' : n >= 3 && side < -6 ? 'most balls finish left of the line'
+    : n >= 3 && spread > 15 ? 'the line varies a lot: the same swing every time' : '';
+  return { n, side: Math.round(side * 10) / 10, spread: Math.round(spread), straight, tempo, tip };
+}
+/** The big screen's analysis panel: on the range, for the player on the turn (viewers draw it from the sync too). */
+function refreshAna() {
+  const el = $('anaPanel'), r = G.cur, P = r?.prac;
+  const rep = G.practice && G.curDrill === 'range' && P?.last ? I18N.swingReport(P.last, pracSummary(P)) : null;
+  el.classList.toggle('on', !!rep);
+  if (!rep) return;
+  const key = JSON.stringify([rep, I18N.lang]);
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  el.innerHTML = '';
+  for (const [cls, txt] of [['head', rep.head], ['line', rep.flight], ['line', rep.shape], ['line', rep.swing], ['tip', rep.tip], ['sum', rep.sum]]) {
+    if (!txt) continue;
+    const d = document.createElement('div'); d.className = cls; d.textContent = txt; el.append(d);
+  }
+}
 function practiceTurn() {
   const live = G.roster.filter(r => connected(r.id));
   if (!live.length) {
@@ -3783,6 +3839,7 @@ function practiceLanded() {
     if (s === 'ob' || s === 'water') { title = 'Out of bounds!'; sub = 'No penalty on the range'; r.ball.visible = false; }
     else {
       P.n++; P.sum += total; P.best = Math.max(P.best, total);
+      analyseShot(r, total, -off);
       title = `${total} m`; sub = G.carry != null ? `Carry ${G.carry} m · ${line}` : line;
       if (total >= P.best && P.n > 1) color = '#ffd84d';
       r.pos = { x: b.p.x, z: b.p.z };
@@ -3880,7 +3937,7 @@ function launchBall(power, curve, lefty = false) {
   resetFlightCam(G.aim);
   G.flightT = 0; G.simT = 0; G.simAcc = 0;
   G.mmTrail = [{ x: r.pos.x, z: r.pos.z }];
-  G.carry = null;
+  G.carry = null; G.apex = 0; G.apexY0 = G.ball.p.y;
   trailReset();
   r.markerOn = false;
   impactSound(club, power, surf);
@@ -3918,6 +3975,7 @@ function updateFlight(dt) {
     const vy = b.v?.y ?? 0, sp = Math.hypot(b.v?.x ?? 0, b.v?.z ?? 0), air = b.state === 'air';
     b.pp = { x: b.p.x, y: b.p.y, z: b.p.z };
     const ev = stepBall(b, G.hole, G.shotWind || G.wind, step, trees);
+    if (b.state === 'air') G.apex = Math.max(G.apex || 0, b.p.y - (G.apexY0 ?? 0));
     G.simT += step;
     const putter = CLUBS[G.clubIdx].putter;
     if (ev === 'tree') sfx.tree();
@@ -4302,6 +4360,7 @@ function refreshRoster() {
 
 function refreshHud() {
   const h = G.hole;
+  refreshAna();
   $('hiHole').textContent = G.practice ? tl('Practice Range') : tl('Hole {n} · Par {p}', { n: G.holeIdx + 1, p: h.par });
   const r = G.cur;
   const tn = $('turnName');

@@ -272,6 +272,14 @@ async def test_practice():
         shot1 = await host.text("banner")
         # the turn comes straight back; switch to putting right there
         check(await a.wait(turn, 20), "no next turn")
+        # the swing and flight analysis: on the big screen and on the phone (a tap opens all of it)
+        check(await host.wait("document.getElementById('anaPanel').classList.contains('on')", 5), "no analysis panel on the big screen")
+        ana = await host.text("anaPanel")
+        check("上一球分析" in ana and "飛行" in ana and "最高" in ana, f"analysis panel: {ana!r}")
+        check(await a.wait("document.getElementById('anaCard').classList.contains('on')", 5), "no analysis card on the phone")
+        await a.click("anaCard")
+        check(await a.ev("document.getElementById('anaCard').classList.contains('full') && document.getElementById('anaCard').textContent.includes('力道')"),
+              f"the card doesn't open: {await a.text('anaCard')!r}")
         await a.ev("document.getElementById('drPutt').click()")
         check(await a.wait("document.getElementById('clubName').textContent.includes('距離球洞')", 5), "putting didn't put the host on the green with the putter")
         check(await host.wait("document.getElementById('hiLie').textContent.includes('果嶺')", 5), "not on the green")

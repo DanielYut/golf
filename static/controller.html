@@ -173,6 +173,14 @@
   /* the range's settings: putt length, weather, wind */
   #pracSet { display: none; flex-direction: column; gap: 7px; padding: 9px 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 14px; background: rgba(0,0,0,.18); }
   #pracSet.on { display: flex; }
+  #anaCard { display: none; padding: 7px 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 14px; background: rgba(0,0,0,.18);
+             font-size: 13px; line-height: 1.4; cursor: pointer; }
+  #anaCard.on { display: block; }
+  #anaCard .head { font-weight: 800; color: var(--mint); }
+  #anaCard .head small { font-weight: 400; opacity: .7; margin-left: 6px; }
+  #anaCard .tip { color: #ffd84d; font-weight: 700; }
+  #anaCard .sum { opacity: .75; font-size: 12px; }
+  #anaCard:not(.full) .more { display: none; }
   #psGreenBox { display: flex; flex-direction: column; align-items: center; gap: 3px; }
   #psGreen { width: min(48vw, 24vh, 210px); aspect-ratio: 1; touch-action: none; cursor: pointer; }
   #psGL { font-size: 12px; opacity: .75; text-align: center; }
@@ -259,6 +267,7 @@
     <!-- your turn -->
     <div class="screen" id="pTurn">
       <div class="toggle" id="drillRow"><button id="drRange" data-d="range"></button><button id="drPutt" data-d="putt"></button><button id="drSet"></button><button id="drEnd"></button></div>
+      <div id="anaCard"></div>
       <div id="pracSet">
         <div class="psRow" id="psPutt"><span class="lbl" id="psPL"></span><button id="ppMinus">−</button><b id="ppVal"></b><button id="ppPlus">+</button><button id="ppRand"></button></div>
         <div id="psGreenBox"><canvas id="psGreen"></canvas><small id="psGL"></small></div>
