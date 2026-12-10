@@ -268,10 +268,12 @@ class Env:
             await asyncio.sleep(0.5)
 
     # ---- game helpers ----
-    async def open_room(self, display, mode="mOnline"):
-        """Open a room on a display tab; returns its room number."""
+    async def open_room(self, display, mode="play"):
+        """Open a room on a display tab (play: Play, then Create a room; practice: Practice Range); returns its room number."""
         await display.goto(self.base + "/", 3)
-        await display.click(mode)
+        await display.wait("document.getElementById('modePick').classList.contains('on')", 10)
+        for el in (["mPlay", "mCreate"] if mode == "play" else ["mPractice"]):
+            await display.mouse_click(el)
         loc = await display.wait("(location.search.match(/room=(\\w+)/) || [])[1]", 15)
         if not loc:
             raise AssertionError("display did not open a room")

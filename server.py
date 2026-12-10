@@ -458,7 +458,7 @@ def clean_info(raw) -> dict:
     text = lambda v, n: "".join(ch for ch in str(v or "") if ch.isprintable())[:n]
     num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 999 else 0
     names = raw.get("players") if isinstance(raw.get("players"), list) else []
-    return {"public": raw.get("public") is not False, "online": raw.get("mode") == "online",
+    return {"public": raw.get("public") is not False, "online": raw.get("mode") in ("online", "practice"),
             "phase": text(raw.get("phase"), 12), "course": text(raw.get("course"), 40),
             "hole": num(raw.get("hole")), "holes": num(raw.get("holes")), "practice": raw.get("practice") is True,
             "players": [clean_name(n) for n in names[:8]]}

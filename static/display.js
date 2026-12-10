@@ -2790,8 +2790,9 @@ function keptWeather() {
   try { w = sessionStorage.getItem('golf_weather') || w; sessionStorage.removeItem('golf_weather'); } catch {}
   return WEATHER_PICKS[w] ? w : 'random';
 }
-const courseChoices = () => COURSES.map((c, i) =>
-  ({ type: 'course', value: i, label: c.name, sub: c.desc, on: i === G.courseIdx, head: i ? undefined : 'Course' }));
+const PRAC_COURSE = COURSES.findIndex(c => c.practice);   // the range has its own room, from the start screen
+const courseChoices = () => COURSES.flatMap((c, i) => c.practice ? [] :
+  [{ type: 'course', value: i, label: c.name, sub: c.desc, on: i === G.courseIdx, head: i ? undefined : 'Course' }]);
 const weatherChoices = () => Object.entries(WEATHER_PICKS).map(([value, w], i) =>
   ({ type: 'weather', value, label: wLabel(w), sub: value === 'random' && oddsText() || w.sub, on: value === G.weatherPick, head: i ? undefined : 'Weather' }));
 
@@ -2841,7 +2842,8 @@ const QS = new URLSearchParams(location.search);
 const WATCH = location.pathname === '/watch';
 const cleanRoom = (s) => String(s || '').replace(/[^0-9a-z]/gi, '').slice(0, 8).toUpperCase();
 let ROOM = cleanRoom(QS.get('room'));
-let MODE = WATCH ? 'watch' : QS.get('mode') === 'online' ? 'online' : 'local';
+// online: a room for a round (played here, from anywhere, or both); practice: the range, single player; watch: a viewer
+let MODE = WATCH ? 'watch' : QS.get('mode') === 'practice' ? 'practice' : 'online';
 let viewerIds = [];              // viewer screens in this room (server ids)
 let fxLocal = 0;                 // > 0 while running effects that viewers produce themselves (ball flight)
 let pendingSync = null, pendingAt = 0;
@@ -2915,11 +2917,11 @@ function refreshRoomLine() {
   const el = $('roomLine');
   el.innerHTML = '';
   reportRoom();
-  if (!ROOM || MODE === 'local') return;
+  if (!ROOM) return;
   const num = document.createElement('div'); num.className = 'num';
   num.textContent = tl('Room {code}', { code: ROOM });
   el.append(num);
-  if (MODE === 'online') {                     // listed on everyone's start screen to watch, unless the host says no
+  if (MODE === 'online' || MODE === 'practice') {   // listed on everyone's start screen to watch, unless the host says no
     const b = document.createElement('button'); b.id = 'pubBtn'; b.type = 'button';
     b.className = G.public ? 'on' : '';
     b.textContent = tl(G.public ? 'Public: anyone can watch from the room list' : 'Private: watch only with the room number');
@@ -3089,6 +3091,7 @@ setInterval(refreshRooms, 5000);
 
 // ---- start screen: choose a mode, or watch a friend's room
 function showModePick(err = '') {
+  pickView('main');
   $('lobby').classList.remove('on');
   $('modePick').classList.remove('busy');
   modeSet = false;
@@ -3106,6 +3109,8 @@ let lobbyWait = 0, leaveT = 0, modeSet = !!ROOM;
 const LEAVE_MS = 200;
 function startMode(mode) {
   MODE = mode; modeSet = true;
+  const ci = mode === 'practice' ? PRAC_COURSE : COURSES[G.courseIdx].practice ? 0 : G.courseIdx;
+  if (mode !== 'watch' && ci !== G.courseIdx) { G.courseIdx = ci; refreshLobby(); previewCourse(); }
   refreshRoomLine();
   clearTimeout(lobbyWait);
   lobbyWait = setTimeout(showLobby, 2000);
@@ -3129,9 +3134,18 @@ function roomReady() {
   const img = $('qr');
   (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(showLobby);
 }
-for (const id of ['mLocal', 'mOnline']) $(id).addEventListener('pointerdown', () => { if (!ws && !WATCH) connect(); });
-$('mLocal').onclick = () => { unlockAudio(); startMode('local'); };
-$('mOnline').onclick = () => { unlockAudio(); startMode('online'); };
+/** Start screen views: main (Play / Practice Range), play (create or join), join (room number and the room list). */
+function pickView(v) {
+  $('modePick').dataset.view = v;
+  $('pickErr').textContent = '';
+  if (v === 'join') refreshRooms();
+}
+for (const id of ['mCreate', 'mPractice']) $(id).addEventListener('pointerdown', () => { if (!ws && !WATCH) connect(); });
+$('mPlay').onclick = () => pickView('play');
+$('mJoinOpen').onclick = () => pickView('join');
+$('pickBack').onclick = () => pickView($('modePick').dataset.view === 'join' ? 'play' : 'main');
+$('mCreate').onclick = () => { unlockAudio(); startMode('online'); };
+$('mPractice').onclick = () => { unlockAudio(); startMode('practice'); };
 $('mJoin').onclick = () => {
   const code = cleanRoom($('roomCode').value);
   if (!code) { $('roomCode').focus(); return; }
@@ -3373,6 +3387,9 @@ function stateFor(id) {
     .map(r => ({ name: r.name, color: r.color, total: totalOf(r), toPar: totalOf(r) - parOf(r) }));
   switch (G.phase) {
     case 'lobby':
+      if (MODE === 'practice') return { phase: 'lobby', title: 'Practice Range',
+        text: host ? 'Single player: hit balls on the range or practise putting. No score' : `${G.players.get(hostId())?.name || ''} is practising (single player)`,
+        choices: ballChoices(id), hostAction: host ? { type: 'start', label: 'Start practice' } : null };
       return { phase: 'lobby', title: "You're in!",
         text: host ? 'You are the host. Pick a course, then start when everyone has joined.' : `Course: ${COURSES[G.courseIdx].name} · waiting for the host…`,
         choices: host ? [...ballChoices(id), ...(COURSES[G.courseIdx].practice ? [] : weatherChoices()), ...courseChoices()] : ballChoices(id),   // the range sets its weather on the phone
@@ -3443,7 +3460,7 @@ function handleInput(id, m) {
     return;
   }
   if (m.type === 'start' && G.phase === 'lobby' && isHost) return startGame();
-  if (m.type === 'course' && (G.phase === 'lobby' || G.phase === 'final') && isHost && COURSES[m.value]) {
+  if (m.type === 'course' && (G.phase === 'lobby' || G.phase === 'final') && isHost && COURSES[m.value] && !COURSES[m.value].practice && MODE !== 'practice') {
     G.courseIdx = m.value; refreshLobby(); previewCourse(); return broadcastState();
   }
   if (m.type === 'weather' && (G.phase === 'lobby' || G.phase === 'final') && isHost && WEATHER_PICKS[m.value]) {
@@ -4225,7 +4242,7 @@ function refreshLobby() {
   const slots = $('slots');
   slots.innerHTML = '';
   const ps = [...G.players.values()].filter(p => p.connected);
-  for (let i = 0; i < MAX_PLAYERS; i++) {
+  for (let i = 0, n = MODE === 'practice' ? 1 : MAX_PLAYERS; i < n; i++) {   // the range is single player
     const p = ps[i];
     const d = document.createElement('div');
     d.className = 'slot' + (p ? ' filled' : '');

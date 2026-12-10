@@ -74,17 +74,17 @@ async def test_rooms():
 @test
 async def test_roomlist():
     """The start screen lists online rooms to watch (public by default): what is on and who plays; a tap opens
-    it as a viewer. A room the host made private, and a local one, aren't listed."""
+    it as a viewer. A room the host made private isn't listed."""
     async with Env() as env:
-        host, phone, local, pick = await env.tab(), await env.tab("phone"), await env.tab(), await env.tab()
+        host, phone, pick = await env.tab(), await env.tab("phone"), await env.tab()
         room = await env.open_room(host)
         await env.join(phone, room, "阿明")
-        lroom = await env.open_room(local, "mLocal")
         await pick.goto(env.base + "/", 3)
+        await pick.mouse_click("mPlay")
+        await pick.mouse_click("mJoinOpen")
         item = f"document.querySelector('.roomItem[data-room=\"{room}\"]')"
         check(await pick.wait(f"{item}?.textContent.includes('阿明')", 15), f"room {room} isn't in the list: {await pick.text('roomList')!r}")
         check(await pick.ev(f"{item}.textContent.includes('大廳')"), "the list doesn't say it's in the lobby")
-        check(not await pick.ev(f"!!document.querySelector('.roomItem[data-room=\"{lroom}\"]')"), "a local room is listed")
         # a game under way shows its course and hole
         await phone.click("hostBtn")
         check(await pick.wait(f"{item}?.textContent.includes('第 1/')", 15), f"no hole in the list: {await pick.text('roomList')!r}")
@@ -104,8 +104,8 @@ async def test_roomlist():
         await other.goto(env.base + "/", 3)
         await asyncio.sleep(6)
         check(not await other.ev(f"!!{item}"), "a private room is still listed")
-        print(f"      room {room} listed, watched, then private; local room {lroom} never listed")
-        no_errors(host, phone, local, pick, other)
+        print(f"      room {room} listed, watched, then private")
+        no_errors(host, phone, pick, other)
 
 
 @test
@@ -253,13 +253,13 @@ async def test_practice():
     the host ends it from the phone."""
     async with Env() as env:
         host, a, b = await env.tab(), await env.tab("phone"), await env.tab("phone")
-        room = await env.open_room(host)
+        room = await env.open_room(host, "practice")
+        check(await host.wait("document.getElementById('lobbyCourse').textContent.includes('練習場')", 5), "the practice lobby isn't the range")
+        check(await host.ev("document.querySelectorAll('#slots .slot').length") == 1, "the practice lobby has more than one player slot")
         await env.join(a, room, "甲")
         await env.join(b, room, "乙")
-        sel = "[...document.querySelectorAll('#choiceBox button[data-type=course]')].find(b => b.textContent.includes('練習場'))"
-        check(await a.wait(f"!!({sel})", 10), "no practice range on the phone")
-        await a.ev(f"({sel}).click()")
-        await asyncio.sleep(0.5)
+        check(await a.wait("document.getElementById('hostBtn').textContent.includes('開始練習')", 10), "no start-practice button")
+        check(not await a.ev("!!document.querySelector('#choiceBox button[data-type=course]')"), "course choices in the practice room")
         await a.click("hostBtn")
         turn = "document.getElementById('pTurn').classList.contains('on')"
         check(await a.wait(turn, 30), "the host didn't get the turn")
@@ -385,7 +385,8 @@ async def test_leave():
         check(await view.wait("location.pathname === '/' && document.getElementById('modePick').classList.contains('on')", 10),
               "viewer not back on the start screen when the room closed")
         # the same page opens a new room straight away, and a phone can join it
-        await host.click("mOnline")
+        await host.click("mPlay")
+        await host.click("mCreate")
         room2 = await host.wait("(location.search.match(/room=([^&]+)/) || [])[1]", 15)
         check(room2 and room2 != room, f"no new room after going home: {room2}")
         await env.join(phones[1], room2, "丁")

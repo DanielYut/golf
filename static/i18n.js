@@ -6,8 +6,10 @@
 (() => {
   const ZH = {
     // modes, rooms and remote viewers
-    'Play together here': '本地一起玩', 'Everyone is in the room: scan the QR code with your phone': '大家在現場，掃 QR Code 加入',
-    'Play online': '線上連線', 'Open a room: friends anywhere join with the room number': '開房間，朋友在各地用房號加入',
+    'Play': '遊玩', 'A round on the course with friends, here or anywhere': '和朋友打一輪球，在現場或各地都行',
+    'Create a room': '創建房間', 'Scan the QR code here, or friends anywhere join with the room number': '現場掃 QR Code，或朋友在各地用房號加入',
+    'Join a room': '加入房間', "Enter a friend's room number, or pick a game to watch": '輸入朋友的房號，或選一場對局觀戰',
+    'Start practice': '開始練習',
     "Friend's room number": '朋友的房號', 'Join': '加入', 'Online now: {p} players · {r} rooms': '目前線上：{p} 位玩家 · {r} 個房間',
     'Room {code}': '房號 {code}', 'Room {code} not found': '找不到房號 {code}',
     "Watching a friend's game · players here can scan the QR code": '正在觀看朋友的遊戲・這裡的玩家可以掃 QR Code 加入',
