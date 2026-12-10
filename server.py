@@ -114,6 +114,7 @@ class Hub:
         # phone with a token we don't know may belong to one of them, so it waits instead of taking a new id.
         self.ready = asyncio.Event()
         self.owner = ""        # secret of the display that opened the room (see the display handler)
+        self.info: dict = {}   # what the display says it is playing, for the public room list (see clean_info)
 
     @staticmethod
     def public(p: dict) -> dict:
@@ -318,6 +319,8 @@ async def ws_handler(request: web.Request):
                     await hub.to_peer(data.get("to"), {"type": "rtc", "data": data.get("data")})
                 elif kind == "restore":
                     hub.restore(data.get("players"))
+                elif kind == "info":
+                    hub.info = clean_info(data.get("info"))
                 elif kind == "close":
                     # the host went back to the start screen: end the room for everyone
                     rooms.rooms.pop(hub.code, None)
@@ -446,6 +449,32 @@ async def play(request):
 async def service_worker(request):
     # served from the root so it may cover the whole site (needed to install the game as an app)
     return web.FileResponse(STATIC / "sw.js", headers={"Content-Type": "text/javascript"})
+
+
+def clean_info(raw) -> dict:
+    """A display's summary of its game for the room list: small, plain, and only these fields."""
+    if not isinstance(raw, dict):
+        return {}
+    text = lambda v, n: "".join(ch for ch in str(v or "") if ch.isprintable())[:n]
+    num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 999 else 0
+    names = raw.get("players") if isinstance(raw.get("players"), list) else []
+    return {"public": raw.get("public") is not False, "online": raw.get("mode") == "online",
+            "phase": text(raw.get("phase"), 12), "course": text(raw.get("course"), 40),
+            "hole": num(raw.get("hole")), "holes": num(raw.get("holes")), "practice": raw.get("practice") is True,
+            "players": [clean_name(n) for n in names[:8]]}
+
+
+async def room_list(request):
+    """Online rooms anyone may watch (the host can make theirs private): what is on and who is playing."""
+    out = []
+    for h in request.app["rooms"].all():
+        i = h.info
+        if not h.displays or not i.get("online") or not i.get("public"):
+            continue
+        out.append({"room": h.code, "viewers": len(h.viewers),
+                    **{k: i[k] for k in ("phase", "course", "hole", "holes", "practice", "players")}})
+    out.sort(key=lambda r: (r["phase"] == "lobby", r["room"]))   # games under way first
+    return web.json_response({"rooms": out[:30]})
 
 
 async def online(request):
@@ -599,6 +628,7 @@ def make_app(rooms: Rooms, spotify: Spotify) -> web.Application:
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/qr.svg", qr_svg)
     app.router.add_get("/online", online)
+    app.router.add_get("/rooms", room_list)
     app.router.add_get("/sw.js", service_worker)
     app.router.add_static("/static", STATIC)
     return app

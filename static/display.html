@@ -210,6 +210,19 @@
   .joinRow button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 20px; background: #9ff0b4; color: #12391f;
                     cursor: pointer; transition: filter .15s; }
   .joinRow button:hover { filter: brightness(1.08); }
+  /* rooms to watch, on the start screen */
+  #roomList { width: 100%; display: grid; gap: 6px; max-height: 32vh; overflow-y: auto; }
+  #roomList:empty { display: none; }
+  #roomList .head { font-size: 14px; font-weight: 800; opacity: .75; letter-spacing: .08em; text-align: center; }
+  .roomItem { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; text-align: left; padding: 9px 14px;
+              border: 1px solid rgba(255,255,255,.2); border-radius: 12px; background: rgba(255,255,255,.06); color: #fff; font: inherit; cursor: pointer; }
+  .roomItem:hover { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.4); }
+  .roomItem b { grid-row: span 2; font-size: 22px; letter-spacing: 2px; color: #9ff0b4; }
+  .roomItem span { font-size: 16px; font-weight: 700; }
+  .roomItem small { font-size: 13px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pubBtn { margin-top: 6px; font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+            border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.2); color: #fff; opacity: .85; }
+  #pubBtn.on { border-color: rgba(159,240,180,.6); color: #9ff0b4; }
   #pickErr { margin: 0; color: #ff9a8c; font-weight: 700; text-align: center; }
   #pickErr:empty { display: none; }
   .online { margin: 0; font-size: 15px; opacity: .75; }
@@ -288,6 +301,7 @@
         <input type="text" id="roomCode" maxlength="8" inputmode="numeric" autocomplete="off">
         <button id="mJoin">Join</button>
       </div>
+      <div id="roomList"></div>
       <p id="pickErr"></p>
       <p class="online" id="pickOnline"></p>
     </div>

@@ -2704,6 +2704,9 @@ function rollWeather() {
   for (const [w, p] of Object.entries(oddsOf(G.hole))) if ((r -= p) < 0) return w;
   return 'sunny';
 }
+function keptPublic() {
+  try { return sessionStorage.getItem('golf_public') !== '0'; } catch { return true; }
+}
 function keptWeather() {
   let w = 'random';
   try { w = sessionStorage.getItem('golf_weather') || w; sessionStorage.removeItem('golf_weather'); } catch {}
@@ -2833,10 +2836,22 @@ function setRoomUrl() { if (!WATCH && modeSet && ROOM) history.replaceState(null
 function refreshRoomLine() {
   const el = $('roomLine');
   el.innerHTML = '';
+  reportRoom();
   if (!ROOM || MODE === 'local') return;
   const num = document.createElement('div'); num.className = 'num';
   num.textContent = tl('Room {code}', { code: ROOM });
   el.append(num);
+  if (MODE === 'online') {                     // listed on everyone's start screen to watch, unless the host says no
+    const b = document.createElement('button'); b.id = 'pubBtn'; b.type = 'button';
+    b.className = G.public ? 'on' : '';
+    b.textContent = tl(G.public ? 'Public: anyone can watch from the room list' : 'Private: watch only with the room number');
+    b.onclick = () => {
+      G.public = !G.public;
+      try { sessionStorage.setItem('golf_public', G.public ? '1' : '0'); } catch {}
+      refreshRoomLine();
+    };
+    el.append(b);
+  }
   if (MODE === 'watch') {
     const s = document.createElement('small');
     s.textContent = tl("Watching a friend's game · players here can scan the QR code");
@@ -2957,6 +2972,43 @@ function viewerLanded() {
   refreshHud(); refreshRoster();
 }
 
+// ---- the public room list: this room tells the server what it is playing whenever that changes
+let infoSent = '';
+function reportRoom() {
+  if (WATCH || ws?.readyState !== 1 || !ROOM) return;
+  const lobby = G.phase === 'lobby';
+  const info = { mode: MODE, public: G.public, phase: lobby ? 'lobby' : G.practice ? 'practice' : 'playing',
+    course: COURSES[G.courseIdx].name, hole: lobby ? 0 : G.holeIdx + 1, holes: lobby ? 0 : G.round.length, practice: !!G.practice,
+    players: (lobby ? [...G.players.values()].filter(p => p.connected) : G.roster).map(p => p.name) };
+  const js = JSON.stringify(info);
+  if (js === infoSent) return;
+  infoSent = js;
+  ws.send(JSON.stringify({ type: 'info', info }));
+}
+/** Start screen: the rooms that can be watched right now; a tap opens one as a viewer. */
+async function refreshRooms() {
+  if (!$('modePick').classList.contains('on') || document.hidden) return;
+  let list = [];
+  try { list = (await (await fetch('/rooms', { cache: 'no-store' })).json()).rooms || []; } catch { return; }
+  const box = $('roomList');
+  box.innerHTML = '';
+  if (!list.length) return;
+  const h = document.createElement('div'); h.className = 'head'; h.textContent = tl('Watch a game'); box.append(h);
+  for (const r of list) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'roomItem'; b.dataset.room = r.room;
+    const code = document.createElement('b'); code.textContent = r.room;
+    const what = document.createElement('span');
+    what.textContent = r.phase === 'lobby' ? tl('In the lobby') : r.practice ? tl('Practice Range')
+      : `${tl(r.course)} · ${tl('Hole {n} of {m}', { n: r.hole, m: r.holes })}`;
+    const who = document.createElement('small');
+    who.textContent = r.players.join('、') + (r.viewers ? ' · ' + tl('{n} watching', { n: r.viewers }) : '');
+    b.append(code, what, who);
+    b.onclick = () => { location.href = `/watch?room=${r.room}`; };
+    box.append(b);
+  }
+}
+setInterval(refreshRooms, 5000);
+
 // ---- start screen: choose a mode, or watch a friend's room
 function showModePick(err = '') {
   $('lobby').classList.remove('on');
@@ -2965,7 +3017,7 @@ function showModePick(err = '') {
   $('modePick').classList.add('on');
   slideCourseIn('pickBrand');
   $('pickErr').textContent = err;
-  refreshOnline();
+  refreshOnline(); refreshRooms();
   document.activeElement?.blur?.();   // nothing starts out in typing mode; the room box is focused only when tapped
 }
 // The lobby opens once the server has given the room its number and QR code, so they appear together
@@ -3062,6 +3114,7 @@ const G = {
   wind: { x: 0, z: 0, speed: 0 },
   weatherPick: keptWeather(), weather: 'sunny',   // the host's pick; the weather on this hole
   ballPick: new Map(),      // player id -> ball kind, picked in the lobby
+  public: keptPublic(),     // online rooms show in everyone's room list to watch (the host can turn it off)
   practice: false, drill: new Map(), curDrill: 'range',   // practice range: on; each player's drill; the one on the turn
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
@@ -3075,6 +3128,7 @@ function onServer(m) {
     return;
   }
   if (m.type === 'hello') {
+    infoSent = '';                               // a new connection: the server needs the room's summary again
     if (ROOM && m.room !== ROOM) { G.players.clear(); clearTimeout(G.emptyT); if (G.phase !== 'lobby') backToLobby(); }   // not our room any more: start clean
     setRoom(m.room, m.qr);
     if (!$('lobby').classList.contains('on') && $('modePick').classList.contains('busy')) roomReady();
@@ -3295,6 +3349,7 @@ function sendState(id, fresh = false) {
 }
 function broadcastState() {
   if (WATCH) return;
+  reportRoom();
   for (const p of G.players.values()) if (p.connected) sendState(p.id);
   sendSync();
 }
@@ -4041,6 +4096,7 @@ function slideCourseIn(id = 'lobbyCourse') {
   cl.classList.remove('swap'); void cl.offsetWidth; cl.classList.add('swap');   // restart the animation
 }
 function refreshLobby() {
+  reportRoom();                                  // the room list sees who joined and the course
   const C = COURSES[G.courseIdx], cl = $('lobbyCourse');            // the course shown behind the panel
   if (cl.dataset.c !== `${G.courseIdx}${G.weatherPick}${I18N.lang}`) {
     const fresh = cl.dataset.c != null;            // not the first fill: animate the change

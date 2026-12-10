@@ -71,6 +71,8 @@
     '{name} left the game': '{name} 退出了對局', '{name} joined': '{name} 加入了', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
     'Match over': '比賽結束', 'End match': '解散對局', 'Match ended': '對局已解散',
     'Highlights': '精彩重播',
+    'Watch a game': '觀戰', 'In the lobby': '大廳等待中', 'Hole {n} of {m}': '第 {n}/{m} 洞', '{n} watching': '{n} 人觀戰',
+    'Public: anyone can watch from the room list': '公開：大家可從房間列表觀戰', 'Private: watch only with the room number': '不公開：知道房號才能觀戰',
     'Practice Range': '練習場', 'Single player: hit balls on the range or practise putting. No score': '單人：在打擊場練擊球或練推桿。不計分', '{name} is practising (single player)': '{name} 正在練習（單人模式）',
     'Range or putting: pick on your phone': '擊球或推桿：在手機上選', 'Range': '擊球練習', 'Putting': '推桿練習', 'Practice': '練習項目',
     'Hit from a bay: distance and line': '從打擊位擊球：看距離和方向', 'Putts from 1.5 to 8 m': '1.5 到 8 公尺的推桿',

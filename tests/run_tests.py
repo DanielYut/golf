@@ -72,6 +72,43 @@ async def test_rooms():
 
 
 @test
+async def test_roomlist():
+    """The start screen lists online rooms to watch (public by default): what is on and who plays; a tap opens
+    it as a viewer. A room the host made private, and a local one, aren't listed."""
+    async with Env() as env:
+        host, phone, local, pick = await env.tab(), await env.tab("phone"), await env.tab(), await env.tab()
+        room = await env.open_room(host)
+        await env.join(phone, room, "阿明")
+        lroom = await env.open_room(local, "mLocal")
+        await pick.goto(env.base + "/", 3)
+        item = f"document.querySelector('.roomItem[data-room=\"{room}\"]')"
+        check(await pick.wait(f"{item}?.textContent.includes('阿明')", 15), f"room {room} isn't in the list: {await pick.text('roomList')!r}")
+        check(await pick.ev(f"{item}.textContent.includes('大廳')"), "the list doesn't say it's in the lobby")
+        check(not await pick.ev(f"!!document.querySelector('.roomItem[data-room=\"{lroom}\"]')"), "a local room is listed")
+        # a game under way shows its course and hole
+        await phone.click("hostBtn")
+        check(await pick.wait(f"{item}?.textContent.includes('第 1/')", 15), f"no hole in the list: {await pick.text('roomList')!r}")
+        # a tap opens the room as a viewer
+        await pick.ev(f"{item}.click()")
+        check(await pick.wait(f"location.pathname === '/watch' && location.search.includes('{room}')", 10), "the tap didn't open the room")
+        check(await host.wait("document.getElementById('roster').textContent.length > 0", 5), "host lost its game")
+        # private: off the list (the host's switch, in the lobby)
+        await host.press("Escape", "Escape", 27)
+        await host.wait("document.getElementById('dlg')?.classList.contains('on')", 5)
+        await host.mouse_click("dlgOk")
+        check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "not back in the lobby")
+        check(await host.ev("document.getElementById('pubBtn').textContent.includes('公開')"), "the room isn't public by default")
+        await host.mouse_click("pubBtn")
+        check(await host.wait("document.getElementById('pubBtn').textContent.includes('不公開')", 5), "the switch didn't turn private")
+        other = await env.tab()
+        await other.goto(env.base + "/", 3)
+        await asyncio.sleep(6)
+        check(not await other.ev(f"!!{item}"), "a private room is still listed")
+        print(f"      room {room} listed, watched, then private; local room {lroom} never listed")
+        no_errors(host, phone, local, pick, other)
+
+
+@test
 async def test_restart():
     """After a server restart every phone gets its own player (ball, name, score) back."""
     async with Env() as env:
