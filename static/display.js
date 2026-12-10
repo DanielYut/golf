@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor, setWet,
-  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN,
+  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN, distToPath,
 } from './course.js';
 import { groundArrays } from './ground.js';
 
@@ -3507,6 +3507,7 @@ function launchBall(power, curve, lefty = false) {
   r.strokes++;
   G.shotFrom = { ...r.pos };
   G.shotDir = G.aim;
+  resetFlightCam(G.aim);
   G.flightT = 0; G.simT = 0; G.simAcc = 0;
   G.mmTrail = [{ x: r.pos.x, z: r.pos.z }];
   trailReset();
@@ -4148,6 +4149,25 @@ function aimCamera(r, putter) {
   tPos.y = Math.max(tPos.y, groundY(tPos.x, tPos.z) + 1.2);
 }
 
+// Flight camera: the ball's steadied heading, and where the landing camera stands (set at the apex).
+const camDir = v3(0, 0, 1);
+let camSpot = null;
+function resetFlightCam(aim) { camDir.copy(dirOf(aim)); camDir.y = 0; camDir.normalize(); camSpot = null; }
+/** Beside and a little short of the landing spot, on the side with more open ground (no trees, in bounds),
+ *  far enough off to see the ball come in. A cut when the camera is far from there. */
+function landingSpot(land, dir, rem) {
+  const side = v3(dir.z, 0, -dir.x), h = G.hole;
+  let best = null;
+  for (const s of [1, -1]) {
+    const p = land.clone().addScaledVector(dir, -11).addScaledVector(side, 14 * s);
+    const open = (surfaceAt(h, p.x, p.z) === 'ob' ? 50 : 0) + trees.filter(t => Math.hypot(t.x - p.x, t.z - p.z) < 14).length * 8 + distToPath(p.x, p.z, h.path) * 0.2;
+    if (!best || open < best.open) best = { p, open };
+  }
+  const p = best.p;
+  p.y = Math.max(groundY(p.x, p.z), land.y) + 4.5 + Math.min(4, rem * 0.02);
+  return { p, cut: camPos.distanceTo(p) > 45 };
+}
+
 function updateCamera(dt) {
   const h = G.hole;
   const tee = v3(h.tee[0], heightAt(h, h.tee[0], h.tee[1]), h.tee[1]), pin = v3(h.pin[0], heightAt(h, h.pin[0], h.pin[1]), h.pin[1]);
@@ -4202,24 +4222,32 @@ function updateCamera(dt) {
         tLook.lerp(bp, 0.7);
         k = 2;
       } else {
-        const gb = groundY(b.x, b.z), pr = G.pred, st = G.ball.state;
+        const gb = groundY(b.x, b.z), pr = G.pred, st = G.ball.state, v = G.ball.v || { x: 0, y: 0, z: 0 };
         const land = pr?.land ? v3(pr.land.x, groundY(pr.land.x, pr.land.z), pr.land.z) : bp;
-        const side = v3(d.z, 0, -d.x);
-        if (st === 'air' && G.ball.v.y > 0 && G.phase === 'flight') {
-          // 1) launch: low chase close to the turf, racing up after the ball
-          tPos.copy(bp).addScaledVector(d, -9); tPos.y = gb + 1.1 + (b.y - gb) * 0.35;
-          tLook.copy(bp).addScaledVector(d, 6);
+        // the ball's own heading, steadied (a big hook or slice leaves the aim line)
+        const hv = Math.hypot(v.x, v.z);
+        if (hv > 3) { camDir.x += (v.x / hv - camDir.x) * Math.min(1, dt * 3); camDir.z += (v.z / hv - camDir.z) * Math.min(1, dt * 3); camDir.normalize(); }
+        if (st === 'air' && v.y > 2 && G.phase === 'flight' && !camSpot) {
+          // 1) launch: low chase close to the turf, racing up after the ball. Led by the ball's speed, so the
+          //    smoothing doesn't let a drive run away into a dot.
           k = 5;
-        } else if (st === 'air' && G.phase === 'flight') {
-          // 2) past the apex: pull back and look down on where it is going to land
-          tPos.copy(land).addScaledVector(d, -24).addScaledVector(side, 9); tPos.y = land.y + 22;
-          tLook.copy(bp).lerp(land, 0.55);
-          k = 1.6;
+          tPos.copy(bp).addScaledVector(camDir, -10); tPos.y = gb + 1.2 + (b.y - gb) * 0.4;
+          tPos.x += v.x * 0.7 / k; tPos.z += v.z * 0.7 / k; tPos.y += Math.max(0, v.y) * 0.25 / k;
+          tLook.copy(bp).addScaledVector(camDir, 6);
+          tLook.x += v.x / (k * 1.5); tLook.y += v.y / (k * 1.5); tLook.z += v.z / (k * 1.5);
         } else {
-          // 3) on the ground: follow it to rest
-          tPos.copy(bp).addScaledVector(d, -12).addScaledVector(side, 3); tPos.y = gb + 7;
-          tLook.copy(bp);
-          k = 2.2;
+          // 2) past the apex: a camera set up beside where it will land watches it come down and roll out
+          //    (cut to it on a long shot: a sweep across the sky would lose the ball on the way)
+          if (!camSpot) {
+            camSpot = landingSpot(land, camDir, Math.hypot(land.x - b.x, land.z - b.z));
+            if (camSpot.cut) { camPos.copy(camSpot.p); camLook.copy(bp).lerp(land, 0.35); }
+          }
+          tPos.copy(camSpot.p);
+          const far = bp.distanceTo(tPos), leash = 26;       // on a long roll, walk after the ball
+          if (far > leash) tPos.lerp(bp, 1 - leash / far).setY(Math.max(tPos.y, gb + 4.5));
+          tLook.copy(bp).lerp(land, st === 'air' ? 0.25 : 0);
+          tLook.x += v.x * 0.12; tLook.z += v.z * 0.12;
+          k = 3;
         }
         tPos.y = Math.max(tPos.y, groundY(tPos.x, tPos.z) + 1);
       }
