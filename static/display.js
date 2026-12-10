@@ -3167,6 +3167,7 @@ function checkEmpty() {
   if (hostId() == null && !G.emptyT) G.emptyT = setTimeout(() => { G.emptyT = null; if (hostId() == null) backToLobby(); }, 180000);
 }
 function backToLobby(title = 'Everyone left the game', sub = 'Back in the lobby') {
+  setMapBig(false);
   if (G.replay) { G.replay = null; $('reel').classList.remove('on'); setWet(wetWeather()); }
   clearTimeout(G.timer); clearTimeout(G.awayTimer); clearTimeout(G.emptyT); G.emptyT = null;
   stopDrama();
@@ -3287,6 +3288,7 @@ function handleInput(id, m) {
   if (!WATCH && m.type !== 'shot') toViewers({ type: 'vin', msg: m }, m.type === 'pose');
   if (m.type === 'pad') { G.padHeld = !!m.held; return; }
   if (m.type === 'aiming') { G.aimHeld = !!m.on; return; }
+  if (m.type === 'map') { setMapBig(!!m.on && G.phase === 'aim'); return; }
   const putter = !!CLUBS[G.clubIdx].putter;
   if (G.phase === 'aim') {
     if (m.type === 'club') {
@@ -3404,7 +3406,7 @@ function waitForAway(r) {
 
 function nextTurn() {
   clearTimeout(G.timer); clearTimeout(G.awayTimer);
-  G.padHeld = false; G.aimHeld = false;
+  G.padHeld = false; G.aimHeld = false; setMapBig(false);
   duckMusic(false);
   const todo = G.roster.filter(r => !r.holed && !r.skipHole);
   if (!todo.length) return endHole();
@@ -3473,6 +3475,7 @@ function swingShot(power, curve, lefty) {
   const r = G.cur, club = CLUBS[G.clubIdx];
   G.turnId++;
   setPhase('swing');
+  setMapBig(false);
   duckMusic(true);
   aimLine.visible = aimRing.visible = false;
   const gf = r.golfer;
@@ -3700,7 +3703,7 @@ const pickReel = (reel) => reel.map((c, i) => ({ c, i }))
   .sort((a, b) => (a.c.strokes - a.c.par) - (b.c.strokes - b.c.par) || a.i - b.i)
   .slice(0, REEL_MAX).sort((a, b) => a.i - b.i).map(x => x.c);
 function startReel(clips) {
-  clearTimeout(G.timer); stopDrama();
+  clearTimeout(G.timer); stopDrama(); setMapBig(false);
   G.replay = { clips, i: -1, weather: G.weather, wind: G.wind,
     saved: G.roster.map(r => [r, { pos: r.pos, holed: r.holed, vis: r.ball.visible, marker: r.markerOn }]) };
   for (const r of G.roster) { r.ball.visible = false; r.markerOn = false; r.golfer.group.visible = false; }
@@ -4166,46 +4169,60 @@ function buildMinimap(h) {
   // Background: surface colours with hill shading from the height field. Heights come from the built
   // terrain's grid; surfaces are looked up every 4 px, and pixel by pixel only where a block's corners
   // disagree (near a boundary): a few ms at the start of a hole instead of a ~40 ms stall.
+  mm.unmap = unmap; mm.bigBg = null;
+  mm.bg = minimapBg(h, 1);
+}
+/** The minimap's picture at R pixels per map unit (R > 1: the enlarged map, sharp on a big screen). */
+function minimapBg(h, R) {
+  const W = Math.round(MM_W * R), HH = Math.round(MM_H * R), unmap = (px, py) => mm.unmap(px / R, py / R);
   const bg = document.createElement('canvas');
-  bg.width = MM_W; bg.height = MM_H;
+  bg.width = W; bg.height = HH;
   const c = bg.getContext('2d');
-  const img = c.createImageData(MM_W, MM_H);
-  const H = new Float32Array((MM_W + 1) * (MM_H + 1));
-  for (let py = 0; py <= MM_H; py++) for (let px = 0; px <= MM_W; px++) {
-    const [x, z] = unmap(px, py); H[py * (MM_W + 1) + px] = h === G.hole ? groundFast(x, z) : heightAt(h, x, z, true);
+  const img = c.createImageData(W, HH);
+  const H = new Float32Array((W + 1) * (HH + 1));
+  for (let py = 0; py <= HH; py++) for (let px = 0; px <= W; px++) {
+    const [x, z] = unmap(px, py); H[py * (W + 1) + px] = h === G.hole ? groundFast(x, z) : heightAt(h, x, z, true);
   }
-  const S = 4, gw = Math.ceil(MM_W / S) + 1, gh = Math.ceil(MM_H / S) + 1, coarse = new Array(gw * gh), colors = {};
+  const S = 4, gw = Math.ceil(W / S) + 1, gh = Math.ceil(HH / S) + 1, coarse = new Array(gw * gh), colors = {};
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
-    const [x, z] = unmap(Math.min(i * S, MM_W - 1) + 0.5, Math.min(j * S, MM_H - 1) + 0.5);
+    const [x, z] = unmap(Math.min(i * S, W - 1) + 0.5, Math.min(j * S, HH - 1) + 0.5);
     coarse[j * gw + i] = surfaceAt(h, x, z);
   }
-  for (let py = 0; py < MM_H; py++) for (let px = 0; px < MM_W; px++) {
+  const k0 = 0.9 * R / mm.scale;                // the same shading whatever the resolution
+  for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
     const r0 = ((py / S) | 0) * gw, r1 = r0 + gw, i = (px / S) | 0;
     let s = coarse[r0 + i];
     if (s !== coarse[r0 + i + 1] || s !== coarse[r1 + i] || s !== coarse[r1 + i + 1]) { const [x, z] = unmap(px + 0.5, py + 0.5); s = surfaceAt(h, x, z); }
     const col = colors[s] ??= surfaceColor(h, s);
-    const i0 = py * (MM_W + 1) + px;
-    const shade = 1 + Math.max(-0.35, Math.min(0.35, ((H[i0] - H[i0 + 1]) + (H[i0] - H[i0 + MM_W + 1])) * 0.9 / scale));
-    const k = (py * MM_W + px) * 4;
+    const i0 = py * (W + 1) + px;
+    const shade = 1 + Math.max(-0.35, Math.min(0.35, ((H[i0] - H[i0 + 1]) + (H[i0] - H[i0 + W + 1])) * k0));
+    const k = (py * W + px) * 4;
     img.data[k] = col[0] * shade; img.data[k + 1] = col[1] * shade; img.data[k + 2] = col[2] * shade; img.data[k + 3] = 255;
   }
   c.putImageData(img, 0, 0);
+  c.setTransform(R, 0, 0, R, 0, 0);            // trees and obstacles in map units
   c.fillStyle = 'rgba(20, 60, 20, 0.75)';
   for (const t of makeTrees(h)) {
     const [px, py] = mm.map(t.x, t.z);
     if (px < -5 || py < -5 || px > MM_W + 5 || py > MM_H + 5) continue;
-    c.beginPath(); c.arc(px, py, Math.max(1.2, t.r * scale), 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(px, py, Math.max(1.2, t.r * mm.scale), 0, Math.PI * 2); c.fill();
   }
   // obstacles: grey stones / buildings with a light outline
   for (const q of h.propsW || []) {
-    const [px, py] = mm.map(q.x, q.z), r = Math.max(2, q.R * scale * (q.k === 'torii' || q.k === 'wall' ? 0.5 : 0.8));
+    const [px, py] = mm.map(q.x, q.z), r = Math.max(2, q.R * mm.scale * (q.k === 'torii' || q.k === 'wall' ? 0.5 : 0.8));
     c.fillStyle = q.k === 'volcano' ? '#4a2a22' : '#7a746c'; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1;
     c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fill(); c.stroke();
   }
-  mm.bg = bg;
+  return bg;
 }
 
 let mmKey = '', mmAt = 0, mmBgSeen = null;
+/** The player on the turn opened (or closed) the big map from the phone. Closed again at the swing. */
+function setMapBig(on) {
+  if (!!mm.big === on) return;
+  mm.big = on; mmKey = '';
+  $('minimap').classList.toggle('big', on);
+}
 function drawMinimap() {
   if (!$('hud').classList.contains('on')) return;
   if (!mm.bg && mm.hole) buildMinimap(mm.hole);
@@ -4214,12 +4231,18 @@ function drawMinimap() {
   const now = performance.now(), b = G.ball, al = G.aimLand;
   const key = `${G.phase}|${G.cur?.id}|${G.aim.toFixed(3)}|${al ? al.x.toFixed(1) + ',' + al.z.toFixed(1) : ''}|${b ? b.p.x.toFixed(1) + ',' + b.p.z.toFixed(1) : ''}|${G.mmTrail?.length}|${mm.dpr}|`
     + G.roster.map(r => `${r.pos.x.toFixed(1)},${r.pos.z.toFixed(1)},${r.holed ? 1 : 0}`).join(';');
-  if (key === mmKey && mm.bg === mmBgSeen && now - mmAt < 66) return;
+  const el = $('minimap'), Z = mm.big ? el.clientHeight / MM_H || 1 : 1;
+  if (key === mmKey && mm.bg === mmBgSeen && Z === mm.z && now - mmAt < 66) return;
   mmKey = key; mmAt = now; mmBgSeen = mm.bg;
-  const el = $('minimap'), ctx = el.getContext('2d');
-  ctx.setTransform(mm.dpr, 0, 0, mm.dpr, 0, 0);
+  // enlarged (the player asked for it on the phone): a bigger canvas and a sharper picture, same drawing
+  const w = Math.round(MM_W * Z * mm.dpr);
+  if (el.width !== w) { el.width = w; el.height = Math.round(MM_H * Z * mm.dpr); }
+  mm.z = Z;
+  if (mm.big && !mm.bigBg) mm.bigBg = minimapBg(mm.hole, Math.min(3, Z * mm.dpr));
+  const ctx = el.getContext('2d');
+  ctx.setTransform(mm.dpr * Z, 0, 0, mm.dpr * Z, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(mm.bg, 0, 0, MM_W, MM_H);
+  ctx.drawImage(mm.big ? mm.bigBg : mm.bg, 0, 0, MM_W, MM_H);
   const h = G.hole;
 
   // pin

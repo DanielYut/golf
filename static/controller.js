@@ -269,7 +269,7 @@
     updateSensors();
     if (s.phase === 'turn') {
       const newTurn = s.turnId !== buzzedTurn;
-      if (newTurn) { buzzedTurn = s.turnId; buzz([60, 80, 60]); }   // your turn
+      if (newTurn) { buzzedTurn = s.turnId; buzz([60, 80, 60]); showMap(false); }   // your turn
       showPanel('pTurn');
       // a state still answering an earlier club tap must not flash that club back
       if (clubPend && (s.turnId !== clubPend.turnId || s.ci === clubPend.ci || performance.now() - clubPend.t > 2000)) clubPend = null;
@@ -364,6 +364,13 @@
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(1); let n = 0; timer = setInterval(() => fn(++n > 16 ? 3 : 1), 35); });   // small, frequent steps: the aim line glides
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   }
+  // the big map on the screen: only the player on the turn has this button; the screen closes it at the swing
+  let mapOn = false;
+  function showMap(on) { mapOn = on; $('mapBtn').classList.toggle('sel', on); $('mapBtn').textContent = t(on ? 'Close map' : 'Map'); }
+  $('mapBtn').addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    e.preventDefault(); showMap(!mapOn); buzz(8); send({ type: 'map', on: mapOn });
+  });
   // while any aim control is held, the display fades your golfer so the aim line is easy to see
   for (const id of ['aimL', 'aimR']) {
     const el = $(id);
@@ -395,6 +402,7 @@
     $('aimRow').classList.toggle('off', mode === 'motion');   // ◀ ▶ for touch; motion aims by turning
     $('pad').classList.toggle('split', mode === 'motion');     // motion: top half turns, bottom half swings
     $('padAim').textContent = t('HOLD & TURN to aim');
+    showMap(mapOn);
     if (mode === 'motion') {
       $('padLabel').textContent = t('HOLD & SWING');
       $('padHint').textContent = t(putter

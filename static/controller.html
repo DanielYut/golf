@@ -124,7 +124,10 @@
   #clubName { flex: 1; text-align: center; font-size: 24px; font-weight: 800; }
   #clubDist { font-size: 13px; opacity: .72; display: block; font-weight: 500; margin-top: 2px; }
   .aim button { font-size: 18px; }
-  #aimRow.off { display: none; }               /* motion mode aims by turning on the spot with the pad held */
+  #aimRow.off #aimL, #aimRow.off #aimR { display: none; }   /* motion mode aims by turning on the spot with the pad held */
+  #aimRow #mapBtn { flex: 0 0 auto; padding: 0 16px; font-size: 15px; }
+  #aimRow.off #mapBtn { flex: 1; padding: 10px; }
+  #mapBtn.sel { background: rgba(159,240,180,.14); border-color: var(--mint); color: var(--mint); }
   #grip { text-align: center; font-size: 13px; min-height: 16px; opacity: .9; }
   #grip.ok { color: #c8ffb0; }
   #grip.bad { color: #ffd0c8; font-weight: 700; }
@@ -238,6 +241,7 @@
       </div>
       <div class="row aim" id="aimRow">
         <button id="aimL">◀</button>
+        <button id="mapBtn"></button>
         <button id="aimR">▶</button>
       </div>
       <div id="grip"></div>

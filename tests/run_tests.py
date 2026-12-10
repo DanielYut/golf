@@ -562,6 +562,46 @@ async def test_aim():
 
 
 @test
+async def test_map():
+    """The player on the turn opens the big map on the screen from the phone (in both control modes), closes it
+    again; the swing closes it too. Nobody else has the button."""
+    async with Env() as env:
+        host, phone, other = await env.tab(), await env.tab("phone"), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "甲")
+        await env.join(other, room, "乙")
+        await phone.click("hostBtn")
+        turn = "document.getElementById('pTurn').classList.contains('on')"
+        check(await phone.wait(turn, 30) or await other.wait(turn, 1), "no turn")
+        me, them = (phone, other) if await phone.ev(turn) else (other, phone)
+        check(not await them.ev(turn), "two phones on the turn")
+        big = "document.getElementById('minimap').classList.contains('big')"
+        tap = "document.getElementById('mapBtn').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))"
+        for mode in ("modeMotion", "modeTouch"):
+            await me.ev(f"document.getElementById('{mode}').click()")
+            await asyncio.sleep(0.3)
+            if await me.ev("document.getElementById('dlg')?.classList.contains('on')"):
+                await me.click("dlgOk")      # (headless: no motion sensors here, the phone says so)
+            check(await me.ev("getComputedStyle(document.getElementById('mapBtn')).display !== 'none'"), f"no map button in {mode}")
+            await me.ev(tap)
+            check(await host.wait(big, 5), f"the map didn't open ({mode})")
+            await asyncio.sleep(0.6)
+            h = await host.ev("document.getElementById('minimap').getBoundingClientRect().height")
+            w = await host.ev("document.getElementById('minimap').width")
+            check(h > 400 and w >= 300, f"the big map is small: {h} px tall, canvas {w} px wide")
+            check(await me.ev("document.getElementById('mapBtn').classList.contains('sel')"), "the button doesn't show it's open")
+            await me.ev(tap)
+            check(await host.wait(f"!{big}", 5), f"the map didn't close ({mode})")
+        await me.ev(tap)
+        check(await host.wait(big, 5), "the map didn't open again")
+        await host.shot(str(env.tmp / "map.png"))
+        check(await take_turn(me), "no swing")
+        check(await host.wait(f"!{big}", 10), f"the swing didn't close the map: {await me.text('lastShot')!r} {await host.text('hiDist')!r} {await me.ev('document.querySelector(\".screen.on\")?.id')}")
+        print(f"      big map {h:.0f} px tall, canvas {w} px; closed by the swing")
+        no_errors(host, phone, other)
+
+
+@test
 async def test_grip():
     """Motion swings: the same swing gives the same power however the phone sits in the hands (its back or
     its side against the body, or anything between); the face reads the same either way, also on a tilted

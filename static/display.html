@@ -72,6 +72,9 @@
   body.warmui #hud, body.warmui #lobby { opacity: .002; pointer-events: none; }
   #minimap { position: absolute; right: 18px; bottom: 22px; width: 180px; height: 290px; border-radius: 18px;
              border: 1px solid rgba(255,255,255,.3); box-shadow: 0 6px 24px rgba(0,0,0,.35); background: #2d6a2a; }
+  #minimap.big { bottom: auto; top: 176px; height: calc(100vh - 198px); width: calc((100vh - 198px) * 180 / 290); z-index: 2;
+                 animation: mmIn .22s ease-out; transform-origin: 100% 100%; }
+  @keyframes mmIn { from { opacity: 0; transform: scale(.45); } }
   #roster { position: absolute; bottom: 22px; left: 18px; font-size: 16px; }
   #roster div { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
   #roster .off { opacity: .45; }
