@@ -4604,14 +4604,21 @@ function minimapBg(h, R) {
     const [x, z] = unmap(Math.min(i * S, W - 1) + 0.5, Math.min(j * S, HH - 1) + 0.5);
     coarse[j * gw + i] = surfaceAt(h, x, z);
   }
-  const k0 = 0.9 * R / mm.scale;                // the same shading whatever the resolution
+  // Hill shading, lit from the top left: the slope over a few metres (so small bumps don't speckle the map),
+  // eased off toward its limit (so hills read as hills without going black or white). Water, lava and ice are flat.
+  const d = Math.max(1, Math.round(1.6 * R)), W1 = W + 1, k0 = R * mm.scale / (2 * d) * Math.SQRT1_2 * 1.3, lim = 0.16;
+  const FLAT = { water: 1, lava: 1, ice: 1 };
   for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
     const r0 = ((py / S) | 0) * gw, r1 = r0 + gw, i = (px / S) | 0;
     let s = coarse[r0 + i];
     if (s !== coarse[r0 + i + 1] || s !== coarse[r1 + i] || s !== coarse[r1 + i + 1]) { const [x, z] = unmap(px + 0.5, py + 0.5); s = surfaceAt(h, x, z); }
     const col = colors[s] ??= surfaceColor(h, s);
-    const i0 = py * (W + 1) + px;
-    const shade = 1 + Math.max(-0.35, Math.min(0.35, ((H[i0] - H[i0 + 1]) + (H[i0] - H[i0 + W + 1])) * k0));
+    let shade = 1;
+    if (!FLAT[s]) {
+      const xa = Math.max(0, px - d), xb = Math.min(W, px + d), ya = Math.max(0, py - d), yb = Math.min(HH, py + d);
+      const v = ((H[py * W1 + xb] - H[py * W1 + xa]) * 2 * d / (xb - xa) + (H[yb * W1 + px] - H[ya * W1 + px]) * 2 * d / (yb - ya)) * k0;
+      shade = 1 + lim * Math.tanh(v / lim);
+    }
     const k = (py * W + px) * 4;
     img.data[k] = col[0] * shade; img.data[k + 1] = col[1] * shade; img.data[k + 2] = col[2] * shade; img.data[k + 3] = 255;
   }
