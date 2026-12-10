@@ -239,6 +239,18 @@ def clean_name(raw) -> str:
     return name or "Player"
 
 
+UNNAMED = {"", "player", "玩家"}
+
+
+def join_name(raw, pid: int, word=None) -> str:
+    """The typed name, or "<word><n>" by join order (玩家1, Player 2) for a phone that left it empty."""
+    name = "".join(ch for ch in str(raw or "") if ch.isprintable()).strip()[:12]
+    if name.lower() not in UNNAMED:
+        return name
+    word = clean_name(word)[:8]
+    return f"{word} {pid}" if word.isascii() else f"{word}{pid}"
+
+
 async def ws_send(ws, msg: dict):
     try:
         await ws.send_str(json.dumps(msg))
@@ -388,13 +400,14 @@ async def ws_handler(request: web.Request):
                         player["ws"] = None
                         await hub.send(old, {"type": "replaced"})
                         await old.close()
-                    player["name"] = clean_name(data.get("name") or player["name"])
+                    if (raw := str(data.get("name") or "").strip()).lower() not in UNNAMED:
+                        player["name"] = clean_name(raw)
                 else:
                     if hub.connected_count() >= MAX_PLAYERS:
                         await hub.send(ws, {"type": "full", "max": MAX_PLAYERS})
                         break
                     token = secrets.token_urlsafe(16)
-                    player = {"id": hub.next_id, "name": clean_name(data.get("name")),
+                    player = {"id": hub.next_id, "name": join_name(data.get("name"), hub.next_id, data.get("word")),
                               "color": hub.free_color(), "token": token, "key": token_key(token), "ws": None}
                     hub.next_id += 1
                     hub.players[player["id"]] = player

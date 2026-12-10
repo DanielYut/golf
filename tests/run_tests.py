@@ -152,6 +152,26 @@ async def test_isolation():
 
 
 @test
+async def test_names():
+    """Phones that leave the nickname empty are numbered by join order (玩家1, 玩家3); a typed name shows as typed."""
+    async with Env() as env:
+        host, *phones = [await env.tab()] + [await env.tab("phone") for _ in range(3)]
+        room = await env.open_room(host)
+        for p, name in zip(phones, ["", "阿明", ""]):
+            await env.join(p, room, name)
+        names = [await p.wait("document.getElementById('pname').textContent", 5) for p in phones]
+        check(names == ["玩家1", "阿明", "玩家3"], f"names: {names}")
+        await env.join(phones[2], room, "")   # joining again keeps its own number
+        check(await phones[2].wait("document.getElementById('pname').textContent == '玩家3'", 10), "rejoin lost the number")
+        await phones[0].click("hostBtn")
+        shots = await play_until(env, phones, lambda: asyncio.sleep(0, False), max_turns=3)
+        check(shots == 3, f"the game stalled after {shots} shots")
+        slots = await host.text("slots")
+        check(all(n in slots for n in names), f"screen roster: {slots!r}")
+        no_errors(host, *phones)
+
+
+@test
 async def test_leave():
     """Leaving mid-game, the turn moving on, an empty game disbanding, and the lobby's back arrow."""
     async with Env() as env:
@@ -343,6 +363,82 @@ GYRO_SWING = r"""
 })
 """
 
+BODY_SWING = r"""
+(async (o) => {
+  // Sensor readings of a swing as a body makes it. World: x = toward the target, y = up, z = toward the ball.
+  // The shoulders turn `turn` degrees about the spine (leaning 35° over the ball) and are at `turnImp` at the
+  // ball; the arms swing `arm` degrees from the shoulders (hands `Rarm` m out) in a plane 60° off the ground;
+  // the wrists add `cock` degrees by the top and give it back late in the downswing (from `rel` of its `Td`
+  // s); the forearms roll the face `roll` degrees open and back. The phone is the grip, its sensor `off` m
+  // down the shaft. Readings every ~16 ms - gyro, acceleration with and without gravity - but none in the
+  // last `gap` s before the ball (the page busy for a moment).
+  const { turn = 0, turnImp = 0, arm = 110, cock = 0, rel = 0.5, roll = 0, Td = 0.3, Rarm = 0.6, off = 0.05, gap = 0 } = o;
+  const D = Math.PI / 180, Tb = 0.85, pause = 0.08, tBall = Tb + pause + Td;
+  const add = (a, b) => a.map((v, i) => v + b[i]), mul = (a, k) => a.map(v => v * k), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const rot = (k, th, v) => { const c = Math.cos(th), s = Math.sin(th); return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c))); };
+  const sm = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  const al = 60 * D, d0 = [0, -Math.sin(al), Math.cos(al)], A = [0, -Math.cos(al), -Math.sin(al)], S = [0, Math.cos(35 * D), Math.sin(35 * D)];
+  const arm0 = mul([0, -1, 0.25], 1 / Math.hypot(1, 0.25)), cols = [[1, 0, 0], mul(d0, -1), mul(A, -1)];   // phone x, y, z at address
+  const ang = (t) => {                                // shoulder turn, arms, wrists, forearm roll (degrees) at time t
+    if (t < 0) return [0, 0, 0, 0];
+    if (t < Tb) { const u = (1 - Math.cos(Math.PI * t / Tb)) / 2; return [turn * u, arm * u, cock * sm(t / Tb * 1.4 - 0.4), roll * u]; }
+    const u = (t - Tb - pause) / Td;
+    if (u < 0) return [turn, arm, cock, roll];
+    if (u <= 1) return [turn + (turnImp - turn) * sm(u), arm * (1 - u * u), u < rel ? cock : cock * (1 - ((u - rel) / (1 - rel)) ** 2), roll * (1 - u * u)];
+    const v = (u - 1) * Td, k = Math.max(0, v - v * v / 0.5);          // follow-through, slowing down
+    return [turnImp, -2 * arm / Td * k, -2 * cock / ((1 - rel) * Td) * k, 0];
+  };
+  const frame = (t) => { const [b, a, c, r] = ang(t).map(x => x * D); return cols.map(v => rot(S, -b, rot(A, a + c, rot(d0, r, v)))); };
+  const pos = (t) => { const [b, a] = ang(t).map(x => x * D); return add(rot(S, -b, rot(A, a, mul(arm0, Rarm))), mul(frame(t)[1], -off)); };
+  const sample = (t, h = 1e-3) => {
+    const f = frame(t), f1 = frame(t + h), f0 = frame(t - h);
+    const w = mul(f.reduce((s, e, i) => add(s, cross(e, mul(add(f1[i], mul(f0[i], -1)), 1 / (2 * h)))), [0, 0, 0]), 0.5 / D);
+    const acc = mul(add(add(pos(t + h), pos(t - h)), mul(pos(t), -2)), 1 / (h * h));
+    const [wx, wy, wz] = f.map(e => dot(e, w)), [ax, ay, az] = f.map(e => dot(e, acc)), [gx, gy, gz] = f.map(e => e[1] * 9.81);
+    return { interval: 16, rotationRate: { beta: wx, gamma: wy, alpha: wz }, acceleration: { x: ax, y: ay, z: az },
+             accelerationIncludingGravity: { x: ax + gx, y: ay + gy, z: az + gz } };
+  };
+  const up = cols.map(c => c[1]), beta = Math.asin(up[1]) / D, gamma = Math.atan2(-up[0], up[2]) / D;
+  const tick = () => new Promise(r => setTimeout(r, 16));
+  const pad = document.getElementById('pad'), r = pad.getBoundingClientRect();
+  document.getElementById('lastShot').textContent = '';
+  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1 }));
+  for (let i = 0; i < 20; i++) {
+    window.dispatchEvent(new DeviceMotionEvent('devicemotion', sample(-1)));
+    window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma }));
+    await tick();
+  }
+  const t0 = performance.now();
+  for (;;) {
+    const t = (performance.now() - t0) / 1000;
+    if (t > tBall + Td * 1.5) break;
+    if (!(t > tBall - gap && t < tBall)) window.dispatchEvent(new DeviceMotionEvent('devicemotion', sample(t)));
+    await tick();
+  }
+  pad.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+  await new Promise(r => setTimeout(r, 300));
+  return document.getElementById('lastShot').textContent;
+})
+"""
+
+
+async def motion_swing(phone, js, putter=False):
+    """On the phone's next turn, in motion mode with a full club (or the putter), run the swing script `js`;
+    returns the shot line it leaves, once the ball is away."""
+    check(await phone.wait("document.getElementById('pTurn').classList.contains('on')", 60), "no turn")
+    await asyncio.sleep(1.0)
+    await phone.ev("window.dispatchEvent(new DeviceMotionEvent('devicemotion', { rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 }));"
+                   "document.getElementById('modeMotion').click()")
+    for _ in range(14):                     # the putter, or a full club (near the green it starts on the putter)
+        if bool(re.search("距離球洞|to the hole", await phone.text("clubName"))) == putter:
+            break
+        await phone.ev("document.getElementById('clubNext').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))")
+        await asyncio.sleep(0.3)
+    txt = await phone.ev(js) or ""
+    await phone.wait("!document.getElementById('pTurn').classList.contains('on')", 10)   # the ball is away
+    return txt
+
 
 @test
 async def test_grip():
@@ -357,20 +453,9 @@ async def test_grip():
         await phone.click("hostBtn")
 
         async def swing(axis, beta=90, gamma=0, back=150, down_t=0.28, twist=0, putter=False):
-            check(await phone.wait("document.getElementById('pTurn').classList.contains('on')", 60), "no turn")
-            await asyncio.sleep(1.0)
-            await phone.ev("window.dispatchEvent(new DeviceMotionEvent('devicemotion', { rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 }));"
-                           "document.getElementById('modeMotion').click()")
-            for _ in range(14):                     # the putter, or a full club (near the green it starts on the putter)
-                if bool(re.search("距離球洞|to the hole", await phone.text("clubName"))) == putter:
-                    break
-                await phone.ev("document.getElementById('clubNext').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))")
-                await asyncio.sleep(0.3)
-            js = f"({GYRO_SWING})({json.dumps(axis)}, {beta}, {gamma}, {back}, {down_t}, {twist})"
-            txt = await phone.ev(js) or ""
+            txt = await motion_swing(phone, f"({GYRO_SWING})({json.dumps(axis)}, {beta}, {gamma}, {back}, {down_t}, {twist})", putter)
             power, face = re.search(r"(\d+)%", txt), re.search(r"(開|關|open|closed) ?(\d+)°", txt)
             check(power and face, f"no shot from a swing about {axis}: {txt!r}")
-            await phone.wait("!document.getElementById('pTurn').classList.contains('on')", 10)   # the ball is away
             return int(power.group(1)), face.group(1), int(face.group(2)), txt
 
         # upright phone, vertical swing plane: back against the body (turns about the phone's z), side
@@ -391,6 +476,36 @@ async def test_grip():
               f"left-hander's face turned 8° (the ball goes the same way, an open face for them): {lefty[3]!r} vs {shots[3][3]!r}")
         putt = await swing([0.7, 0, 0.7], back=8, down_t=0.4, putter=True)
         check(9 <= putt[0] <= 15, f"short putt (8° back, 40°/s at the ball = 12%): {putt[3]!r}")
+        no_errors(host, phone)
+
+
+@test
+async def test_swing():
+    """Motion swings as a body makes them - shoulders turn, arms swing, wrists cock and release, forearms
+    roll, and the phone's acceleration comes too: a hard full swing reaches full power, also when the page
+    misses the readings for the last 0.2 s before the ball; an easy one lands in between; a flick of the
+    wrists (the phone spins as fast, the hands hardly move) is held back and says why."""
+    async with Env() as env:
+        host, phone = await env.tab(), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "揮")
+        await phone.click("hostBtn")
+
+        async def swing(**o):
+            txt = await motion_swing(phone, f"({BODY_SWING})({json.dumps(o)})")
+            power = re.search(r"(\d+)%", txt)
+            check(power, f"no shot from {o}: {txt!r}")
+            return int(power.group(1)), txt
+
+        full = dict(turn=80, turnImp=-20, arm=110, cock=80, roll=30)
+        hard, missed = await swing(**full), await swing(**full, gap=0.2)
+        easy = await swing(turn=40, turnImp=-10, arm=80, cock=40, Td=0.45)
+        flick = await swing(arm=0, cock=95, rel=0, Td=0.12, Rarm=0, off=0.08)
+        print(f"      hard: {hard[1]}; readings missed: {missed[0]}%; easy: {easy[0]}%; wrist flick: {flick[1]}")
+        check(hard[0] >= 100 and re.search("手速|hands", hard[1]), f"hard full swing: {hard[1]!r}")
+        check(missed[0] >= 100, f"hard full swing, the last 0.2 s before the ball unread: {missed[1]!r}")
+        check(50 <= easy[0] <= 99, f"easy swing: {easy[1]!r}")
+        check(flick[0] <= 45 and re.search("手腕|wrists", flick[1]), f"wrist flick: {flick[1]!r}")
         no_errors(host, phone)
 
 async def main(names):

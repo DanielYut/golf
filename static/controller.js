@@ -28,7 +28,7 @@
     const sock = ws = new WebSocket(`${proto}://${location.host}/ws?role=controller&room=${room}`);
     ws.onopen = () => {
       $('conn').textContent = '';
-      ws.send(JSON.stringify({ type: 'join', name: store.get('name', ''), token: store.get('token_' + room, null) }));
+      ws.send(JSON.stringify({ type: 'join', name: store.get('name', ''), word: t('Player'), token: store.get('token_' + room, null) }));
     };
     ws.onmessage = (ev) => onMsg(JSON.parse(ev.data));
     ws.onclose = () => {
@@ -99,7 +99,7 @@
   const send = (msg, quick = false) => { if (!link.send(msg, quick)) wsSend(msg); };
 
   // ------------------------------------------------------------------ join
-  $('nameIn').value = store.get('name', '');
+  $('nameIn').value = /^(player|玩家)$/i.test(store.get('name', '')) ? '' : store.get('name', '');
   /** The join screen asks for a room number (typed or scanned), or shows the one from the QR link. */
   function askRoom(on) {
     $('sJoin').classList.toggle('askRoom', on);
@@ -197,13 +197,13 @@
       history.replaceState(null, '', `/play?room=${room}`);   // a reload stays in this room
     }
     replaced = false;
-    const name = $('nameIn').value.trim().slice(0, 12) || t('Player');
+    const name = $('nameIn').value.trim().slice(0, 12);   // left empty, the server numbers it: 玩家1, 玩家2…
     store.set('name', name);
     await askMotion();
     requestWakeLock();
     $('sJoin').classList.remove('on');
     $('sGame').classList.add('on');
-    $('pname').textContent = name;
+    $('pname').textContent = name || t('Player');
     joined = true;
     showInfo('Connecting…', '');
     connect();
@@ -390,12 +390,12 @@
 
   // ------------------------------------------------------------------ swing
   const pad = $('pad');
-  const swing = { armed: false, fired: false, started: false, n: null, top: false, rate0: null, maxBack: 0, t0: 0, x0: 0, y0: 0, pull: 0,
-    q: [1, 0, 0, 0], down: null, maxLift: 0 };
+  const swing = { armed: false, fired: false, started: false, ang: [0, 0, 0], n: null, top: false, rate0: null, maxBack: 0, t0: 0, x0: 0, y0: 0, pull: 0,
+    q: [1, 0, 0, 0], down: null, maxLift: 0, v: [0, 0, 0], vmax: 0, amax: 0, aw: null, handOk: false, g0: null };
   let lefty = store.get('lefty', false);           // which hand swings: learnt from the swings themselves (onMotion)
 
   function resetSwing() {
-    Object.assign(swing, { armed: false, fired: false, started: false, n: null, top: false, rate0: null, maxBack: 0, pull: 0, q: [1, 0, 0, 0], down: null, maxLift: 0 });
+    Object.assign(swing, { armed: false, fired: false, started: false, ang: [0, 0, 0], n: null, top: false, rate0: null, maxBack: 0, pull: 0, q: [1, 0, 0, 0], down: null, maxLift: 0, v: [0, 0, 0], vmax: 0, amax: 0, aw: null, handOk: false });
     pad.classList.remove('held');
     setPower(0);
   }
@@ -463,29 +463,41 @@
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   /**
-   * Power cap from the backswing, so only a real golf swing reaches full power.
+   * Power cap from the swing itself, so only a real golf swing reaches full power.
    *  - lift: how far the "shaft" (the phone direction that pointed at the ground at
    *    address) was raised. A golf backswing raises it to about horizontal (90°+);
    *    a flat table-tennis / baseball style swing hardly raises it at all.
    *  - back: total rotation on the swing axis (a short wrist flick is small).
+   *  - hands: how fast the hands went on the way down. A flick of the wrist spins a phone as fast as a
+   *    big swing does - a real club can't be flicked like that, a phone can - but the hands hardly
+   *    move: under 1.5 m/s is a flick, from an easy swing's 4 m/s up it's a swing.
    */
   function powerCap(putter) {
-    const capBack = putter ? 0.2 + 0.95 * smooth(6, 30, swing.maxBack) : 0.25 + 0.9 * smooth(25, 110, swing.maxBack);
-    if (!swing.down) return { cap: capBack, why: capBack < 0.95 ? 'short backswing' : '' };
-    const capLift = putter ? 0.2 + 0.95 * smooth(2, 18, swing.maxLift) : 0.25 + 0.9 * smooth(15, 95, swing.maxLift);
-    if (capLift < capBack) return { cap: capLift, why: capLift < 0.95 ? 'lift the club higher (swing up and down, not sideways)' : '' };
-    return { cap: capBack, why: capBack < 0.95 ? 'short backswing' : '' };
+    let cap = putter ? 0.2 + 0.95 * smooth(6, 30, swing.maxBack) : 0.25 + 0.9 * smooth(20, 95, swing.maxBack), why = 'short backswing';
+    if (swing.down) {
+      const capLift = putter ? 0.2 + 0.95 * smooth(2, 18, swing.maxLift) : 0.25 + 0.9 * smooth(15, 80, swing.maxLift);
+      if (capLift < cap) { cap = capLift; why = 'lift the club higher (swing up and down, not sideways)'; }
+    }
+    const hands = putter ? null : handSpeed();
+    if (hands != null) {
+      const capHands = 0.25 + 0.9 * smooth(1.5, 3.5, hands * sens);
+      if (capHands < cap) { cap = capHands; why = 'swing your arms, not just the wrists'; }
+    }
+    return { cap, why: cap < 0.95 ? why : '' };
   }
+  /** The hands' top speed (m/s) since the top of the backswing - if every reading since came with the
+   *  accelerometer's, and it read anything at all (a phone without one may send zeros). */
+  /** A hard swing anywhere from 100% to 200% of full speed is a clean full shot; only well past that does it
+   *  turn into an over-swing (more distance, less control). */
+  const plateau = (r) => r <= 1 ? r : r <= 2 ? 1 : Math.min(1.15, 1 + (r - 2) * 0.15);
+  const handSpeed = () => swing.handOk && swing.amax > 3 ? swing.vmax : null;
 
   /** Rotation angle (deg) of q about unit axis n (swing–twist decomposition). */
   function twistAbout(q, n) {
-    let a = twistRaw(q, n);
+    let a = 2 * Math.atan2(q[1] * n[0] + q[2] * n[1] + q[3] * n[2], q[0]) * 180 / Math.PI;
     if (a > 180) a -= 360; if (a < -180) a += 360;
     return a;
   }
-  /** The same, unwrapped: q is integrated continuously (never sign-flipped), so a turn past 180°
-   *  - the club wound up beyond horizontal - still reads as more, not as a turn the other way. */
-  const twistRaw = (q, n) => 2 * Math.atan2(q[1] * n[0] + q[2] * n[1] + q[3] * n[2], q[0]) * 180 / Math.PI;
   /** Unit axis of the rotation q (null when it has hardly turned). */
   function qaxis(q) {
     const l = Math.hypot(q[1], q[2], q[3]);
@@ -525,7 +537,8 @@
     if (!state || state.phase !== 'turn' || swing.fired) return;
     e.preventDefault();
     try { pad.setPointerCapture(e.pointerId); } catch {}
-    swing.armed = true; swing.started = false; swing.n = null; swing.top = false; swing.rate0 = null; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0;
+    swing.armed = true; swing.started = false; swing.ang = [0, 0, 0]; swing.n = null; swing.top = false; swing.rate0 = null; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0;
+    swing.v = [0, 0, 0]; swing.vmax = 0; swing.amax = 0; swing.aw = null; swing.handOk = false; swing.g0 = lastInc;
     swing.down = haveUp() ? up.map(v => -v) : null;
     swing.x0 = e.clientX; swing.y0 = e.clientY; swing.pull = 0;
     pad.classList.add('held');
@@ -573,26 +586,24 @@
   });
   for (const ev of ['pointerup', 'pointercancel']) aimBtn.addEventListener(ev, () => { aimTurning = false; aimBtn.classList.remove('held'); });
 
-  // Motion: integrate the gyro into the phone's rotation since address - stepped by the sensor
-  // events' own timestamps and averaging each pair of readings, so a late handler or a skipped
-  // reading doesn't bend it. The swing turns the phone about one axis, and since the phone sits in
-  // the hands at an angle that axis is seldom one of the phone's own: it is taken from the rotation
-  // itself - the axis of the net turn, followed through the backswing and held from the top. Club
-  // angle = turn about it; impact = back at the address angle; power = angular speed about it
-  // there (a tilted grip no longer loses power); face angle (twist about the shaft) = curve.
-  let lastT = 0, lastW = [0, 0, 0];
+  // Motion. The club angle is the gyro summed about one axis held in the phone - the way the phone
+  // turned at the start of the backswing, so it suits however the phone sits in the hands - stepped by
+  // the real time between readings (up to 0.1 s: readings missed while the page was busy still count
+  // as time the club turned). Impact = back at the address angle; speed = the gyro about the axis
+  // there, straight off the sensor; face (twist about the shaft) = curve. The phone's orientation,
+  // integrated as well, only gives the face, the lift and the hands' speed: neither the club angle nor
+  // the speed rests on it, so an error in it - a fast swing, a missed reading - takes no power away.
+  let lastT = 0, lastInc = null;
   const onMotion = (e) => {
     const rr = e.rotationRate;
     if (!rr || rr.alpha == null) return;
     if (!motionAvailable) { motionAvailable = true; if (store.get('mode', 'motion') === 'motion') { mode = 'motion'; updateModeUI(); } }
-    const now = performance.now(), ts = e.timeStamp || now;
-    let dt = (ts - lastT) / 1000;
-    const stream = dt > 0.001 && dt < 0.1;                 // not the first reading after a pause
-    if (!stream) dt = 0.016;
-    lastT = ts;
+    const now = performance.now();
+    const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0.016;
+    lastT = now;
     const w = [rr.beta || 0, rr.gamma || 0, rr.alpha || 0]; // deg/s about phone x, y, z
-    const wa = stream ? [(w[0] + lastW[0]) / 2, (w[1] + lastW[1]) / 2, (w[2] + lastW[2]) / 2] : w;
-    lastW = w;
+    const inc = e.accelerationIncludingGravity?.x != null ? e.accelerationIncludingGravity : null;
+    if (inc) lastInc = [inc.x, inc.y, inc.z];
 
     if (aimTurning && state?.phase === 'turn') {
       // rotation about the world vertical (counter-clockwise from above = positive = turn left)
@@ -608,38 +619,55 @@
 
     const putter = !!state?.club?.putter;
     const mag = Math.hypot(w[0], w[1], w[2]);
-    swing.q = qintegrate(swing.q, wa, dt);
+    for (let i = 0; i < 3; i++) swing.ang[i] += w[i] * dt;
+    swing.q = qintegrate(swing.q, w, dt);
+    // The phone's own acceleration in the address frame - as the browser gives it without gravity, or
+    // else with it, less gravity as measured at address - summed into the hands' velocity.
+    const lin = e.acceleration;
+    const aw = lin && lin.x != null ? qrot(swing.q, [lin.x, lin.y, lin.z])
+      : inc && swing.g0 ? qrot(swing.q, [inc.x, inc.y, inc.z]).map((v, i) => v - swing.g0[i]) : null;
+    if (!aw) swing.handOk = false;
+    else {
+      if (swing.aw) {
+        for (let i = 0; i < 3; i++) swing.v[i] += (aw[i] + swing.aw[i]) / 2 * dt;
+        swing.vmax = Math.max(swing.vmax, Math.hypot(swing.v[0], swing.v[1], swing.v[2]));
+      }
+      swing.amax = Math.max(swing.amax, Math.hypot(aw[0], aw[1], aw[2]));
+    }
+    swing.aw = aw;
 
     const minBack = putter ? 6 : 25;
     if (!swing.started) {
       if (mag < (putter ? 5 : 12)) {                     // still at address: re-zero (a short putt's backswing is slow)
-        swing.q = [1, 0, 0, 0]; swing.maxLift = 0;
+        swing.ang = [0, 0, 0]; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; swing.v = [0, 0, 0];
+        if (inc) swing.g0 = lastInc;
         if (haveUp()) swing.down = up.map(v => -v);
         sendPose(0);
         return;
       }
-      const turn = 2 * Math.acos(Math.min(1, Math.abs(swing.q[0]))) * 180 / Math.PI;   // net turn, about any axis
-      sendPose(-turn * Math.PI / 180);
-      if (turn > minBack) {
-        swing.started = true; swing.top = false; swing.n = qaxis(swing.q); swing.rate0 = null; swing.t0 = now;
+      const turned = Math.hypot(swing.ang[0], swing.ang[1], swing.ang[2]);
+      sendPose(-turned * Math.PI / 180);
+      if (turned > minBack) {                             // the swing's axis: the way the phone has turned so far
+        swing.started = true; swing.top = false; swing.n = swing.ang.map(a => a / turned); swing.rate0 = null; swing.t0 = now;
         send({ type: 'swing_start' });
       }
       return;
     }
-    if (!swing.top) swing.n = qaxis(swing.q) || swing.n;   // the axis follows the backswing...
-    const n = swing.n, wq = qrot(swing.q, w);               // angular velocity in the address frame
-    const cur = twistRaw(swing.q, n);                       // >0: club is behind the address position
-    const rate = -(wq[0] * n[0] + wq[1] * n[1] + wq[2] * n[2]);   // >0: moving back toward the ball
+    const n = swing.n;
+    const cur = swing.ang[0] * n[0] + swing.ang[1] * n[1] + swing.ang[2] * n[2];   // >0: club is behind the address position
+    const rate = -(w[0] * n[0] + w[1] * n[1] + w[2] * n[2]);                          // >0: moving back toward the ball
     const gain = swing.rate0 == null ? 0 : rate - swing.rate0;      // since the last reading
     swing.rate0 = rate;
-    if (cur > swing.maxBack) swing.maxBack = cur;
-    const full = (putter ? 320 : 950) / sens;
+    if (cur > swing.maxBack) {                              // the hands stop for a moment at the top: their speed counts from there
+      swing.maxBack = cur; swing.v = [0, 0, 0]; swing.vmax = 0; swing.amax = 0; swing.handOk = !!aw;
+    }
+    const full = (putter ? 320 : 800) / sens;
     if (!swing.top && rate > full * 0.01 && cur < swing.maxBack * 0.95) {
-      swing.top = true;                                     // ...and is held from the top
-      // Which hand: a right-hander takes the club back clockwise seen from above (the swing's axis tips
-      // down toward them), a left-hander anticlockwise. An upright stroke - a putt - can't tell.
-      const hand = swing.down ? n[0] * swing.down[0] + n[1] * swing.down[1] + n[2] * swing.down[2] : 0;
-      if (!putter && Math.abs(hand) > 0.2 && (hand < 0) !== lefty) { lefty = hand < 0; store.set('lefty', lefty); }
+      swing.top = true;
+      // Which hand: a right-hander takes the club back clockwise seen from above (the axis of the turn to
+      // the top tips down toward them), a left-hander anticlockwise. An upright stroke - a putt - can't tell.
+      const nt = qaxis(swing.q), side = nt && swing.down ? nt[0] * swing.down[0] + nt[1] * swing.down[1] + nt[2] * swing.down[2] : 0;
+      if (!putter && Math.abs(side) > 0.2 && (side < 0) !== lefty) { lefty = side < 0; store.set('lefty', lefty); }
     }
     if (swing.down) {
       // shaft elevation in the address frame: -90° at address, ~0° when horizontal
@@ -648,7 +676,7 @@
       swing.maxLift = Math.max(swing.maxLift, elev + 90);
     }
     sendPose(Math.max(-2.6, -cur * Math.PI / 180), false, faceAngle());
-    if (rate > 0) setPower(rate / full);
+    if (rate > 0) setPower(plateau(rate / full));
     // impact: the club is back at the ball, or will be before the next sensor reading arrives (half a tick ahead)
     if (swing.maxBack >= minBack && cur - rate * dt * 0.5 <= swing.maxBack * 0.04 && rate > 0) {
       // Face and speed as the club meets the ball: this reading can come up to a sensor tick early (or
@@ -660,12 +688,14 @@
       const atBall = rate + gain * Math.max(-1, Math.min(1, ahead / dt));
       const curve = Math.abs(face) < (putter ? 1.5 : 2.5) ? 0 : face / 14;
       const { cap, why } = powerCap(putter);
-      const raw = atBall / full;
+      const raw = plateau(atBall / full), hands = putter ? null : handSpeed();
       fire(Math.min(raw, cap), curve, face);
       $('lastShot').textContent += t(' · face {o} {d}°', { o: t((face > 0) !== lefty ? 'open' : 'closed'), d: Math.abs(face).toFixed(0) });
+      if (hands != null) $('lastShot').textContent += t(' · hands {v} m/s', { v: hands.toFixed(1) });
       if (raw > cap + 0.02 && why) $('lastShot').textContent += t(' — limited: {why}', { why: t(why) });
     } else if (now - swing.t0 > 6000) {
-      swing.started = false; swing.n = null; swing.top = false; swing.rate0 = null; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; // re-address
+      swing.started = false; swing.ang = [0, 0, 0]; swing.n = null; swing.top = false; swing.rate0 = null; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; // re-address
+      swing.v = [0, 0, 0]; swing.vmax = 0; swing.amax = 0; swing.handOk = false;
     }
   };
 
