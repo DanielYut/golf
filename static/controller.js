@@ -277,7 +277,6 @@
       showClub();
       $('drillRow').classList.toggle('on', !!s.drill);   // the practice range: switch drills right here
       for (const b of $('drillRow').querySelectorAll('[data-d]')) { b.classList.toggle('sel', b.dataset.d === s.drill); b.textContent = t(b.dataset.d === 'range' ? 'Range' : 'Putting'); }
-      $('drEnd').style.display = s.canEnd ? '' : 'none'; $('drEnd').textContent = t('End practice');
       // a state still answering earlier taps must not set the settings back
       if (psLocal && performance.now() - psT < 1500 && s.pset) Object.assign(s.pset, psLocal); else psLocal = null;
       renderPrac();
@@ -372,15 +371,13 @@
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   }
   // the range's settings: putt length (or random), weather, wind speed and where it blows (↑ = toward the target)
-  let psOpen = false, psLocal = null, psT = 0;
+  let psLocal = null, psT = 0;
   const DIRS = [[45, '↖'], [0, '↑'], [315, '↗'], [90, '←'], [null, ''], [270, '→'], [135, '↙'], [180, '↓'], [225, '↘']];
   function renderPrac() {
     const s = state, P = s?.pset;
     renderAna();
-    $('drSet').textContent = t('Settings'); $('drSet').classList.toggle('sel', psOpen);
-    $('drSet').style.display = P ? '' : 'none';
-    $('pracSet').classList.toggle('on', psOpen && !!P);
-    if (!P || !psOpen) return;
+    $('pracSet').classList.toggle('on', !!P);         // in the gear's panel
+    if (!P || !$('settings').classList.contains('on')) return;
     $('psPL').textContent = t('Putt length'); $('psWL').textContent = t('Weather'); $('psSL').textContent = t('Wind'); $('psBL').textContent = t('Ball');
     const bb = $('psBall'); bb.innerHTML = '';
     for (const [v, label] of s.balls || []) {
@@ -484,14 +481,19 @@
   let anaFull = false;
   function renderAna() {
     const el = $('anaCard'), A = state?.phase === 'turn' && state.ana, rep = A && I18N.swingReport(A.a, A.s);
-    el.classList.toggle('on', !!rep && !psOpen);
+    el.classList.toggle('on', !!rep);
     el.classList.toggle('full', anaFull);
+    $('pracBox').classList.toggle('ana', !!rep);
     if (!rep) return;
     el.innerHTML = '';
+    const s = document.createElement('div'); s.className = 'short';         // folded: one line, the tip first
+    const sb = document.createElement('b'); sb.textContent = rep.tip;
+    s.append(sb, ' · ' + rep.flight);
+    el.append(s);
     const h = document.createElement('div'); h.className = 'head'; h.textContent = rep.head;
     const sm = document.createElement('small'); sm.textContent = t(anaFull ? 'tap to fold' : 'tap for more'); h.append(sm);
     el.append(h);
-    for (const [cls, txt] of [['line', rep.flight], ['line more', rep.shape], ['line more', rep.swing], ['tip', rep.tip], ['sum more', rep.sum]]) {
+    for (const [cls, txt] of [['line', rep.flight], ['line', rep.shape], ['line', rep.swing], ['tip', rep.tip], ['sum', rep.sum]]) {
       if (!txt) continue;
       const d = document.createElement('div'); d.className = cls; d.textContent = txt; el.append(d);
     }
@@ -504,16 +506,11 @@
     Object.assign(state.pset, m); psLocal = { ...psLocal, ...m }; psT = performance.now(); renderPrac(); buzz(6);
     send({ type: 'pracset', ...m });
   }
-  $('drSet').addEventListener('click', () => { psOpen = !psOpen; buzz(6); renderPrac(); });
   $('ppMinus').addEventListener('click', () => pset({ putt: Math.max(1, (state.pset.putt || 6) - 1) }));
   $('ppPlus').addEventListener('click', () => pset({ putt: Math.min(state.puttMax || 20, (state.pset.putt || 4) + 1) }));
   $('ppRand').addEventListener('click', () => pset({ putt: 0 }));
   $('wsMinus').addEventListener('click', () => pset({ wind: Math.max(0, state.pset.wind - 1) }));
   $('wsPlus').addEventListener('click', () => pset({ wind: Math.min(state.windMax || 15, state.pset.wind + 1) }));
-  $('drEnd').addEventListener('click', async () => {
-    if (swing.armed || !await Dialog.ask(t('End practice?'), { ok: 'End practice', danger: true })) return;
-    send({ type: 'end_practice' });
-  });
   for (const b of $('drillRow').querySelectorAll('[data-d]')) b.addEventListener('click', () => {
     if (swing.armed || b.classList.contains('sel')) return;
     for (const o of $('drillRow').querySelectorAll('[data-d]')) o.classList.toggle('sel', o === b);
@@ -536,9 +533,18 @@
   holdRepeat($('aimR'), (k) => send({ type: 'aim', delta: 0.25 * k }));
 
   // Settings
-  $('gear').onclick = () => $('settings').classList.add('on');
+  $('gear').onclick = () => {
+    $('settings').classList.add('on'); anaFull = false; renderPrac();   // the range's settings draw once they show
+    $('leaveBtn').textContent = t(state?.canEnd ? 'End practice' : 'Leave game');
+  };
   $('closeSettings').onclick = () => $('settings').classList.remove('on');
   $('leaveBtn').onclick = async () => {
+    if (state?.canEnd) {                                  // the range's host: the gear's button ends the practice
+      if (!await Dialog.ask(t('End practice?'), { ok: 'End practice', danger: true })) return;
+      $('settings').classList.remove('on');
+      send({ type: 'end_practice' });
+      return;
+    }
     if (!await Dialog.ask(t('Leave this game? Your score will be removed.'), { ok: 'Leave', danger: true })) return;
     if (!me) return;                                    // the room closed while the question was open
     wsSend({ type: 'leave' });          // the server forgets this player; joining again makes a new one
@@ -705,7 +711,7 @@
 
   function fire(power, curve, face = curve * 14, sw = null) {   // sw: the motion swing's timing, for the range's analysis
     if (swing.fired || !state || state.phase !== 'turn') return;
-    swing.fired = true;
+    swing.fired = true; anaFull = false;
     buzz(state?.club?.putter ? 15 : 25 + Math.round(Math.min(1, power) * 35));   // contact: a tap, stronger for a big hit
     power = Math.min(1.15, Math.max(0.02, power));
     curve = Math.max(-1.2, Math.min(1.2, curve));

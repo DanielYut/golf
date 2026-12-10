@@ -284,7 +284,7 @@ async def test_practice():
         check(await a.wait("document.getElementById('clubName').textContent.includes('距離球洞')", 5), "putting didn't put the host on the green with the putter")
         check(await host.wait("document.getElementById('hiLie').textContent.includes('果嶺')", 5), "not on the green")
         # the range's settings: a 10 m putt, rain, a 5 m/s headwind
-        await a.click("drSet")
+        await a.click("gear")                        # the range's settings are in the gear's panel
         check(await a.wait("document.getElementById('pracSet').classList.contains('on')", 3), "no settings panel")
         for _ in range(6):
             await a.click("ppPlus")
@@ -304,7 +304,7 @@ async def test_practice():
         check(await a.ev("document.querySelector('#psBall button[data-ball=rocket]').classList.contains('sel')"), "the ball switch didn't stick")
         check(await host.wait("document.getElementById('weatherTxt').textContent.includes('下雨') && document.getElementById('windTxt').textContent.startsWith('5.0')", 5),
               f"weather/wind not set: {await host.text('weatherTxt')!r} {await host.text('windTxt')!r}")
-        await a.click("drSet")                       # settings closed: the pad back in view
+        await a.click("closeSettings")
         await take_turn(a)
         check(await host.wait("document.getElementById('roster').textContent.includes('推進')", 20), "the putt wasn't counted")
         check(await a.wait(turn, 20), "no turn after the putt")
@@ -312,8 +312,10 @@ async def test_practice():
         roster = await host.text("roster")
         check("擊球 1 顆" in roster and "推進" in roster and "乙" not in roster, f"practice roster: {roster!r}")
         check(not await b.ev(turn), "the watcher got a turn")
-        # the host ends it from the turn screen (asks first)
-        await a.click("drEnd")
+        # the host ends it from the gear's panel (asks first)
+        await a.click("gear")                        # ended from the gear's panel
+        check(await a.wait("document.getElementById('leaveBtn').textContent.includes('結束練習')", 3), f"no end-practice in the gear: {await a.text('leaveBtn')!r}")
+        await a.click("leaveBtn")
         check(await a.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "End practice didn't ask first")
         await a.click("dlgOk")
         check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "practice didn't end")
