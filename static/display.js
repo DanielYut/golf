@@ -3388,7 +3388,7 @@ function stateFor(id) {
   switch (G.phase) {
     case 'lobby':
       if (MODE === 'practice') return { phase: 'lobby', title: 'Practice Range',
-        text: host ? 'Single player: hit balls on the range or practise putting. No score' : `${G.players.get(hostId())?.name || ''} is practising (single player)`,
+        text: host ? 'Practise hitting and putting' : `${G.players.get(hostId())?.name || ''} is practising (single player)`,
         choices: ballChoices(id), hostAction: host ? { type: 'start', label: 'Start practice' } : null };
       return { phase: 'lobby', title: "You're in!",
         text: host ? 'You are the host. Pick a course, then start when everyone has joined.' : `Course: ${COURSES[G.courseIdx].name} · waiting for the host…`,

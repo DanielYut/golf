@@ -1087,7 +1087,7 @@ export const COURSES = [
   { name: 'Grand Tour', desc: `Every course back to back: all ${HOLES.length - 1} holes`, holes: HOLES.map((_, i) => i).filter(i => !HOLES[i].practice) },
   { name: 'Quick 3', desc: 'Three random holes, for a quick round', holes: null, random: 3 },
   { name: 'Random 9', desc: 'Nine surprise holes from every course', holes: null, random: 9 },
-  { name: 'Practice Range', desc: 'Single player: hit balls on the range or practise putting. No score', holes: [HOLES.indexOf(PRACTICE)], practice: true },
+  { name: 'Practice Range', desc: 'Practise hitting and putting', holes: [HOLES.indexOf(PRACTICE)], practice: true },
 ];
 
 /** Look & feel per theme (display uses the colours/sky, physics uses `waste`, game uses `wind`). */

@@ -75,7 +75,7 @@
     'Highlights': '精彩重播',
     'Watch a game': '觀戰', 'In the lobby': '大廳等待中', 'Hole {n} of {m}': '第 {n}/{m} 洞', '{n} watching': '{n} 人觀戰',
     'Public: anyone can watch from the room list': '公開：大家可從房間列表觀戰', 'Private: watch only with the room number': '不公開：知道房號才能觀戰',
-    'Practice Range': '練習場', 'Single player: hit balls on the range or practise putting. No score': '單人：在打擊場練擊球或練推桿。不計分', '{name} is practising (single player)': '{name} 正在練習（單人模式）',
+    'Practice Range': '練習場', 'Practise hitting and putting': '練習擊球和推桿', '{name} is practising (single player)': '{name} 正在練習（單人模式）',
     'Range or putting: pick on your phone': '擊球或推桿：在手機上選', 'Range': '擊球練習', 'Putting': '推桿練習', 'Practice': '練習項目',
     'Hit from a bay: distance and line': '從打擊位擊球：看距離和方向', 'Putts from 1.5 to 8 m': '1.5 到 8 公尺的推桿',
     'Range: {n} balls · longest {b} m': '擊球 {n} 顆・最遠 {b} 公尺', 'Putts holed {m}/{t}': '推進 {m}/{t}', 'No balls hit yet': '還沒打球',
