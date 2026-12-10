@@ -3895,12 +3895,22 @@ function fmZones(putter) {
 /** Draw the in-game panels (the face meter with its zones), a distance tag and the lobby once, almost
  *  invisibly, as the page loads. The GPU builds the programs for their blurs, shadows and gradients now
  *  (a quarter of a second the first time on a machine, cached after that), not in the frame of the
- *  first swing or the first shot's tag. */
+ *  first swing or the first shot's tag. Likewise the fonts: the first ✔ in the roster, say, had the
+ *  browser open five font files in turn looking for one that has it (20+ ms in that frame), so every
+ *  symbol the game shows is set once in each weight it uses. */
 function warmUi(done) {
   const tag = document.createElement('div');
   tag.className = 'fxTag'; tag.textContent = '🔥 238 m';
   tag.style.cssText = 'left: 40%; top: 40%; font-size: 52px; color: #ffd84d; opacity: .002';
-  document.body.append(tag);
+  const fonts = document.createElement('div');
+  fonts.style.cssText = 'position: fixed; left: 0; top: 0; opacity: .002; pointer-events: none; white-space: nowrap';
+  for (const w of [400, 500, 600, 700, 800, 900]) {
+    const line = document.createElement('div');
+    line.style.fontWeight = w;
+    line.textContent = 'Par 4 第洞桿 ✔✓▲▼←→◀▶⬆·・–—…°≈± 🔥🏆👑🧭🎵♪⏸⚠';
+    fonts.append(line);
+  }
+  document.body.append(tag, fonts);
   $('fmBar').style.background = fmZones(false);
   fmEl.classList.add('done');
   document.body.classList.add('warmui');
@@ -3908,7 +3918,7 @@ function warmUi(done) {
   const step = () => {
     if (++n < 4) { requestAnimationFrame(step); return; }
     document.body.classList.remove('warmui');
-    fmEl.classList.remove('done'); tag.remove();
+    fmEl.classList.remove('done'); tag.remove(); fonts.remove();
     done?.();
   };
   requestAnimationFrame(step);
