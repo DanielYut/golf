@@ -1364,7 +1364,9 @@ let groundWorker = null, groundBusy = null, groundNext = null;   // the hole bei
 try {
   groundWorker = new Worker(new URL('./ground.js', import.meta.url), { type: 'module' });
   groundWorker.onmessage = ({ data }) => {
-    const e = groundCache.get(HOLES[data.id]);
+    const h = HOLES[data.id];
+    if (data.res.trees) h._trees ??= data.res.trees;       // makeTrees(h) is the same everywhere: no need to redo it
+    const e = groundCache.get(h);
     if (e && !e.res) groundReady(e, data.res);
     groundBusy = null;
     const n = groundNext; groundNext = null;
@@ -1664,7 +1666,7 @@ let greenGrid = null;
 function buildGreenGrid(h) {
   const g = h.green, R = g.r + 0.5;
   const pts = [], cols = [];
-  const push = (x, z, c) => { pts.push(x, heightAt(h, x, z) + 0.04, z); cols.push(c.r, c.g, c.b); };
+  const push = (x, z, c) => { pts.push(x, groundFast(x, z) + 0.04, z); cols.push(c.r, c.g, c.b); };   // on the ground as drawn
   const white = new THREE.Color(0.75, 0.85, 0.75);
   const inside = (x, z) => Math.hypot(x - g.c[0], z - g.c[1]) < R;
   for (let a = -R; a <= R; a += 1) {
@@ -2334,24 +2336,28 @@ function updateWindFx(dt, now) {
 }
 
 // =====================================================================  shot prediction & drama
-/** Run the (deterministic) physics ahead on a copy of the ball: apex, landing, where it stops, holed or not. */
-function predictShot(ball) {
-  const b = structuredClone(ball);
-  const pr = { apexT: 0, apexY: -1e9, land: null, landT: 0, holed: false, endT: 0, minCup: 1e9, minCupT: 0 };
-  const step = 1 / 120;
-  let t = 0;
-  while ((b.state === 'air' || b.state === 'roll') && t < 30) {
-    const ev = stepBall(b, G.hole, G.wind, step, trees);
-    t += step;
+/** Run the (deterministic) physics ahead on a copy of the ball: apex, landing, where it stops, holed or
+ *  not; then onDone(pr). Ten seconds of it at once (the whole flight), the rest of a long roll over the
+ *  next frames, so the frame the ball leaves in doesn't also work out half a minute of rolling. */
+function predictShot(ball, onDone) {
+  const pr = { b: structuredClone(ball), t: 0, apexT: 0, apexY: -1e9, land: null, landT: 0, endT: 0, minCup: 1e9, minCupT: 0, done: false, onDone };
+  return predictMore(pr, 1200);
+}
+function predictMore(pr, steps) {
+  const b = pr.b, step = 1 / 120, pin = G.hole.pin;
+  for (; steps > 0 && (b.state === 'air' || b.state === 'roll') && pr.t < 30; steps--) {
+    const ev = stepBall(b, G.hole, G.wind, step, trees), t = pr.t += step;
     if (b.state === 'air' && b.p.y > pr.apexY) { pr.apexY = b.p.y; pr.apexT = t; }
     if (ev === 'land' && !pr.land) { pr.land = { ...b.p }; pr.landT = t; }
     if (b.state !== 'air') {
-      const dc = Math.hypot(b.p.x - G.hole.pin[0], b.p.z - G.hole.pin[1]);
+      const dc = Math.hypot(b.p.x - pin[0], b.p.z - pin[1]);
       if (dc < pr.minCup) { pr.minCup = dc; pr.minCupT = t; }
     }
   }
-  pr.endT = t; pr.stop = { ...b.p }; pr.holed = b.state === 'holed'; pr.wet = b.state === 'water';
-  if (!pr.land) { pr.land = { ...b.p }; pr.landT = t; }
+  if (!steps) return pr;                                 // more next frame
+  pr.done = true; pr.endT = pr.t; pr.stop = { ...b.p }; pr.holed = b.state === 'holed'; pr.wet = b.state === 'water';
+  if (!pr.land) { pr.land = { ...b.p }; pr.landT = pr.t; }
+  pr.onDone?.(pr);
   return pr;
 }
 const drama = { on: false, beat: null, side: 1 };
@@ -2512,7 +2518,7 @@ function applySync(s) {
   const prevPhase = G.phase, prevTurn = G.turnId;
   G.courseIdx = s.courseIdx; G.round = s.round.map(i => HOLES[i]); G.holeIdx = s.holeIdx;
   const hole = HOLES[s.hole] || HOLES[0], newHole = hole !== G.hole;
-  if (newHole) { G.hole = hole; buildHole(hole); }
+  if (newHole) { snapCover(); G.hole = hole; buildHole(hole); }
   const warm = newHole || s.roster.length !== G.roster.length;
   G.wind = s.wind;
   if (newHole && flagGroup) flagGroup.rotation.y = Math.atan2(s.wind.x, s.wind.z) - Math.PI / 2;
@@ -2551,7 +2557,7 @@ function applySync(s) {
     }
   }
   refreshLobby(); refreshHud(); refreshRoster();
-  if (warm) warmUp();
+  if (warm) warmUp(newHole ? revealHole : undefined);
 }
 
 /** Viewer: our copy of the shot has stopped. The display decides the result; show where the ball is meanwhile. */
@@ -2970,6 +2976,7 @@ function liveWhoosh(a, putter) {
 // =====================================================================  flow
 function startGame() {
   clearTimeout(G.timer);
+  previewWant = null;                          // a lobby preview still on its way is no longer wanted
   clearRoster();
   const C = COURSES[G.courseIdx];
   G.round = C.holes ? C.holes.map(i => HOLES[i])
@@ -2984,6 +2991,7 @@ function startGame() {
 function startHole() {
   clearTimeout(G.timer);
   G.hole = G.round[G.holeIdx];
+  snapCover();                               // the last picture covers building the hole and warming it up
   buildHole(G.hole);
   G.roster.forEach((r, i) => teeUp(r, i));
   const calm = Math.random() < 0.2;
@@ -3000,7 +3008,7 @@ function startHole() {
   const len = Math.round(Math.hypot(G.hole.pin[0] - G.hole.tee[0], G.hole.pin[1] - G.hole.tee[1]));
   banner(`Hole ${G.holeIdx + 1} · Par ${G.hole.par}`, `${G.hole.name} — ${len} m`, 3800);
   refreshHud(); refreshRoster(); broadcastState();
-  warmUp();
+  warmUp(revealHole);
   G.timer = setTimeout(nextTurn, 4500);
 }
 
@@ -3123,13 +3131,15 @@ function launchBall(power, curve, lefty = false) {
   impactFx({ x: r.pos.x, y: G.ball.p.y, z: r.pos.z }, power, !!club.putter);
   G.bigHit = !club.putter && power >= 0.95;
   // Look ahead: where will this ball go? Used for the camera and the dramatic close-up.
-  const pr = G.pred = predictShot(G.ball);
-  const putt = !!club.putter, len = Math.hypot(pr.stop.x - r.pos.x, pr.stop.z - r.pos.z);
-  pr.dramatic = !pr.wet && (
-    (pr.holed && (r.strokes === 1 || r.strokes <= G.hole.par - 2)) ||       // hole-in-one / eagle or better
-    (pr.holed && !putt) ||                                                    // chip-in
-    (pr.holed && putt && len >= 6) ||                                         // long putt drops
-    (!pr.holed && pr.minCup < CUP_R + 0.12 && pr.endT - pr.minCupT < 3.5 && (!putt || len >= 3)));  // agonising near miss
+  const putt = !!club.putter, from = { ...r.pos }, strokes = r.strokes, par = G.hole.par;
+  G.pred = predictShot(G.ball, (pr) => {
+    const len = Math.hypot(pr.stop.x - from.x, pr.stop.z - from.z);
+    pr.dramatic = !pr.wet && (
+      (pr.holed && (strokes === 1 || strokes <= par - 2)) ||                  // hole-in-one / eagle or better
+      (pr.holed && !putt) ||                                                  // chip-in
+      (pr.holed && putt && len >= 6) ||                                       // long putt drops
+      (!pr.holed && pr.minCup < CUP_R + 0.12 && pr.endT - pr.minCupT < 3.5 && (!putt || len >= 3)));  // agonising near miss
+  });
   stopDrama();
   setPhase('flight');
   refreshHud(); refreshRoster(); broadcastState();
@@ -3138,6 +3148,7 @@ function launchBall(power, curve, lefty = false) {
 function updateFlight(dt) {
   const r = G.cur, b = G.ball;
   G.flightT += dt;
+  if (G.pred && !G.pred.done) predictMore(G.pred, 1200);
   if (G.pred?.dramatic && !drama.on && !G.pred.dramaDone && G.pred.endT - G.simT <= 3 && G.simT > 0.4) {
     G.pred.dramaDone = true; startDrama();
   }
@@ -3312,6 +3323,7 @@ let snapTimer = 0;
 function snapCover() {
   clearTimeout(snapTimer);
   if (snapEl.classList.contains('on') && !snapEl.classList.contains('out')) return;   // still fully covered
+  if (warming || lobbyCompiling) return;       // nothing can be drawn to copy now; the screen holds its last picture anyway
   const src = renderer.domElement, w = src.width, hh = src.height;
   const cs = getComputedStyle(snapEl), op = snapEl.classList.contains('on') ? +cs.opacity : 0;
   if (op > 0.01) {                             // a dissolve is under way: keep its picture to lay over the scene
@@ -3320,7 +3332,7 @@ function snapCover() {
   }
   const k = op > 0.01 && cs.transform !== 'none' ? new DOMMatrix(cs.transform).a : 1;
   if (snapEl.width !== w || snapEl.height !== hh) { snapEl.width = w; snapEl.height = hh; }
-  if (!warming && !lobbyCompiling) renderer.render(scene, camera);   // a WebGL canvas can only be copied right after drawing it
+  renderer.render(scene, camera);              // a WebGL canvas can only be copied right after drawing it
   snapCtx.globalAlpha = 1;
   snapCtx.drawImage(src, 0, 0);
   if (op > 0.01) {
@@ -3331,6 +3343,8 @@ function snapCover() {
   }
   snapEl.classList.remove('on', 'out'); void snapEl.offsetWidth; snapEl.classList.add('on');   // restart the drift
 }
+/** A new hole is built and its shaders ready: let the frame loop draw it once, then dissolve the cover. */
+const revealHole = () => requestAnimationFrame(() => requestAnimationFrame(snapReveal));
 function snapReveal() {
   if (!snapEl.classList.contains('on') || snapEl.classList.contains('out')) return;
   snapEl.classList.add('out');
@@ -3612,18 +3626,27 @@ function buildMinimap(h) {
   mm.map = (x, z) => { const [sd, u] = toLocal(x, z); return [ox + sd * scale, oy - u * scale]; };
   const unmap = (px, py) => { const sd = (px - ox) / scale, u = (oy - py) / scale; return [h.tee[0] + sd * rt[0] + u * f[0], h.tee[1] + sd * rt[1] + u * f[1]]; };
 
-  // Background: surface colours with hill shading from the height field.
+  // Background: surface colours with hill shading from the height field. Heights come from the built
+  // terrain's grid; surfaces are looked up every 4 px, and pixel by pixel only where a block's corners
+  // disagree (near a boundary): a few ms at the start of a hole instead of a ~40 ms stall.
   const bg = document.createElement('canvas');
   bg.width = MM_W; bg.height = MM_H;
   const c = bg.getContext('2d');
   const img = c.createImageData(MM_W, MM_H);
   const H = new Float32Array((MM_W + 1) * (MM_H + 1));
   for (let py = 0; py <= MM_H; py++) for (let px = 0; px <= MM_W; px++) {
-    const [x, z] = unmap(px, py); H[py * (MM_W + 1) + px] = heightAt(h, x, z, true);
+    const [x, z] = unmap(px, py); H[py * (MM_W + 1) + px] = h === G.hole ? groundFast(x, z) : heightAt(h, x, z, true);
+  }
+  const S = 4, gw = Math.ceil(MM_W / S) + 1, gh = Math.ceil(MM_H / S) + 1, coarse = new Array(gw * gh), colors = {};
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const [x, z] = unmap(Math.min(i * S, MM_W - 1) + 0.5, Math.min(j * S, MM_H - 1) + 0.5);
+    coarse[j * gw + i] = surfaceAt(h, x, z);
   }
   for (let py = 0; py < MM_H; py++) for (let px = 0; px < MM_W; px++) {
-    const [x, z] = unmap(px + 0.5, py + 0.5);
-    const col = surfaceColor(h, surfaceAt(h, x, z));
+    const r0 = ((py / S) | 0) * gw, r1 = r0 + gw, i = (px / S) | 0;
+    let s = coarse[r0 + i];
+    if (s !== coarse[r0 + i + 1] || s !== coarse[r1 + i] || s !== coarse[r1 + i + 1]) { const [x, z] = unmap(px + 0.5, py + 0.5); s = surfaceAt(h, x, z); }
+    const col = colors[s] ??= surfaceColor(h, s);
     const i0 = py * (MM_W + 1) + px;
     const shade = 1 + Math.max(-0.35, Math.min(0.35, ((H[i0] - H[i0 + 1]) + (H[i0] - H[i0 + MM_W + 1])) * 0.9 / scale));
     const k = (py * MM_W + px) * 4;
@@ -3776,7 +3799,7 @@ function updateCamera(dt) {
         k = 2;
       } else {
         const gb = groundY(b.x, b.z), pr = G.pred, st = G.ball.state;
-        const land = pr ? v3(pr.land.x, groundY(pr.land.x, pr.land.z), pr.land.z) : bp;
+        const land = pr?.land ? v3(pr.land.x, groundY(pr.land.x, pr.land.z), pr.land.z) : bp;
         const side = v3(d.z, 0, -d.x);
         if (st === 'air' && G.ball.v.y > 0 && G.phase === 'flight') {
           // 1) launch: low chase close to the turf, racing up after the ball

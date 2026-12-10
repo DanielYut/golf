@@ -1,7 +1,7 @@
 // The ground of a hole: its surface texture (pixels) and terrain mesh (plain arrays, no three.js).
 // This is the slow part of building a hole, so the display runs it in a worker (this same file) and
 // the page keeps drawing; groundArrays() is also imported directly as a fallback.
-import { HOLES, holeBounds, surfaceAt, surfaceColor, slopeAt, heightAt } from './course.js';
+import { HOLES, holeBounds, surfaceAt, surfaceColor, slopeAt, heightAt, makeTrees } from './course.js';
 
 /** Generator (yields now and then, so it can also be run in slices): the result's typed arrays. */
 export function* groundArrays(h) {
@@ -92,10 +92,12 @@ export function groundNow(h) {
   for (;;) { const r = it.next(); if (r.done) return r.value; }
 }
 
-// As a worker: { id, hole } in, { id, res } out (the arrays moved over, not copied).
+// As a worker: { id, hole } in, { id, res } out (the arrays moved over, not copied) - with where the
+// hole's trees stand, which the page would otherwise work out as it builds the hole.
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
   self.onmessage = ({ data: { id, hole } }) => {
     const res = groundNow(HOLES[hole]);
+    res.trees = makeTrees(HOLES[hole]);
     const moved = [res.px4.buffer, res.pos.buffer, res.nrm.buffer, res.uv.buffer, res.grid.y.buffer, ...res.parts.map(p => p.idx.buffer)];
     self.postMessage({ id, res }, moved);
   };
