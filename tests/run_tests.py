@@ -172,6 +172,38 @@ async def test_names():
 
 
 @test
+async def test_weather():
+    """The host picks the weather on the phone: fog (no aim line), gale (strong wind), chaos (lightning costs a
+    stroke); the game plays on in each."""
+    async with Env() as env:
+        for pick, name in (("fog", "起霧"), ("gale", "狂風"), ("chaos", "渾沌")):
+            host, phone = await env.tab(), await env.tab("phone")
+            room = await env.open_room(host)
+            await env.join(phone, room, "")
+            btn = f"[...document.querySelectorAll('#choiceBox button[data-type=weather]')].find(b => b.textContent.includes('{name}'))"
+            check(await phone.wait(f"!!({btn})", 10), f"no {name} choice on the host's phone")
+            await phone.ev(f"({btn}).click()")
+            check(await host.wait(f"document.getElementById('lobbyCourse').textContent.includes('{name}')", 10), f"lobby doesn't show {name}")
+            check(await phone.ev("document.querySelectorAll('#choiceBox button.sel').length") == 2, "picking the weather dropped the course pick")
+            await phone.click("hostBtn")
+            check(await host.wait(f"document.getElementById('weatherTxt').textContent.includes('{name}')", 15), f"HUD doesn't show {name}")
+            if pick == "chaos":   # make the next turn's lightning certain
+                await host.ev("Math.random = () => 0.05")
+            shots = await play_until(env, [phone], lambda: asyncio.sleep(0, False), max_turns=2)
+            check(shots == 2, f"{name}: the game stalled after {shots} shots")
+            wind = await host.text("windTxt")
+            if pick != "fog":
+                check(float(re.findall(r"[\d.]+", wind)[0]) >= 5, f"{name} wind only {wind!r}")
+            if pick == "chaos":
+                card = await host.text("roster")
+                total = re.search(r"— (\d+)", card)
+                check(total and int(total.group(1)) > shots, f"no lightning penalty after {shots} shots: {card!r}")
+                print(f"      lightning: {card!r}")
+            print(f"      {name}: wind {wind}")
+            no_errors(host, phone)
+
+
+@test
 async def test_leave():
     """Leaving mid-game, the turn moving on, an empty game disbanding, and the lobby's back arrow."""
     async with Env() as env:

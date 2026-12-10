@@ -281,20 +281,27 @@
     renderScores(s.scores);
     const cb = $('choiceBox'), top = cb.scrollTop; cb.innerHTML = '';
     // a state still answering an earlier tap must not flash the old pick back
-    if (pick && (performance.now() - pick.t > 2000 || (s.choices || []).some(c => c.on && c.value === pick.value))) pick = null;
+    // (each kind of choice - course, weather - is its own group: a pick only changes its own group)
+    if (pick && (performance.now() - pick.t > 2000 || (s.choices || []).some(c => c.on && c.type === pick.type && c.value === pick.value))) pick = null;
     for (const c of s.choices || []) {
-      const on = pick ? c.value === pick.value : c.on;
-      const b = document.createElement('button'); b.className = on ? 'sel' : '';
+      const on = pick && c.type === pick.type ? c.value === pick.value : c.on;
+      if (c.head) { const h = document.createElement('div'); h.className = 'head'; h.textContent = t(c.head); cb.append(h); }
+      const b = document.createElement('button'); b.className = on ? 'sel' : ''; b.dataset.type = c.type;
       b.textContent = (on ? '✓ ' : '') + t(c.label);
       const sm = document.createElement('small'); sm.textContent = t(c.sub || ''); b.append(sm);
       b.onclick = () => {   // show the pick at once; the display's state echo confirms it a moment later
         if (b.classList.contains('sel')) return;
-        for (const o of cb.children) if (o.classList.contains('sel')) { o.classList.remove('sel'); o.firstChild.textContent = o.firstChild.textContent.replace(/^✓ /, ''); }
+        for (const o of cb.children) if (o.classList.contains('sel') && o.dataset.type === c.type) { o.classList.remove('sel'); o.firstChild.textContent = o.firstChild.textContent.replace(/^✓ /, ''); }
         b.classList.add('sel'); b.firstChild.textContent = '✓ ' + b.firstChild.textContent;
-        pick = { value: c.value, t: performance.now() };
+        pick = { type: c.type, value: c.value, t: performance.now() };
         buzz(8); send({ type: c.type, value: c.value });
       };
       cb.append(b);
+    }
+    const ws = (s.choices || []).filter(c => c.type === 'weather'), wsel = ws.find(c => pick?.type === 'weather' ? c.value === pick.value : c.on);
+    if (wsel) {                                  // the chosen weather's note, under its tiles
+      const n = document.createElement('div'); n.className = 'wnote'; n.textContent = t(wsel.sub || '');
+      [...cb.querySelectorAll('button[data-type=weather]')].at(-1).after(n);
     }
     cb.scrollTop = top;   // rebuilt on every state: keep the list where the player had scrolled it
     const hb = $('hostBtn');

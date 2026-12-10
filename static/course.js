@@ -33,6 +33,14 @@ export const SURFACES = {
   ob:      { label: 'Out of bounds', color: [52, 114, 42], cor: 0.75, crater: 1.3, mu: 0.55, skid: 0.6, a0: 1.2, ac: 0.9,  lie: 1.0, spinLie: 1.0 },
 };
 
+// Rain: soaked turf takes the bounce out of a landing and the pace out of a roll (greens putt slower).
+const WET_SURFACES = Object.fromEntries(Object.entries(SURFACES).map(([k, s]) => [k, s.a0 >= 99 ? s
+  : { ...s, cor: s.cor * 0.7, crater: s.crater * 1.3, a0: s.a0 * 1.2, ac: s.ac * 1.3 + 0.03 }]));
+let wet = false;
+/** The display sets this per hole from the weather; every copy of the physics (prediction, aim guide, viewers) follows it. */
+export function setWet(on) { wet = !!on; }
+const turf = (name) => (wet ? WET_SURFACES : SURFACES)[name];
+
 export const GRAVITY = 9.81;
 export const FRINGE_W = 2.5;      // collar of short grass around each green
 export const CUP_R = 0.24;         // gameplay cup radius (generous)
@@ -1618,7 +1626,7 @@ export function stepBall(ball, h, wind, dt, trees) {
         if (sname === 'water' || sname === 'lava') { ball.state = 'water'; ball.hazard = sname; return 'water'; }
         if (!ball.landed) { ball.landed = { x: p.x, z: p.z }; event = 'land'; }
         if (Math.hypot(p.x - h.pin[0], p.z - h.pin[1]) < CUP_R && -vn < 7) return sink(ball, h);  // dunk!
-        landOnTurf(ball, SURFACES[sname], nx, ny, nz);
+        landOnTurf(ball, turf(sname), nx, ny, nz);
         const out = v.x * nx + v.y * ny + v.z * nz;
         if (out > HOP_V) event = event || 'bounce';
         else { v.x -= out * nx; v.z -= out * nz; v.y = 0; ball.state = 'roll'; }   // too little to leave the turf: it runs on
@@ -1627,7 +1635,7 @@ export function stepBall(ball, h, wind, dt, trees) {
   } else if (ball.state === 'roll') {
     const sname = surfaceAt(h, p.x, p.z);
     if (sname === 'water' || sname === 'lava') { ball.state = 'water'; ball.hazard = sname; return 'water'; }
-    const s = SURFACES[sname];
+    const s = turf(sname);
     const { gx, gz } = slopeAt(h, p.x, p.z);
     let resting = false;
     // slip of the contact point: spin the turf hasn't yet worn off (from a landing, a knock off a post)

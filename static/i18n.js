@@ -48,6 +48,14 @@
 
     // ---- big screen
     'WIND': '風', 'Calm': '無風',
+    // ---- weather
+    'Weather': '天氣', 'Course': '球場', '🎲 Random weather': '🎲 隨機天氣', 'Each hole brings its own weather': '每一洞的天氣都不一樣',
+    '☀️ Sunny': '☀️ 晴朗', 'Clear skies, the usual breeze': '晴空萬里，一般的微風',
+    '🌧️ Rain': '🌧️ 下雨', 'Wet turf: less bounce and roll, slower greens': '草地濕了：球落地彈得少、滾得短，果嶺也變慢',
+    '🌫️ Fog': '🌫️ 起霧', 'No aim line, and you can barely see the flag': '沒有揮桿指示線，旗桿也看不太清楚',
+    '💨 Gale': '💨 狂風', 'Strong wind that shifts between shots': '強風，而且每一桿之間風向都會變',
+    '⛈️ Chaos': '⛈️ 渾沌', 'Gale, rain and lightning: a strike costs a stroke': '狂風暴雨加上打雷：被雷劈到罰一桿',
+    '⚡ {name} was struck by lightning!': '⚡ {name} 被雷劈到了！',
     'Display opened in another window': '大螢幕已在其他視窗開啟', 'Reload this page to use it here': '重新整理此頁即可在這裡使用',
     '{name} is back': '{name} 回來了',
     '{name} left the game': '{name} 退出了對局', '{name} joined': '{name} 加入了', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
@@ -70,7 +78,7 @@
     '{a} m · {b} m to the pin': '{a} 公尺・距離旗桿 {b} 公尺', '{h} — {d} m': '{h}：{d} 公尺', '{d} m': '{d} 公尺',
     'Picked up': '撿起球', 'Max {n} strokes': '上限 {n} 桿',
     ' (host)': '（主持人）',
-    'Player {n}': '玩家 {n}', 'away': '暫時離開', '{name} · Stroke {n}': '{name}・第 {n} 桿',
+    'Player {n}': '玩家{n}', 'away': '暫時離開', '{name} · Stroke {n}': '{name}・第 {n} 桿',
     '▲ uphill {h} m': '▲ 上坡 {h} 公尺', '▼ downhill {h} m': '▼ 下坡 {h} 公尺', '{d} m to pin': '距離旗桿 {d} 公尺',
     'Lie: {s}': '球位：{s}', 'Gentle swing for short putts': '短推輕輕揮', 'Full swing ≈ {d} m': '全力揮桿約 {d} 公尺',
     'Final Scorecard': '最終計分卡', 'Next hole starting soon… (host can skip on their phone)': '下一洞即將開始…（主持人可以在手機上跳過）',

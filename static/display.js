@@ -2,7 +2,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
-  launch, stepBall, simulateShot, pickClub, scoreName, lieFor,
+  launch, stepBall, simulateShot, pickClub, scoreName, lieFor, setWet,
   heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN,
 } from './course.js';
 import { groundArrays } from './ground.js';
@@ -165,21 +165,31 @@ const SKY_FX = {
   volcano: { clouds: 0.65, cloudColor: 0x6a4a44 }, sakura: { clouds: 0.35, cloudColor: 0xfff2f6 },
   candy: { clouds: 0.45, cloudColor: 0xfff0f8 }, maya: { clouds: 0.55, cloudColor: 0xf2f4ee },
 };
+// Weather over the theme's own look: rain greys the sky and dims the sun; fog closes in on the course.
+// grey = what sky/fog/sun blend toward (by mix); fog = [near, far] in metres.
+const WEATHER_LOOK = {
+  rain: { grey: 0x7d8792, mix: 0.65, clouds: 1, cloudColor: 0x8b929a, sun: 0.45, hemi: 0.8, fog: [70, 520] },
+  fog:  { grey: 0xdde2e6, mix: 0.85, clouds: 1, cloudColor: 0xe6eaed, sun: 0.6, hemi: 1.0, fog: [6, 125] },
+  gale: { clouds: 0.9 },
+  chaos: { grey: 0x434b55, mix: 0.75, clouds: 1, cloudColor: 0x5a616a, sun: 0.3, hemi: 0.7, fog: [50, 420] },
+};
 function applyTheme(h) {
   const T = { ...DEFAULT_LOOK, ...themeOf(h) };
   const fx = SKY_FX[h.theme || 'meadow'] || SKY_FX.meadow;
-  skyMat.uniforms.top.value.set(T.sky[0]);
-  skyMat.uniforms.bottom.value.set(T.sky[1]);
-  skyMat.uniforms.sunColor.value.set(T.light.sun);
-  skyMat.uniforms.clouds.value = fx.clouds;
-  skyMat.uniforms.cloudColor.value.set(fx.cloudColor ?? 0xffffff);
-  scene.fog.color.set(T.fog);
+  const W = WEATHER_LOOK[G.weather] || {}, grey = new THREE.Color(W.grey ?? 0), k = W.grey != null ? W.mix : 0;
+  skyMat.uniforms.top.value.set(T.sky[0]).lerp(grey, k);
+  skyMat.uniforms.bottom.value.set(T.sky[1]).lerp(grey, k);
+  skyMat.uniforms.sunColor.value.set(T.light.sun).lerp(grey, k);
+  skyMat.uniforms.clouds.value = Math.max(fx.clouds, W.clouds ?? 0);
+  skyMat.uniforms.cloudColor.value.set(W.cloudColor ?? fx.cloudColor ?? 0xffffff);
+  scene.fog.color.set(T.fog).lerp(grey, k);
+  [scene.fog.near, scene.fog.far] = W.fog || [260, 1100];
   hemi.groundColor.set(T.ground);
-  hemi.color.set(T.light.hemi); hemi.userData.base = T.light.hemiI * 0.8;     // the sky environment adds the rest
-  sun.color.set(T.light.sun); sun.userData.base = T.light.sunI;
+  hemi.color.set(T.light.hemi); hemi.userData.base = T.light.hemiI * 0.8 * (W.hemi ?? 1);     // the sky environment adds the rest
+  sun.color.set(T.light.sun); sun.userData.base = T.light.sunI * (W.sun ?? 1);
   lightLevels();
   groundMat.color.setRGB(...surfaceColor(h, 'ob').map(c => c / 255), THREE.SRGBColorSpace);
-  refreshEnvironment(h.theme || 'meadow');
+  refreshEnvironment(`${h.theme || 'meadow'}|${W.grey != null ? G.weather : ''}`);
   return T;
 }
 
@@ -2299,7 +2309,9 @@ const windTex = (() => {
 })();
 const windFx = { pts: null, data: null, cfg: null };
 function buildWindFx(h) {
-  if (windFx.pts) { scene.remove(windFx.pts); windFx.pts.geometry.dispose(); windFx.pts.material.dispose(); }
+  if (windFx.pts) { scene.remove(windFx.pts); windFx.pts.geometry.dispose(); windFx.pts.material.dispose(); windFx.pts = null; }
+  buildRain(); buildBolt();
+  if (wetWeather()) return;                    // no seeds or petals floating about in the rain
   const cfg = WIND_FX[h.theme || 'meadow'] || WIND_FX.meadow;
   const n = cfg.n, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   const data = [];
@@ -2344,6 +2356,195 @@ function updateWindFx(dt, now) {
   }
   windFx.pts.geometry.attributes.position.needsUpdate = true;
 }
+
+// Rain: short streaks falling past the camera, slanted by the wind (one draw call, ~1600 lines).
+const RAIN_N = 1600, RAIN_R = 32, RAIN_H = 22, RAIN_V = 13;
+const rainFx = { lines: null, drops: null };
+function buildRain() {
+  if (rainFx.lines) { scene.remove(rainFx.lines); rainFx.lines.geometry.dispose(); rainFx.lines.material.dispose(); rainFx.lines = null; }
+  if (!wetWeather()) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAIN_N * 6), 3));
+  rainFx.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0.45, depthWrite: false }));
+  rainFx.lines.frustumCulled = false;
+  rainFx.drops = Array.from({ length: RAIN_N }, () => ({ x: 0, z: 0, y: Math.random() * RAIN_H, k: 0.85 + Math.random() * 0.3, init: false }));
+  scene.add(rainFx.lines);
+}
+function updateRain(dt) {
+  updateBolt(dt);
+  if (!rainFx.lines) return;
+  const fwd = v3(camLook.x - camPos.x, 0, camLook.z - camPos.z).normalize();
+  const cx = camPos.x + fwd.x * RAIN_R * 0.5, cz = camPos.z + fwd.z * RAIN_R * 0.5, base = camPos.y - RAIN_H * 0.5;
+  const pos = rainFx.lines.geometry.attributes.position.array, wx = G.wind.x * 0.7, wz = G.wind.z * 0.7, len = 0.045;
+  for (let i = 0; i < RAIN_N; i++) {
+    const d = rainFx.drops[i];
+    if (!d.init) { d.x = cx + (Math.random() * 2 - 1) * RAIN_R; d.z = cz + (Math.random() * 2 - 1) * RAIN_R; d.init = true; }
+    const vy = RAIN_V * d.k;
+    d.x += wx * dt; d.z += wz * dt; d.y -= vy * dt;
+    if (d.y < 0) d.y += RAIN_H;
+    if (d.x - cx > RAIN_R) d.x -= 2 * RAIN_R; else if (cx - d.x > RAIN_R) d.x += 2 * RAIN_R;
+    if (d.z - cz > RAIN_R) d.z -= 2 * RAIN_R; else if (cz - d.z > RAIN_R) d.z += 2 * RAIN_R;
+    const y = base + d.y, j = i * 6;
+    pos[j] = d.x; pos[j + 1] = y; pos[j + 2] = d.z;
+    pos[j + 3] = d.x - wx * len; pos[j + 4] = y + vy * len; pos[j + 5] = d.z - wz * len;
+  }
+  rainFx.lines.geometry.attributes.position.needsUpdate = true;
+}
+
+// Chaos: lightning. The sky flashes now and then (each screen its own) with thunder after it; a strike on
+// the player whose turn it is (mirrored to viewer screens) costs a stroke.
+const STRIKE_P = 0.1, BOLT_N = 22;
+const bolt = { line: null, until: 0, flash: 0, next: 0 };
+function buildBolt() {
+  if (bolt.line) { scene.remove(bolt.line); bolt.line.geometry.dispose(); bolt.line.material.dispose(); bolt.line = null; }
+  bolt.flash = 0; lightLevels();
+  bolt.next = performance.now() + (G.weather === 'chaos' ? 3000 + Math.random() * 5000 : 12000 + Math.random() * 15000);
+  if (G.weather !== 'chaos') return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BOLT_N * 6), 3));
+  // the same kind of material as the rain streaks: drawn with the program the rain already compiled
+  bolt.line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xf6f9ff, transparent: true, opacity: 1, depthWrite: false }));
+  bolt.line.frustumCulled = false; bolt.line.visible = false;
+  scene.add(bolt.line);
+}
+/** Thunder: a rolling rumble in three overlapping waves (vol 1 = overhead, less = further off). */
+function thunder(delay, vol = 1) {
+  noise(3.5, 110, 0.75 * vol, 'lowpass', delay);
+  noise(1.2, 320, 0.35 * vol, 'lowpass', delay + 0.08);
+  noise(2.4, 170, 0.45 * vol, 'lowpass', delay + 0.6 + Math.random() * 0.5);
+}
+// Rain on the course: a steady hiss and a lower wash, breathing slowly, with drips here and there; heavier
+// in chaos. It fades in and out with the weather (and starts once sound is unlocked).
+const rainSnd = { src: null, out: null, level: 0, dripAt: 0 };
+function updateRainSound(now) {
+  const want = !actx || actx.state !== 'running' ? -1 : G.weather === 'chaos' ? 0.26 : G.weather === 'rain' ? 0.17 : 0;
+  if (want < 0 || want === rainSnd.level) { if (want > 0 && now > rainSnd.dripAt) drip(now); return; }
+  rainSnd.level = want;
+  if (want && !rainSnd.src) {
+    const t = actx.currentTime;
+    const src = actx.createBufferSource(); src.buffer = whiteNoise(); src.loop = true;
+    const hiss = actx.createBiquadFilter(); hiss.type = 'bandpass'; hiss.frequency.value = 3200; hiss.Q.value = 0.5;
+    const wash = actx.createBiquadFilter(); wash.type = 'lowpass'; wash.frequency.value = 700;
+    const wg = actx.createGain(); wg.gain.value = 0.8;
+    const out = actx.createGain(); out.gain.setValueAtTime(0.0001, t);
+    const lfo = actx.createOscillator(), depth = actx.createGain();   // the shower swells and eases
+    lfo.frequency.value = 0.13; depth.gain.value = 0.25; lfo.connect(depth).connect(out.gain);
+    const level = actx.createGain(); level.gain.value = 1;
+    src.connect(hiss).connect(out); src.connect(wash).connect(wg).connect(out); out.connect(level).connect(bus());
+    src.start(t, Math.random() * 1.5); lfo.start(t);
+    rainSnd.src = src; rainSnd.lfo = lfo; rainSnd.out = level; rainSnd.gain = out;
+  }
+  if (!rainSnd.src) return;
+  const t = actx.currentTime;
+  rainSnd.gain.gain.cancelScheduledValues(t);
+  rainSnd.gain.gain.setTargetAtTime(Math.max(0.0001, want), t, 0.6);
+  if (!want) {                                     // faded out: stop it a little later
+    const { src, lfo } = rainSnd; rainSnd.src = null;
+    src.stop(t + 3); lfo.stop(t + 3);
+  }
+}
+function drip(now) {
+  rainSnd.dripAt = now + 60 + Math.random() * (G.weather === 'chaos' ? 90 : 160);
+  noise(0.03, 2500 + Math.random() * 3000, 0.05 + Math.random() * 0.07, 'bandpass');
+}
+function updateBolt(dt) {
+  const now = performance.now();
+  updateRainSound(now);
+  if (!wetWeather()) return;
+  if (now > bolt.next) {                // far-off lightning: a flash, the thunder a moment later (in rain now and then, faintly)
+    const chaos = G.weather === 'chaos';
+    bolt.flash = Math.max(bolt.flash, chaos ? 0.5 + Math.random() * 0.3 : 0.2);
+    thunder(chaos ? 0.4 + Math.random() * 1.6 : 1.5 + Math.random() * 2, chaos ? 1 : 0.5);
+    bolt.next = now + (chaos ? 5000 + Math.random() * 9000 : 20000 + Math.random() * 25000);
+  }
+  if (bolt.line && bolt.line.visible && now > bolt.until) bolt.line.visible = false;
+  if (bolt.flash > 0) {
+    bolt.flash = Math.max(0, bolt.flash - dt * 4);
+    const k = 1 + 5 * bolt.flash * (0.75 + 0.25 * Math.sin(now / 23));   // flickers as it fades
+    sun.intensity = (sun.userData.base ?? 2.4) * k; hemi.intensity = (hemi.userData.base ?? 1.12) * k;
+    if (!bolt.flash) lightLevels();
+  }
+}
+const wx = {
+  /** A bolt straight down onto ground point (x, z). */
+  strike(x, z) {
+    if (bolt.line) {
+      const pos = bolt.line.geometry.attributes.position.array, y0 = heightAt(G.hole, x, z);
+      let px = x + (Math.random() - 0.5) * 16, pz = z + (Math.random() - 0.5) * 16, py = y0 + 90;
+      for (let i = 0; i < BOLT_N; i++) {
+        const f = (i + 1) / BOLT_N, j = i * 6, jag = (1 - f) * 5;
+        const nx = i === BOLT_N - 1 ? x : x + (px - x) * 0.2 + (Math.random() - 0.5) * jag;
+        const nz = i === BOLT_N - 1 ? z : z + (pz - z) * 0.2 + (Math.random() - 0.5) * jag, ny = y0 + 90 * (1 - f);
+        pos[j] = px; pos[j + 1] = py; pos[j + 2] = pz; pos[j + 3] = nx; pos[j + 4] = ny; pos[j + 5] = nz;
+        px = nx; py = ny; pz = nz;
+      }
+      bolt.line.geometry.attributes.position.needsUpdate = true;
+      bolt.line.visible = true; bolt.until = performance.now() + 380;
+    }
+    bolt.flash = 1;
+    noise(0.3, 2400, 0.7, 'highpass'); thunder(0.05);
+  },
+};
+
+// =====================================================================  weather
+// Picked in the lobby by the host; "random" rolls each hole (fair: everyone plays the hole in the same weather).
+const WEATHERS = {
+  sunny: { icon: '☀️', label: 'Sunny', sub: 'Clear skies, the usual breeze' },
+  rain:  { icon: '🌧️', label: 'Rain', sub: 'Wet turf: less bounce and roll, slower greens' },
+  fog:   { icon: '🌫️', label: 'Fog', sub: 'No aim line, and you can barely see the flag' },
+  gale:  { icon: '💨', label: 'Gale', sub: 'Strong wind that shifts between shots' },
+  chaos: { icon: '⛈️', label: 'Chaos', sub: 'Gale, rain and lightning: a strike costs a stroke' },
+};
+const wetWeather = () => G.weather === 'rain' || G.weather === 'chaos';
+const windyWeather = () => G.weather === 'gale' || G.weather === 'chaos';
+// How likely each weather is on a random roll, by the hole's theme (%); chaos is always 5%.
+const WEATHER_ODDS = {
+  meadow:  { sunny: 50, rain: 20, fog: 15, gale: 10, chaos: 5 },
+  desert:  { sunny: 65, rain: 5,  fog: 5,  gale: 20, chaos: 5 },
+  autumn:  { sunny: 40, rain: 25, fog: 20, gale: 10, chaos: 5 },
+  alpine:  { sunny: 35, rain: 15, fog: 30, gale: 15, chaos: 5 },
+  links:   { sunny: 25, rain: 20, fog: 15, gale: 35, chaos: 5 },
+  winter:  { sunny: 40, rain: 10, fog: 30, gale: 15, chaos: 5 },
+  volcano: { sunny: 30, rain: 15, fog: 25, gale: 25, chaos: 5 },
+  sakura:  { sunny: 45, rain: 30, fog: 15, gale: 5,  chaos: 5 },
+  candy:   { sunny: 60, rain: 20, fog: 10, gale: 5,  chaos: 5 },
+  maya:    { sunny: 35, rain: 35, fog: 20, gale: 5,  chaos: 5 },
+};
+const oddsOf = (h) => WEATHER_ODDS[h.theme || 'meadow'] || WEATHER_ODDS.meadow;
+/** The odds line for the course picked in the lobby ('' for the mixed ones: their holes differ). */
+function oddsText() {
+  const C = COURSES[G.courseIdx];
+  if (!C.holes || C.holes.length > 4) return '';
+  return Object.entries(oddsOf(HOLES[C.holes[0]])).map(([w, p]) => `${WEATHERS[w].icon}${p}%`).join(' ');
+}
+const WEATHER_PICKS = { random: { icon: '🎲', label: 'Random weather', sub: 'Each hole brings its own weather' }, ...WEATHERS };
+const wLabel = (w) => `${w.icon} ${w.label}`;
+function weatherBanner() {
+  const w = WEATHERS[G.weather];
+  if (w) banner(wLabel(w), w.sub, 2600);
+}
+/** Gale: between shots the wind swings up to ±17° and ±15% around the hole's own. */
+function gust() {
+  const b = G.windBase || G.wind;
+  const a = Math.atan2(b.x, b.z) + (Math.random() - 0.5) * 0.6, speed = b.speed * (0.85 + Math.random() * 0.3);
+  G.wind = { x: Math.sin(a) * speed, z: Math.cos(a) * speed, speed };
+  if (flagGroup) flagGroup.rotation.y = a - Math.PI / 2;
+}
+function rollWeather() {
+  if (WEATHERS[G.weatherPick]) return G.weatherPick;
+  let r = Math.random() * 100;
+  for (const [w, p] of Object.entries(oddsOf(G.hole))) if ((r -= p) < 0) return w;
+  return 'sunny';
+}
+function keptWeather() {
+  let w = 'random';
+  try { w = sessionStorage.getItem('golf_weather') || w; sessionStorage.removeItem('golf_weather'); } catch {}
+  return WEATHER_PICKS[w] ? w : 'random';
+}
+const courseChoices = () => COURSES.map((c, i) =>
+  ({ type: 'course', value: i, label: c.name, sub: c.desc, on: i === G.courseIdx, head: i ? undefined : 'Course' }));
+const weatherChoices = () => Object.entries(WEATHER_PICKS).map(([value, w], i) =>
+  ({ type: 'weather', value, label: wLabel(w), sub: value === 'random' && oddsText() || w.sub, on: value === G.weatherPick, head: i ? undefined : 'Weather' }));
 
 // =====================================================================  shot prediction & drama
 /** Run the (deterministic) physics ahead on a copy of the ball: apex, landing, where it stops, holed or
@@ -2412,7 +2613,7 @@ const toViewers = (msg, quick = false) => {
   if (direct.length < viewerIds.length && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg, skip: direct }));
 };
 function mirrorFx(fn, a) { if (!fxLocal) toViewers({ type: 'vfx', fn, a }); }
-for (const [name, obj] of [['sfx', sfx]]) {
+for (const [name, obj] of [['sfx', sfx], ['wx', wx]]) {
   for (const k of Object.keys(obj)) {
     const f = obj[k];
     obj[k] = (...a) => { mirrorFx(`${name}.${k}`, a); fxLocal++; try { return f(...a); } finally { fxLocal--; } };
@@ -2435,7 +2636,7 @@ function checkBuild(b) {
 }
 function reloadIfStale() {
   if (!staleBuild || (G.phase !== 'lobby' && !WATCH) || $('dlg')?.classList.contains('on')) return;
-  try { sessionStorage.setItem('golf_course', G.courseIdx); } catch {}   // the reloaded lobby keeps the pick
+  try { sessionStorage.setItem('golf_course', G.courseIdx); sessionStorage.setItem('golf_weather', G.weatherPick); } catch {}   // the reloaded lobby keeps the picks
   replaced = true; location.reload();
 }
 
@@ -2479,7 +2680,7 @@ function refreshRoomLine() {
 function snapshot() {
   return {
     type: 'sync', phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
-    hole: HOLES.indexOf(G.hole), wind: G.wind, cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
+    hole: HOLES.indexOf(G.hole), wind: G.wind, weather: G.weather, weatherPick: G.weatherPick, cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
     padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()].map(({ key, ...p }) => p),
     roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, scores: r.scores, strokes: r.strokes, holed: r.holed,
       pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible })),
@@ -2511,7 +2712,7 @@ function onViewer(m) {
   else if (m.type === 'vshot') { if (G.cur && G.phase === 'aim') swingShot(+m.power || 0, +m.curve || 0, !!m.lefty); }
   else if (m.type === 'vfx') {
     if (m.fn === 'banner') banner(...m.a);
-    else { const [o, k] = String(m.fn).split('.'); ({ sfx })[o]?.[k]?.(...(m.a || [])); }
+    else { const [o, k] = String(m.fn).split('.'); ({ sfx, wx })[o]?.[k]?.(...(m.a || [])); }
   }
 }
 
@@ -2528,10 +2729,13 @@ function applySync(s) {
   const prevPhase = G.phase, prevTurn = G.turnId;
   G.courseIdx = s.courseIdx; G.round = s.round.map(i => HOLES[i]); G.holeIdx = s.holeIdx;
   const hole = HOLES[s.hole] || HOLES[0], newHole = hole !== G.hole;
+  const weather = WEATHERS[s.weather] ? s.weather : 'sunny', newWeather = weather !== G.weather;
+  G.weather = weather; G.weatherPick = s.weatherPick || G.weatherPick; setWet(wetWeather());
   if (newHole) { snapCover(); G.hole = hole; buildHole(hole); }
-  const warm = newHole || s.roster.length !== G.roster.length;
+  else if (newWeather) { applyTheme(G.hole); buildWindFx(G.hole); }
+  const warm = newHole || newWeather || s.roster.length !== G.roster.length;
   G.wind = s.wind;
-  if (newHole && flagGroup) flagGroup.rotation.y = Math.atan2(s.wind.x, s.wind.z) - Math.PI / 2;
+  if (flagGroup) flagGroup.rotation.y = Math.atan2(s.wind.x, s.wind.z) - Math.PI / 2;
   // roster: keep existing balls/golfers, add or remove the rest
   const old = new Map(G.roster.map(r => [r.id, r]));
   for (const r of G.roster) {
@@ -2684,6 +2888,7 @@ const G = {
   roster: [],               // players in the current game
   holeIdx: 0, hole: HOLES[0], courseIdx: keptCourse(), round: COURSES[0].holes.map(i => HOLES[i]),
   wind: { x: 0, z: 0, speed: 0 },
+  weatherPick: keptWeather(), weather: 'sunny',   // the host's pick; the weather on this hole
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
   shotFrom: null, shotDir: 0, resultCb: null,
@@ -2853,7 +3058,7 @@ function stateFor(id) {
     case 'lobby':
       return { phase: 'lobby', title: "You're in!",
         text: host ? 'You are the host. Pick a course, then start when everyone has joined.' : `Course: ${COURSES[G.courseIdx].name} · waiting for the host…`,
-        choices: host ? COURSES.map((c, i) => ({ type: 'course', value: i, label: c.name, sub: c.desc, on: i === G.courseIdx })) : null,
+        choices: host ? [...weatherChoices(), ...courseChoices()] : null,
         hostAction: host ? { type: 'start', label: 'Start Game' } : null };
     case 'scorecard':
       return { phase: 'scorecard', title: `Hole ${G.holeIdx + 1} complete`, text: 'Next hole starting soon…', scores: scores(),
@@ -2861,7 +3066,7 @@ function stateFor(id) {
     case 'final': {
       const s = scores();
       return { phase: 'final', title: s.length ? `🏆 ${s[0].name} wins!` : 'Game over', text: 'Final standings', scores: s,
-        choices: host ? COURSES.map((c, i) => ({ type: 'course', value: i, label: c.name, sub: c.desc, on: i === G.courseIdx })) : null,
+        choices: host ? [...weatherChoices(), ...courseChoices()] : null,
         hostAction: host ? { type: 'again', label: `Play ${COURSES[G.courseIdx].name} ▶` } : null };
     }
     case 'waiting': {
@@ -2911,6 +3116,9 @@ function handleInput(id, m) {
   if (m.type === 'start' && G.phase === 'lobby' && isHost) return startGame();
   if (m.type === 'course' && (G.phase === 'lobby' || G.phase === 'final') && isHost && COURSES[m.value]) {
     G.courseIdx = m.value; refreshLobby(); previewCourse(); return broadcastState();
+  }
+  if (m.type === 'weather' && (G.phase === 'lobby' || G.phase === 'final') && isHost && WEATHER_PICKS[m.value]) {
+    G.weatherPick = m.value; refreshLobby(); return broadcastState();
   }
   if (m.type === 'next' && G.phase === 'scorecard' && isHost) return advanceHole();
   if (m.type === 'skip_away' && G.phase === 'waiting' && isHost) {
@@ -3001,13 +3209,16 @@ function startGame() {
 function startHole() {
   clearTimeout(G.timer);
   G.hole = G.round[G.holeIdx];
+  G.weather = rollWeather(); setWet(wetWeather());
   snapCover();                               // the last picture covers building the hole and warming it up
   buildHole(G.hole);
   G.roster.forEach((r, i) => teeUp(r, i));
-  const calm = Math.random() < 0.2;
-  const speed = calm ? 0 : (0.5 + Math.random() * 5) * (themeOf(G.hole).wind ?? 1);
+  const tw = themeOf(G.hole).wind ?? 1;
+  const speed = windyWeather() ? (6 + Math.random() * 3) * Math.max(1, tw)                 // never calm
+    : Math.random() < (G.weather === 'fog' ? 0.5 : 0.2) ? 0                                   // fog hangs in still air
+    : (0.5 + Math.random() * 5) * tw * (G.weather === 'fog' ? 0.4 : 1);
   const a = Math.random() * Math.PI * 2;
-  G.wind = { x: Math.sin(a) * speed, z: Math.cos(a) * speed, speed };
+  G.wind = G.windBase = { x: Math.sin(a) * speed, z: Math.cos(a) * speed, speed };
   flagGroup.rotation.y = a - Math.PI / 2;
   G.cur = null;
   for (const r of G.roster) r.golfer.group.visible = false;
@@ -3017,6 +3228,7 @@ function startHole() {
   setPhase('intro');
   const len = Math.round(Math.hypot(G.hole.pin[0] - G.hole.tee[0], G.hole.pin[1] - G.hole.tee[1]));
   banner(`Hole ${G.holeIdx + 1} · Par ${G.hole.par}`, `${G.hole.name} — ${len} m`, 3800);
+  if (G.weather !== 'sunny') setTimeout(() => G.phase === 'intro' && weatherBanner(), 3900);
   refreshHud(); refreshRoster(); broadcastState();
   warmUp(revealHole);
   G.timer = setTimeout(nextTurn, 4500);
@@ -3050,6 +3262,7 @@ function nextTurn() {
     refreshHud(); refreshRoster(); broadcastState();
     return;
   }
+  if (windyWeather() && G.cur) gust();
   // Farthest from the hole plays first (ties: roster order).
   let cur = live[0];
   for (const r of live) if (distToPin(r.pos) > distToPin(cur.pos) + 0.01) cur = r;
@@ -3065,8 +3278,13 @@ function nextTurn() {
   setPhase('aim');
   updateAimGuide();
   refreshHud(); refreshRoster();
-  banner(`${cur.name}'s turn`, `Stroke ${cur.strokes + 1}`, 1600, cur.color);
   sfx.turn();
+  if (G.weather === 'chaos' && cur.strokes < MAX_STROKES - 1 && Math.random() < STRIKE_P) {
+    cur.strokes++;                             // struck as the turn begins: no swinging quickly out of it
+    wx.strike(cur.pos.x, cur.pos.z);
+    refreshHud(); refreshRoster();
+    banner(`⚡ ${cur.name} was struck by lightning!`, '+1 penalty stroke', 2600, '#ffe066');
+  } else banner(`${cur.name}'s turn`, `Stroke ${cur.strokes + 1}`, 1600, cur.color);
   if (!connected(cur.id)) waitForAway(cur);
   broadcastState();
 }
@@ -3317,7 +3535,7 @@ function lobbySwap(h) {
   if (G.phase !== 'lobby' || G.hole === h) { snapReveal(); return; }
   if (lobbyCompiling) { lobbyNext = h; return; }
   snapCover();
-  G.hole = h; buildHole(h);
+  G.hole = h; G.weather = 'sunny'; setWet(false); buildHole(h);
   broadcastState();                          // viewer screens switch along
   const tok = lobbyCompiling = Math.random() + 1, done = () => {
     if (lobbyCompiling !== tok) return;
@@ -3375,13 +3593,14 @@ function slideCourseIn(id = 'lobbyCourse') {
 }
 function refreshLobby() {
   const C = COURSES[G.courseIdx], cl = $('lobbyCourse');            // the course shown behind the panel
-  if (cl.dataset.c !== `${G.courseIdx}${I18N.lang}`) {
+  if (cl.dataset.c !== `${G.courseIdx}${G.weatherPick}${I18N.lang}`) {
     const fresh = cl.dataset.c != null;            // not the first fill: animate the change
-    cl.dataset.c = `${G.courseIdx}${I18N.lang}`;
+    cl.dataset.c = `${G.courseIdx}${G.weatherPick}${I18N.lang}`;
     cl.innerHTML = '';
-    const b = document.createElement('b'), s = document.createElement('span');
+    const b = document.createElement('b'), s = document.createElement('span'), w = document.createElement('span');
     b.textContent = tl(C.name); s.textContent = tl(C.desc);
-    cl.append(b, s);
+    w.textContent = tl(wLabel(WEATHER_PICKS[G.weatherPick])) + (G.weatherPick === 'random' && oddsText() ? `  ${oddsText()}` : '');
+    cl.append(b, s, w);
     if (fresh) slideCourseIn();
   }
   const slots = $('slots');
@@ -3452,6 +3671,8 @@ function refreshHud() {
     $('clubBox').style.display = 'none';
   }
   $('windTxt').textContent = G.wind.speed < 0.3 ? tl('Calm') : `${G.wind.speed.toFixed(1)} m/s`;
+  const w = WEATHERS[G.weather] || WEATHERS.sunny;
+  $('weatherTxt').textContent = tl(wLabel(w));
   $('windArrow').style.visibility = G.wind.speed < 0.3 ? 'hidden' : 'visible';
 }
 
@@ -3501,6 +3722,7 @@ function showScorecard(final) {
 }
 
 function updateAimGuide() {
+  if (G.weather === 'fog') { aimLine.visible = aimRing.visible = false; G.aimLand = null; return; }   // in fog you aim by eye
   const r = G.cur, club = CLUBS[G.clubIdx];
   const h = G.hole, d = dirOf(G.aim);
   const pts = [];
@@ -3707,7 +3929,7 @@ function drawMinimap() {
   ctx.fillStyle = '#e63b2e'; ctx.beginPath(); ctx.moveTo(fx, fy - 13); ctx.lineTo(fx + 8, fy - 10); ctx.lineTo(fx, fy - 7); ctx.fill();
 
   // aim line + predicted landing
-  if (G.cur && (G.phase === 'aim' || G.phase === 'swing')) {
+  if (G.cur && (G.phase === 'aim' || G.phase === 'swing') && G.weather !== 'fog') {
     const [bx, by] = mm.map(G.cur.pos.x, G.cur.pos.z);
     let tx, ty;
     if (G.aimLand) [tx, ty] = mm.map(G.aimLand.x, G.aimLand.z);
@@ -3965,6 +4187,7 @@ function frame(now) {
   updateFx(dt);
   updateTags(rdt);
   updateWindFx(dt, now);
+  updateRain(dt);
   updateProps(dt, now);
   updateFaceMeter(now);
   for (const r of G.roster) {
