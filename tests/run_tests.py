@@ -176,10 +176,10 @@ async def test_names():
         check(shots == 3, f"the game stalled after {shots} shots")
         slots = await host.text("slots")
         check(all(n in slots for n in names), f"screen roster: {slots!r}")
-        # the big screen's End match button: it asks first, then everyone is back in the lobby
-        await host.click("endBtn")
+        # Esc on the big screen: it asks first, then everyone is back in the lobby
+        await host.press("Escape", "Escape", 27)
         check(await host.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "End match didn't ask first")
-        await host.ev("document.getElementById('dlgOk').click()")
+        await host.mouse_click("dlgOk")
         check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "the match didn't end")
         check(await phones[0].wait("document.getElementById('hostBtn').textContent.includes('開始')", 10), "the host's phone isn't in the lobby")
         no_errors(host, *phones)

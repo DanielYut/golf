@@ -136,6 +136,18 @@ class Tab:
     async def click(self, el_id):
         await self.ev(f"document.getElementById('{el_id}').click()")
 
+    async def mouse_click(self, el_id):
+        """A real mouse click in the middle of the element: it goes to whatever is on top there (an element that
+        lets clicks through, or one covered by another, doesn't get it)."""
+        box = await self.ev(f"(() => {{ const r = document.getElementById('{el_id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+        for kind in ("mousePressed", "mouseReleased"):
+            await self.call("Input.dispatchMouseEvent", type=kind, x=box[0], y=box[1], button="left", clickCount=1)
+
+    async def press(self, key, code, vk):
+        """A real key press (down and up) on the page, as the keyboard sends it."""
+        for kind in ("rawKeyDown", "keyUp"):
+            await self.call("Input.dispatchKeyEvent", type=kind, key=key, code=code, windowsVirtualKeyCode=vk, nativeVirtualKeyCode=vk)
+
     async def click_confirm(self, el_id):
         """Click a button that asks "are you sure?" in the in-game dialog, and answer yes."""
         await self.click(el_id)

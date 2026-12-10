@@ -34,9 +34,6 @@
   #turnName { font-size: 22px; font-weight: 800; margin-top: 8px; display: flex; align-items: center; gap: 8px; }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; display: inline-block; flex: none; }
   #windBox { position: absolute; top: 18px; right: 18px; text-align: center; min-width: 96px; }
-  #endBtn { position: absolute; top: 166px; right: 18px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22);
-    background: rgba(12, 34, 22, .55); color: #fff; font: 700 14px system-ui, sans-serif; cursor: pointer; opacity: .75; }
-  #endBtn:hover { opacity: 1; background: #e5484d; border-color: #e5484d; }
   #windArrow { font-size: 44px; line-height: 50px; display: inline-block; transition: transform .3s; }
   #windTxt { font-size: 16px; font-weight: 700; }
   /* the lobby line-up: each player's ball, like a starting grid */
@@ -88,6 +85,18 @@
   #boltFlash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
   #boltFlash.on { animation: boltFlash .9s ease-out; }
   @keyframes boltFlash { 0% { opacity: .95; } 12% { opacity: .2; } 22% { opacity: .85; } 100% { opacity: 0; } }
+  /* highlights: letterbox bars, the clip in the top one */
+  #reel { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 6; }
+  #reel.on { display: block; }
+  #reel::before, #reel::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #000c; }
+  #reel::before { top: 0; } #reel::after { bottom: 0; }
+  #reelBar { position: absolute; top: 0; left: 0; right: 0; height: 9vh; display: flex; align-items: center; gap: 18px; padding: 0 3vw; z-index: 1;
+             font-size: clamp(16px, 2.2vh, 26px); font-weight: 800; color: #fff; }
+  #reelHead { color: #ffd84d; letter-spacing: .12em; }
+  #reelHead::before { content: ''; display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: #e5484d; margin-right: .5em; vertical-align: .05em; }
+  #reelSkip { margin-left: auto; pointer-events: auto; padding: 6px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3);
+              background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: .8em; cursor: pointer; }
+  #reelSkip:hover { background: rgba(255,255,255,.2); }
   #banner small { display: block; font-size: 28px; font-weight: 700; margin-top: 6px; }
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
   .overlay.on { display: flex; }
@@ -224,7 +233,6 @@
       <div id="windTxt"></div>
       <div id="weatherTxt"></div>
     </div>
-    <button id="endBtn" type="button"></button>
     <div id="roster" class="panel"></div>
     <div id="clubBox" class="panel"></div>
     <div id="faceMeter" class="panel">
@@ -235,6 +243,7 @@
     <canvas id="minimap"></canvas>
   </div>
 
+  <div id="reel"><div id="reelBar"><span id="reelHead"></span><span id="reelTxt"></span><button id="reelSkip" type="button"></button></div></div>
   <div id="banner"></div>
   <div id="boltFlash"></div>
 

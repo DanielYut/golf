@@ -70,6 +70,7 @@
     '{name} is back': '{name} 回來了',
     '{name} left the game': '{name} 退出了對局', '{name} joined': '{name} 加入了', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
     'Match over': '比賽結束', 'End match': '解散對局', 'Match ended': '對局已解散',
+    'Highlights': '精彩重播', 'Watch the big screen': '請看大螢幕', 'Skip highlights ▶': '跳過精彩重播 ▶', 'Skip': '跳過', 'Hole {n}': '第 {n} 洞',
     'End this match? Everyone goes back to the lobby.': '要解散這場對局嗎？所有人會回到大廳。', 'Pick your ball and play again': '回到大廳：換顆球再來一場',
     'Final standings · back to the lobby soon': '最終排名・稍後回到大廳', 'Back to the lobby ▶': '回到大廳 ▶',
     'Close room {code}? {n} player(s) will be disconnected.': '要關閉房間 {code} 嗎？{n} 位玩家會被中斷連線。',

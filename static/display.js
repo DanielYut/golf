@@ -36,14 +36,18 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 40
 addEventListener('keydown', (e) => {
   if (e.target?.tagName === 'INPUT') return;
   if (e.key === 'l' || e.key === 'L') switchLang();   // L: 中文 / English
+  else if (e.key === 'Escape' && !$('dlg')?.classList.contains('on')) {
+    e.stopImmediatePropagation();                     // (the dialog it opens would take this same Esc as "cancel")
+    askEndMatch();
+  }
 });
-/** The big screen's "End match" button: after a yes, everyone goes back to the lobby. */
+/** Esc on the big screen: end the match (after a yes) and take everyone back to the lobby. */
 async function askEndMatch() {
   if (WATCH || G.phase === 'lobby' || !G.roster.length) return;
   if (!await Dialog.ask(tl('End this match? Everyone goes back to the lobby.'), { ok: 'End match', danger: true })) return;
   if (G.phase !== 'lobby') backToLobby('Match ended', 'Back in the lobby');
 }
-$('endBtn').onclick = askEndMatch;
+$('reelSkip').onclick = () => { if (!WATCH) endReel(); };
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -2743,7 +2747,7 @@ const toViewers = (msg, quick = false) => {
   const direct = viewerIds.filter(id => rtcHost.send('v:' + id, msg, quick));
   if (direct.length < viewerIds.length && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'viewers', msg, skip: direct }));
 };
-function mirrorFx(fn, a) { if (!fxLocal) toViewers({ type: 'vfx', fn, a }); }
+function mirrorFx(fn, a) { if (!fxLocal && !G.replay) toViewers({ type: 'vfx', fn, a }); }
 for (const [name, obj] of [['sfx', sfx], ['wx', wx]]) {
   for (const k of Object.keys(obj)) {
     const f = obj[k];
@@ -2817,7 +2821,7 @@ function snapshot() {
       pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible })),
   };
 }
-function sendSync() { toViewers(snapshot()); }
+function sendSync() { if (!G.replay) toViewers(snapshot()); }
 
 // ---- viewer side
 function onViewer(m) {
@@ -2838,7 +2842,8 @@ function onViewer(m) {
   } else if (m.type === 'display') {
     if (m.on) banner('', '', 1);
     else banner("The host's screen isn't connected", 'Waiting for it…', 1e9, '#ffd84d');
-  } else if (m.type === 'sync') applySync(m);
+  } else if (m.type === 'sync') { if (G.replay) endReel(); applySync(m); }
+  else if (m.type === 'vreel') startReel(m.clips);
   else if (m.type === 'vin') { if (G.cur) handleInput(G.cur.id, m.msg); }
   else if (m.type === 'vshot') { if (G.cur && G.phase === 'aim') swingShot(+m.power || 0, +m.curve || 0, !!m.lefty); }
   else if (m.type === 'vfx') {
@@ -3016,7 +3021,7 @@ $('homeBtn').onclick = async () => {
 
 // =====================================================================  game state
 const G = {
-  phase: 'lobby',           // lobby | intro | aim | swing | flight | result | scorecard | final | waiting
+  phase: 'lobby',           // lobby | intro | aim | swing | flight | result | scorecard | final | waiting | reel (highlights)
   players: new Map(),       // id -> {id, name, color, connected}
   roster: [],               // players in the current game
   holeIdx: 0, hole: HOLES[0], courseIdx: keptCourse(), round: COURSES[0].holes.map(i => HOLES[i]),
@@ -3141,6 +3146,10 @@ function removeFromRoster(r) {
   for (const o of [r.ball, r.marker]) { scene.remove(o); disposeTree(o); }
   disposeGolfer(r.golfer);
   if (!G.roster.length) return;               // checkEmpty() ends the game
+  if (G.replay) {                              // their highlight was playing: on to the next one
+    if (G.replay.r === r) { clearTimeout(G.timer); stopDrama(); G.cur = null; setPhase('reel'); nextClip(); }
+    return;
+  }
   if (G.cur === r) {
     // it was their turn (maybe mid-flight): drop the shot and move on to the next player
     clearTimeout(G.timer); clearTimeout(G.awayTimer); stopDrama();
@@ -3158,6 +3167,7 @@ function checkEmpty() {
   if (hostId() == null && !G.emptyT) G.emptyT = setTimeout(() => { G.emptyT = null; if (hostId() == null) backToLobby(); }, 180000);
 }
 function backToLobby(title = 'Everyone left the game', sub = 'Back in the lobby') {
+  if (G.replay) { G.replay = null; $('reel').classList.remove('on'); setWet(wetWeather()); }
   clearTimeout(G.timer); clearTimeout(G.awayTimer); clearTimeout(G.emptyT); G.emptyT = null;
   stopDrama();
   clearRoster();
@@ -3179,7 +3189,7 @@ function backToLobby(title = 'Everyone left the game', sub = 'Back in the lobby'
 function teeUp(r, i) {
   const n = Math.max(1, G.roster.length);
   r.pos = { x: G.hole.tee[0] + (i - (n - 1) / 2) * 1.0, z: G.hole.tee[1] };
-  r.strokes = 0; r.holed = false; r.prev = null; r.skipHole = false;
+  r.strokes = 0; r.holed = false; r.prev = null; r.skipHole = false; r.shots = [];
   r.ball.visible = r.markerOn = true;
 }
 
@@ -3189,6 +3199,7 @@ const parOf = (r) => r.scores.reduce((a, s, i) => a + (s == null ? 0 : G.round[i
 
 function stateFor(id) {
   const host = hostId() === id;
+  if (G.replay) return { phase: 'wait', title: 'Highlights', text: 'Watch the big screen', hostAction: host ? { type: 'skip_reel', label: 'Skip highlights ▶' } : null };
   const scores = () => [...G.roster].sort((a, b) => (totalOf(a) - parOf(a)) - (totalOf(b) - parOf(b)))
     .map(r => ({ name: r.name, color: r.color, total: totalOf(r), toPar: totalOf(r) - parOf(r) }));
   switch (G.phase) {
@@ -3249,6 +3260,11 @@ function broadcastState() {
 
 function handleInput(id, m) {
   const isHost = hostId() === id;
+  if (G.replay) {                              // only the host's skip and music while the highlights play
+    if (m.type === 'skip_reel' && isHost) endReel();
+    else if (m.type === 'music' && isHost) musicCommand(String(m.action || ''));
+    return;
+  }
   if (m.type === 'start' && G.phase === 'lobby' && isHost) return startGame();
   if (m.type === 'course' && (G.phase === 'lobby' || G.phase === 'final') && isHost && COURSES[m.value]) {
     G.courseIdx = m.value; refreshLobby(); previewCourse(); return broadcastState();
@@ -3339,7 +3355,7 @@ function startGame() {
   const C = COURSES[G.courseIdx];
   G.round = C.holes ? C.holes.map(i => HOLES[i])
     : [...HOLES].map(h => [Math.random(), h]).sort((a, b) => a[0] - b[0]).slice(0, C.random).map(x => x[1]);
-  G.holeIdx = 0; G.hole = G.round[0];
+  G.holeIdx = 0; G.hole = G.round[0]; G.reel = [];
   for (const p of G.players.values()) if (p.connected) addToRoster(p);
   if (!G.roster.length) return;
   $('lobby').classList.remove('on');
@@ -3503,6 +3519,7 @@ function launchBall(power, curve, lefty = false) {
   const L = launch(club, Math.max(0.02, power), G.aim - off * Math.PI / 180, lie * (full ? bm.speed : 1), curve, spinLie);
   G.faceShot = { f: face, l: lefty, putter: !!club.putter, off, t: performance.now() };
   G.ball = { p: { x: r.pos.x, y: heightAt(G.hole, r.pos.x, r.pos.z), z: r.pos.z }, ...L, landed: null };
+  if (!WATCH) recordShot(r, bm, power);
   r.prev = { ...r.pos };
   r.strokes++;
   G.shotFrom = { ...r.pos };
@@ -3587,6 +3604,7 @@ function updateFlight(dt) {
 }
 
 function resolveShot() {
+  if (G.replay) return reelLanded();
   if (WATCH) return viewerLanded();
   stopDrama();
   const r = G.cur, b = G.ball;
@@ -3598,6 +3616,8 @@ function resolveShot() {
     r.pos = { x: G.hole.pin[0], z: G.hole.pin[1] };
     title = scoreName(r.strokes, G.hole.par);
     if (r.strokes < G.hole.par || r.strokes === 1) { color = '#ffd84d'; sfx.cheer(); }
+    if (r.strokes < G.hole.par && r.shots?.length)            // under par: a highlight for the end of the match
+      G.reel.push({ hole: HOLES.indexOf(G.hole), n: G.holeIdx + 1, id: r.id, strokes: r.strokes, par: G.hole.par, shots: r.shots.slice(-2) });
     sub = `${r.name} · ${r.strokes} stroke${r.strokes > 1 ? 's' : ''}`;
   } else {
     const s = b.state === 'water' ? 'water' : surfaceAt(G.hole, b.p.x, b.p.z);
@@ -3653,6 +3673,8 @@ function advanceHole() {
 
 const FINAL_HOLD = 15000;   // the final standings stay up this long, then everyone is back in the lobby
 function finishGame() {
+  const clips = !G.replay && G.reel?.length ? pickReel(G.reel) : null;
+  if (clips) { G.reel = []; return startReel(clips); }   // the highlights first, then the standings
   setPhase('final');
   showScorecard(true);
   sfx.cheer();
@@ -3663,6 +3685,118 @@ function finishGame() {
 /** After a match: back to the lobby, same players, to pick balls, weather and course for the next one. */
 function endMatch() {
   if (G.phase === 'final') backToLobby('Match over', 'Pick your ball and play again');
+}
+
+// =====================================================================  highlights
+// Every shot is kept as played (ball, wind, turf): the physics is deterministic, so it flies the same way
+// again. A hole finished under par puts its last two shots on the reel, played after the last hole.
+const REEL_MAX = 5;
+function recordShot(r, bm, power) {
+  (r.shots ||= []).push({ ball: structuredClone(G.ball), wind: { ...G.shotWind }, flag: { ...G.wind }, wet: [bm.wet, bm.drag],
+    ci: G.clubIdx, aim: G.aim, from: { ...r.pos }, power, weather: G.weather });
+}
+/** The best few (furthest under par, earliest first on a tie), in the order they were played. */
+const pickReel = (reel) => reel.map((c, i) => ({ c, i }))
+  .sort((a, b) => (a.c.strokes - a.c.par) - (b.c.strokes - b.c.par) || a.i - b.i)
+  .slice(0, REEL_MAX).sort((a, b) => a.i - b.i).map(x => x.c);
+function startReel(clips) {
+  clearTimeout(G.timer); stopDrama();
+  G.replay = { clips, i: -1, weather: G.weather, wind: G.wind,
+    saved: G.roster.map(r => [r, { pos: r.pos, holed: r.holed, vis: r.ball.visible, marker: r.markerOn }]) };
+  for (const r of G.roster) { r.ball.visible = false; r.markerOn = false; r.golfer.group.visible = false; }
+  G.cur = null; aimLine.visible = aimRing.visible = false;
+  setPhase('reel');
+  $('scorecard').classList.remove('on'); $('hud').classList.remove('on');
+  $('reelHead').textContent = tl('Highlights'); $('reelTxt').textContent = '';
+  $('reelSkip').textContent = tl('Skip'); $('reelSkip').style.display = WATCH ? 'none' : '';
+  $('reel').classList.add('on');
+  if (!WATCH) { toViewers({ type: 'vreel', clips }); broadcastState(); }
+  banner('Highlights', '', 1800, '#ffd84d');
+  G.timer = setTimeout(nextClip, 900);
+}
+function nextClip() {
+  const R = G.replay;
+  if (!R) return;
+  const c = R.clips[++R.i];
+  if (!c) return endReel();
+  const h = HOLES[c.hole], r = G.roster.find(q => q.id === c.id);
+  if (!h || !r) return nextClip();
+  Object.assign(R, { c, r, shot: -1 });
+  prepareGroundSoon(h, () => {
+    if (G.replay !== R || R.c !== c) return;
+    const w = c.shots[0].weather;
+    if (h !== G.hole) { snapCover(); G.hole = h; G.weather = w; buildHole(h); warmUp(revealHole); }
+    else if (w !== G.weather) { G.weather = w; applyTheme(h); buildWindFx(h); }
+    const nx = R.clips[R.i + 1];
+    if (nx) prepareGroundSoon(HOLES[nx.hole]);
+    $('reelTxt').textContent = `${tl('Hole {n}', { n: c.n })} · ${r.name} · ${tl(scoreName(c.strokes, c.par))}`;
+    $('reelTxt').style.color = r.color;
+    clipShot();
+  });
+}
+function clipShot() {
+  const R = G.replay;
+  if (!R) return;
+  const s = R.c.shots[++R.shot];
+  if (!s) { nextClip(); return; }
+  const r = R.r, putter = !!CLUBS[s.ci].putter;
+  for (const q of G.roster) if (q !== r) { q.ball.visible = false; q.golfer.group.visible = false; q.markerOn = false; }
+  G.cur = r; G.clubIdx = s.ci; G.aim = s.aim; G.wind = s.flag; G.shotWind = s.wind;
+  if (flagGroup) flagGroup.rotation.y = Math.atan2(s.flag.x, s.flag.z) - Math.PI / 2;
+  setWet(s.wet[0], s.wet[1]);
+  r.pos = { ...s.from }; r.holed = false; r.ball.visible = true; r.markerOn = false;
+  golferReset(r.golfer); r.golfer.group.visible = true; placeGolfer(r.golfer, r.pos, s.aim, putter);
+  trailReset(); stopDrama();
+  setPhase('swing');                           // the camera stands behind the ball, as on the turn
+  G.camCut = true;
+  G.timer = setTimeout(() => {
+    if (G.replay !== R) return;
+    const gf = r.golfer, up = putter ? 0.35 : 0.3, down = putter ? 0.22 : 0.2;
+    golferTo(gf, putter ? -0.55 : -2.3, up);
+    golferTo(gf, 0, down, (t) => t * t, () => { if (G.replay === R) clipLaunch(s); });
+    golferTo(gf, putter ? 0.6 : 2.6, putter ? 0.3 : 0.35, (t) => 1 - (1 - t) * (1 - t));
+    whoosh(up + down - 0.26, Math.min(1, s.power), putter, 0.24);
+  }, R.shot ? 900 : 1500);
+}
+function clipLaunch(s) {
+  const club = CLUBS[s.ci];
+  G.ball = structuredClone(s.ball);
+  G.shotFrom = { ...s.from }; G.shotDir = s.aim;
+  resetFlightCam(s.aim);
+  G.flightT = 0; G.simT = 0; G.simAcc = 0;
+  G.mmTrail = [{ x: s.from.x, z: s.from.z }];
+  trailReset();
+  impactSound(club, s.power, surfaceAt(G.hole, s.from.x, s.from.z));
+  impactFx({ x: s.from.x, y: G.ball.p.y, z: s.from.z }, s.power, !!club.putter);
+  G.bigHit = !club.putter && s.power >= 0.95;
+  G.pred = predictShot(G.ball, (pr) => { pr.dramatic = pr.holed && !pr.wet; });
+  stopDrama();
+  setPhase('flight');
+}
+function reelLanded() {
+  stopDrama();
+  const R = G.replay, r = G.cur, b = G.ball;
+  setPhase('result');
+  if (b.state === 'holed') {
+    r.holed = true; r.pos = { x: G.hole.pin[0], z: G.hole.pin[1] };
+    banner(scoreName(R.c.strokes, R.c.par), r.name, 2400, '#ffd84d');
+    sfx.cheer();
+  } else r.pos = { x: b.p.x, z: b.p.z };
+  G.timer = setTimeout(clipShot, R.shot < R.c.shots.length - 1 ? 1000 : 2800);
+}
+/** The reel is over (or skipped): everything back as it was, then the final standings. */
+function endReel() {
+  const R = G.replay;
+  if (!R) return;
+  G.replay = null;
+  clearTimeout(G.timer); stopDrama();
+  for (const [r, s] of R.saved) { r.pos = s.pos; r.holed = s.holed; r.ball.visible = s.vis; r.markerOn = s.marker; r.golfer.group.visible = false; }
+  G.cur = null; G.weather = R.weather; G.wind = R.wind;
+  setWet(wetWeather());
+  trailReset();
+  setPhase('reel');
+  $('reel').classList.remove('on'); $('hud').classList.add('on');
+  if (!WATCH) finishGame();
 }
 
 // =====================================================================  UI
@@ -3836,8 +3970,6 @@ function refreshHud() {
     $('clubBox').style.display = 'none';
   }
   $('windTxt').textContent = G.wind.speed < 0.3 ? tl('Calm') : `${G.wind.speed.toFixed(1)} m/s`;
-  $('endBtn').textContent = tl('End match');
-  $('endBtn').style.display = WATCH ? 'none' : '';             // a viewer screen can't end the game
   const w = WEATHERS[G.weather] || WEATHERS.sunny;
   $('weatherTxt').textContent = tl(wLabel(w));
   $('windArrow').style.visibility = G.wind.speed < 0.3 ? 'hidden' : 'visible';
@@ -4262,6 +4394,7 @@ function updateCamera(dt) {
       break;
     }
   }
+  if (G.camCut) { G.camCut = false; camPos.copy(tPos); camLook.copy(tLook); }
   const a = 1 - Math.exp(-k * dt);
   camPos.lerp(tPos, a);
   camLook.lerp(tLook, Math.min(1, a * 1.5));
@@ -4394,7 +4527,7 @@ function frame(now) {
     updateGolfer(r.golfer, dt);
     // fade while aiming, holding the pad, and through the whole swing (incl. the follow-through after launch)
     const swinging = G.phase === 'swing' || (G.phase === 'flight' && G.flightT < 1);
-    const target = r === G.cur && (((G.aimHeld || G.padHeld) && G.phase === 'aim') || swinging) ? 0.3 : 1;
+    const target = r === G.cur && !G.replay && (((G.aimHeld || G.padHeld) && G.phase === 'aim') || swinging) ? 0.3 : 1;
     setGolferAlpha(r.golfer, (r.golfer.alpha ?? 1) + (target - (r.golfer.alpha ?? 1)) * Math.min(1, rdt * 12));
     const gy = groundY(r.pos.x, r.pos.z);
     if (!(G.phase === 'flight' && r === G.cur)) {
