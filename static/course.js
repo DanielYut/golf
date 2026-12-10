@@ -15,7 +15,8 @@ export const CLUBS = [
 ];
 
 // How each surface plays. A landing (Penner's turf model, see landOnTurf): cor = rebound
-// relative to a green, crater = how deep a landing dents it, mu = friction through the impact.
+// relative to a green, crater = how deep a landing dents it, mu = friction through the impact,
+// soak = the share of the ball's speed a soft surface swallows as the ball ploughs in (sand).
 // On the ground: skid = sliding friction while the ball still slips (backspin, a knock), a0/ac =
 // rolling deceleration (a0 + ac*speed, m/s^2); a0 is also the steepest downhill pull a stopped
 // ball resists (5/7*g*grade: 0.5 ~ a 7% slope). lie/spinLie = shot speed/spin from this lie.
@@ -28,7 +29,7 @@ export const SURFACES = {
   waste:   { label: 'Waste area', color: [214, 186, 138], cor: 0.6, crater: 1.1, mu: 0.65, skid: 0.6, a0: 2.6, ac: 1.4, lie: 0.85, spinLie: 0.6 },
   ice:     { label: 'Ice',      color: [214, 236, 246], cor: 1.5,  crater: 0.05, mu: 0.12, skid: 0.08, a0: 0.3, ac: 0.16, lie: 0.95, spinLie: 0.7 },
   lava:    { label: 'Lava',     color: [255, 92, 30],   cor: 0,    crater: 0,    mu: 1,    skid: 1,    a0: 99,  ac: 0,    lie: 0,    spinLie: 0 },
-  sand:    { label: 'Bunker',   color: [228, 210, 160], cor: 0.2,  crater: 2.2,  mu: 0.9,  skid: 0.9,  a0: 6.0, ac: 2.0,  lie: 0.6,  spinLie: 0.6 },
+  sand:    { label: 'Bunker',   color: [228, 210, 160], cor: 0.2,  crater: 2.2,  mu: 0.9,  skid: 0.9,  a0: 6.0, ac: 2.0,  lie: 0.6,  spinLie: 0.6, soak: 0.72 },
   water:   { label: 'Water',    color: [52, 130, 200],  cor: 0,    crater: 0,    mu: 1,    skid: 1,    a0: 99,  ac: 0,    lie: 0,    spinLie: 0 },
   ob:      { label: 'Out of bounds', color: [52, 114, 42], cor: 0.75, crater: 1.3, mu: 0.55, skid: 0.6, a0: 1.2, ac: 0.9,  lie: 1.0, spinLie: 1.0 },
 };
@@ -1461,6 +1462,10 @@ function landOnTurf(ball, s, nx, ny, nz) {
     ex = nx * cc - tx * sc; ey = ny * cc - ty * sc; ez = nz * cc - tz * sc;
   }
   impact(v, w, ex, ey, ez, Math.min(0.85, s.cor * turfE(-(v.x * ex + v.y * ey + v.z * ez))), s.mu);
+  if (s.soak) {                              // ploughing through sand: it doesn't skip up the dent and out
+    const k = 1 - s.soak;
+    v.x *= k; v.y *= k; v.z *= k; w.x *= k; w.y *= k; w.z *= k;
+  }
 }
 
 // ---- trees, shaped like the drawn ones ------------------------------------------------------

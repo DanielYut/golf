@@ -36,7 +36,17 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 40
 addEventListener('keydown', (e) => {
   if (e.target?.tagName === 'INPUT') return;
   if (e.key === 'l' || e.key === 'L') switchLang();   // L: 中文 / English
+  else if (e.key === 'Escape' && !$('dlg')?.classList.contains('on')) {
+    e.stopImmediatePropagation();                     // (the dialog it opens would take this same Esc as "cancel")
+    askEndMatch();
+  }
 });
+/** Esc on the big screen: end the match (after a yes) and take everyone back to the lobby. */
+async function askEndMatch() {
+  if (WATCH || G.phase === 'lobby' || !G.roster.length) return;
+  if (!await Dialog.ask(tl('End this match? Everyone goes back to the lobby.'), { ok: 'End match', danger: true })) return;
+  if (G.phase !== 'lobby') backToLobby('Match ended', 'Back in the lobby');
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -2393,8 +2403,8 @@ function updateRain(dt) {
 
 // Chaos: lightning. The sky flashes now and then (each screen its own) with thunder after it; a strike on
 // the player whose turn it is (mirrored to viewer screens) costs a stroke.
-const STRIKE_P = 0.1, BOLT_N = 22;
-const bolt = { line: null, until: 0, flash: 0, next: 0 };
+const STRIKE_P = 0.22, BOLT_N = 22;   // strike chance with the club as high as it goes (it falls with the square of the height)
+const bolt = { line: null, until: 0, flash: 0, next: 0, shake: 0 };
 function buildBolt() {
   if (bolt.line) { scene.remove(bolt.line); bolt.line.geometry.dispose(); bolt.line.material.dispose(); bolt.line = null; }
   bolt.flash = 0; lightLevels();
@@ -2484,16 +2494,24 @@ const wx = {
     bolt.flash = 1;
     noise(0.3, 2400, 0.7, 'highpass'); thunder(0.05);
   },
+  /** A player hit: the whole screen flashes white, the camera jolts, a big +1 over them. */
+  struck(x, z) {
+    const el = $('boltFlash');
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    bolt.shake = 0.7;
+    worldTag({ x, y: heightAt(G.hole, x, z) + 2.5, z }, '+1', { color: '#ff5a4a', size: 72, dur: 2.8, rise: 5 });
+    noise(0.12, 5000, 0.5, 'highpass', 0.02);
+  },
 };
 
 // =====================================================================  weather
 // Picked in the lobby by the host; "random" rolls each hole (fair: everyone plays the hole in the same weather).
 const WEATHERS = {
-  sunny: { icon: '☀️', label: 'Sunny', sub: 'Clear skies, the usual breeze' },
-  rain:  { icon: '🌧️', label: 'Rain', sub: 'Wet turf: less bounce and roll, slower greens' },
-  fog:   { icon: '🌫️', label: 'Fog', sub: 'No aim line, and you can barely see the flag' },
-  gale:  { icon: '💨', label: 'Gale', sub: 'Strong wind that shifts between shots' },
-  chaos: { icon: '⛈️', label: 'Chaos', sub: 'Gale, rain and lightning: a strike costs a stroke' },
+  sunny: { label: 'Sunny', sub: 'Clear skies, the usual breeze' },
+  rain:  { label: 'Rain', sub: 'Wet turf: less bounce and roll, slower greens' },
+  fog:   { label: 'Fog', sub: 'No aim line, and you can barely see the flag' },
+  gale:  { label: 'Gale', sub: 'Strong wind that shifts between shots' },
+  chaos: { label: 'Chaos', sub: 'Gale, rain and lightning: the higher you raise the club, the likelier a strike (+1 stroke)' },
 };
 const wetWeather = () => G.weather === 'rain' || G.weather === 'chaos';
 
@@ -2507,12 +2525,12 @@ const BALLS = {
   standard: { label: 'Standard ball', sub: 'No tricks, no surprises', look: ['#f4f4f2', 'dimples'] },
   rocket:   { label: 'Rocket ball', sub: '+6% distance, but a miss curves 1.4 times as much', mods: { dist: 0.06, curve: 1.4 }, look: ['#ff6a3d', 'flames'] },
   gyro:     { label: 'Gyro ball', sub: 'Curves half as much, -4% distance', mods: { dist: -0.04, curve: 0.5 }, look: ['#3d8bff', 'ring'] },
-  storm:    { label: 'Storm ball', sub: 'Bet on gale or chaos: wind -60%, +8% distance, 30% less curve. Wrong bet: -5% distance',
+  storm:    { label: 'Storm ball', sub: 'Gale or chaos: wind -60%, +8% distance. Otherwise -5% distance',
               bet: () => G.weather === 'gale' || G.weather === 'chaos', win: { wind: 0.4, dist: 0.08, curve: 0.7 }, lose: { dist: -0.05 },
-              betOn: 'Bets on: gale, chaos', look: ['#7a6cc4', 'swirl'] },
-  jungle:   { label: 'Jungle ball', sub: 'Bet on rain or chaos: wet turf doesn\'t slow it, +5% distance. Wrong bet: -15% roll, -3% distance',
-              bet: () => G.weather === 'rain' || G.weather === 'chaos', win: { wet: 0, dist: 0.05 }, lose: { drag: 1.18, dist: -0.03 },
-              betOn: 'Bets on: rain, chaos', look: ['#3fae5a', 'drops'] },
+              betOn: 'Weather bonus: gale, chaos', look: ['#7a6cc4', 'swirl'] },
+  jungle:   { label: 'Jungle ball', sub: 'Rain or chaos: ignores wet turf, +5% distance. Otherwise -15% roll',
+              bet: () => G.weather === 'rain' || G.weather === 'chaos', win: { wet: 0, dist: 0.05 }, lose: { drag: 1.18 },
+              betOn: 'Weather bonus: rain, chaos', look: ['#3fae5a', 'drops'] },
 };
 /** What the ball of roster entry r does on this hole: { speed, curve, wind, wet, drag }. */
 function ballMods(r) {
@@ -2534,7 +2552,7 @@ const BALL_STATS = {
   rocket:   { dist: [4.5], ctrl: [1.5], wind: [3], wet: [3] },
   gyro:     { dist: [2], ctrl: [5], wind: [3], wet: [3] },
   storm:    { dist: [2, 4.5], ctrl: [3, 4], wind: [3, 5], wet: [3] },
-  jungle:   { dist: [2.5, 4], ctrl: [3], wind: [3], wet: [2, 5] },
+  jungle:   { dist: [3, 4], ctrl: [3], wind: [3], wet: [2, 5] },
 };
 const STAT_NAMES = { dist: 'Distance', ctrl: 'Control', wind: 'Wind resist', wet: 'Wet turf' };
 /** A ball's picture for the line-up (drawn once per kind): its colour, its pattern, a shine. */
@@ -2612,26 +2630,29 @@ const ballChoices = (id) => Object.entries(BALLS).map(([value, b], i) =>
 const windyWeather = () => G.weather === 'gale' || G.weather === 'chaos';
 // How likely each weather is on a random roll, by the hole's theme (%); chaos is always 5%.
 const WEATHER_ODDS = {
-  meadow:  { sunny: 50, rain: 20, fog: 15, gale: 10, chaos: 5 },
-  desert:  { sunny: 65, rain: 5,  fog: 5,  gale: 20, chaos: 5 },
-  autumn:  { sunny: 40, rain: 25, fog: 20, gale: 10, chaos: 5 },
-  alpine:  { sunny: 35, rain: 15, fog: 30, gale: 15, chaos: 5 },
-  links:   { sunny: 25, rain: 20, fog: 15, gale: 35, chaos: 5 },
-  winter:  { sunny: 40, rain: 10, fog: 30, gale: 15, chaos: 5 },
-  volcano: { sunny: 30, rain: 15, fog: 25, gale: 25, chaos: 5 },
-  sakura:  { sunny: 45, rain: 30, fog: 15, gale: 5,  chaos: 5 },
-  candy:   { sunny: 60, rain: 20, fog: 10, gale: 5,  chaos: 5 },
-  maya:    { sunny: 35, rain: 35, fog: 20, gale: 5,  chaos: 5 },
+  // each theme has a weather of its own: sunny meadows and candy, rainy maples, cherry trees and jungle,
+  // fog in the mountains, the snow and the ash, wind over the desert and the coast
+  meadow:  { sunny: 40, rain: 25, fog: 15, gale: 15, chaos: 5 },
+  desert:  { sunny: 35, rain: 10, fog: 10, gale: 40, chaos: 5 },
+  autumn:  { sunny: 20, rain: 40, fog: 20, gale: 15, chaos: 5 },
+  alpine:  { sunny: 20, rain: 15, fog: 40, gale: 20, chaos: 5 },
+  links:   { sunny: 15, rain: 20, fog: 15, gale: 45, chaos: 5 },
+  winter:  { sunny: 20, rain: 10, fog: 35, gale: 30, chaos: 5 },
+  volcano: { sunny: 15, rain: 15, fog: 40, gale: 25, chaos: 5 },
+  sakura:  { sunny: 30, rain: 35, fog: 20, gale: 10, chaos: 5 },
+  candy:   { sunny: 45, rain: 25, fog: 10, gale: 15, chaos: 5 },
+  maya:    { sunny: 15, rain: 45, fog: 25, gale: 10, chaos: 5 },
 };
 const oddsOf = (h) => WEATHER_ODDS[h.theme || 'meadow'] || WEATHER_ODDS.meadow;
 /** The odds line for the course picked in the lobby ('' for the mixed ones: their holes differ). */
 function oddsText() {
   const C = COURSES[G.courseIdx];
   if (!C.holes || C.holes.length > 4) return '';
-  return Object.entries(oddsOf(HOLES[C.holes[0]])).map(([w, p]) => `${WEATHERS[w].icon}${p}%`).join(' ');
+  return Object.entries(oddsOf(HOLES[C.holes[0]])).sort((a, b) => b[1] - a[1])            // the course's own weather first
+    .map(([w, p]) => `${tl(WEATHERS[w].label)} ${p}%`).join(' · ');
 }
-const WEATHER_PICKS = { random: { icon: '🎲', label: 'Random weather', sub: 'Each hole brings its own weather' }, ...WEATHERS };
-const wLabel = (w) => `${w.icon} ${w.label}`;
+const WEATHER_PICKS = { random: { label: 'Random weather', sub: 'Each hole brings its own weather' }, ...WEATHERS };
+const wLabel = (w) => w.label;
 function weatherBanner() {
   const w = WEATHERS[G.weather];
   if (w) banner(wLabel(w), w.sub, 2600);
@@ -3139,18 +3160,21 @@ function checkEmpty() {
   if (!G.roster.length) return backToLobby();
   if (hostId() == null && !G.emptyT) G.emptyT = setTimeout(() => { G.emptyT = null; if (hostId() == null) backToLobby(); }, 180000);
 }
-function backToLobby() {
+function backToLobby(title = 'Everyone left the game', sub = 'Back in the lobby') {
   clearTimeout(G.timer); clearTimeout(G.awayTimer); clearTimeout(G.emptyT); G.emptyT = null;
   stopDrama();
   clearRoster();
   G.cur = null; G.liveSw = null; G.padHeld = G.aimHeld = false;
   aimLine.visible = aimRing.visible = false;
   setPhase('lobby');
+  if (G.weather !== 'sunny') {                 // the lobby is always fair weather (and quiet)
+    G.weather = 'sunny'; setWet(0); applyTheme(G.hole); buildWindFx(G.hole);
+  }
   $('hud').classList.remove('on'); $('scorecard').classList.remove('on'); $('lobby').classList.add('on');
   slideCourseIn();
   previewCourse();
   refreshLobby(); refreshRoster();
-  banner('Everyone left the game', 'Back in the lobby', 2500);
+  banner(title, sub, 2500);
   broadcastState();
   reloadIfStale();
 }
@@ -3181,9 +3205,8 @@ function stateFor(id) {
         hostAction: host ? { type: 'next', label: 'Next Hole ▶' } : null };
     case 'final': {
       const s = scores();
-      return { phase: 'final', title: s.length ? `🏆 ${s[0].name} wins!` : 'Game over', text: 'Final standings', scores: s,
-        choices: host ? [...ballChoices(id), ...weatherChoices(), ...courseChoices()] : ballChoices(id),
-        hostAction: host ? { type: 'again', label: `Play ${COURSES[G.courseIdx].name} ▶` } : null };
+      return { phase: 'final', title: s.length ? `🏆 ${s[0].name} wins!` : 'Game over', text: 'Final standings · back to the lobby soon', scores: s,
+        hostAction: host ? { type: 'lobby', label: 'Back to the lobby ▶' } : null };
     }
     case 'waiting': {
       const away = G.roster.filter(r => !r.holed && !r.skipHole).map(r => r.name).join(', ');
@@ -3244,7 +3267,7 @@ function handleInput(id, m) {
     for (const r of G.roster) if (!r.holed && !connected(r.id)) r.skipHole = true;
     return nextTurn();
   }
-  if (m.type === 'again' && G.phase === 'final' && isHost) return startGame();
+  if ((m.type === 'lobby' || m.type === 'again') && G.phase === 'final' && isHost) return endMatch();
   if (m.type === 'music' && isHost) return musicCommand(String(m.action || ''));
   if (!G.cur || G.cur.id !== id) return;
   G.inputAt = performance.now();             // the player is doing something: full frame rate (see frame())
@@ -3272,7 +3295,8 @@ function handleInput(id, m) {
         const na = Math.max(-2.7, Math.min(0.6, a)), ds = m.s && gf.liveS ? (m.s - gf.liveS) / 1000 : 0;
         // club angular speed from the phone's own timestamps (immune to network jitter), lightly smoothed
         gf.liveV = ds > 0.004 && ds < 0.1 && gf.live != null ? (gf.liveV || 0) * 0.4 + (na - gf.live) / ds * 0.6 : 0;
-        gf.liveS = m.s || 0; gf.live = na; gf.liveT = performance.now(); gf.queue = []; gf.seg = null; liveWhoosh(a, putter); }
+        gf.liveS = m.s || 0; gf.live = na; gf.liveT = performance.now(); gf.queue = []; gf.seg = null; liveWhoosh(a, putter);
+        G.raise = Math.max(G.raise || 0, -na); }
       if (Number.isFinite(+m.f)) G.face = { f: +m.f, l: !!m.l, t: performance.now() };
     } else if (m.type === 'swing_start') {
       G.liveSw = null;
@@ -3399,12 +3423,8 @@ function nextTurn() {
   updateAimGuide();
   refreshHud(); refreshRoster();
   sfx.turn();
-  if (G.weather === 'chaos' && cur.strokes < MAX_STROKES - 1 && Math.random() < STRIKE_P) {
-    cur.strokes++;                             // struck as the turn begins: no swinging quickly out of it
-    wx.strike(cur.pos.x, cur.pos.z);
-    refreshHud(); refreshRoster();
-    banner(`⚡ ${cur.name} was struck by lightning!`, '+1 penalty stroke', 2600, '#ffe066');
-  } else banner(`${cur.name}'s turn`, `Stroke ${cur.strokes + 1}`, 1600, cur.color);
+  G.raise = 0;                                 // how high this player has had the club (lightning likes it high)
+  banner(`${cur.name}'s turn`, `Stroke ${cur.strokes + 1}`, 1600, cur.color);
   if (!connected(cur.id)) waitForAway(cur);
   broadcastState();
 }
@@ -3418,6 +3438,22 @@ function takeShot(power, curve, lefty = false) {
   }
   toViewers({ type: 'vshot', power, curve, lefty });
   swingShot(power, curve, lefty);
+  lightningCheck(power);
+}
+/** Chaos: the higher the club went up this turn, the likelier lightning finds it (+1 stroke). A canned
+ *  backswing (no live pose from the phone) counts as high as the power it hit with. */
+function lightningCheck(power) {
+  const r = G.cur;
+  if (G.weather !== 'chaos' || !r || r.strokes >= MAX_STROKES - 1) return;
+  const raise = Math.max(G.raise || 0, CLUBS[G.clubIdx].putter ? 0 : Math.min(1, power) * 1.6);
+  const h = Math.max(0, Math.min(1, (raise - 0.5) / 2));     // 0.5 rad and below: safe .. 2.5 rad: as high as it gets
+  if (Math.random() >= STRIKE_P * h * h) return;
+  r.strokes++;
+  wx.strike(r.pos.x, r.pos.z);
+  wx.struck(r.pos.x, r.pos.z);
+  banner(`${r.name} was struck by lightning!`, '+1 penalty stroke', 3200, '#ffe066');
+  toPlayer(r.id, { type: 'struck' });
+  refreshHud(); refreshRoster(); broadcastState();
 }
 
 function swingShot(power, curve, lefty) {
@@ -3617,11 +3653,18 @@ function advanceHole() {
   startHole();
 }
 
+const FINAL_HOLD = 15000;   // the final standings stay up this long, then everyone is back in the lobby
 function finishGame() {
   setPhase('final');
   showScorecard(true);
   sfx.cheer();
   broadcastState();
+  clearTimeout(G.timer);
+  G.timer = setTimeout(endMatch, FINAL_HOLD);
+}
+/** After a match: back to the lobby, same players, to pick balls, weather and course for the next one. */
+function endMatch() {
+  if (G.phase === 'final') backToLobby('Match over', 'Pick your ball and play again');
 }
 
 // =====================================================================  UI
@@ -3722,7 +3765,7 @@ function refreshLobby() {
     cl.innerHTML = '';
     const b = document.createElement('b'), s = document.createElement('span'), w = document.createElement('span');
     b.textContent = tl(C.name); s.textContent = tl(C.desc);
-    w.textContent = tl(wLabel(WEATHER_PICKS[G.weatherPick])) + (G.weatherPick === 'random' && oddsText() ? `  ${oddsText()}` : '');
+    w.textContent = G.weatherPick === 'random' ? oddsText() : tl(wLabel(WEATHER_PICKS[G.weatherPick]));   // random: just the odds
     cl.append(b, s, w);
     if (fresh) slideCourseIn();
   }
@@ -4197,6 +4240,11 @@ function updateCamera(dt) {
   camLook.lerp(tLook, Math.min(1, a * 1.5));
   camera.position.copy(camPos);
   camera.lookAt(camLook);
+  if (bolt.shake > 0) {                        // the jolt of a strike, dying away
+    bolt.shake = Math.max(0, bolt.shake - dt);
+    const s = bolt.shake * 0.5;
+    camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s;
+  }
 
   // Keep the shadow map centred where we look, sized to what the camera can see (the lobby's wide orbit
   // needs a much bigger box than a turn), and moved only in whole shadow-map texels so edges don't shimmer.
@@ -4331,7 +4379,7 @@ function frame(now) {
     }
     const bob = Math.sin(now / 300 + r.id) * 0.15;
     r.marker.position.set(r.pos.x, gy + 2.2 + bob, r.pos.z);
-    r.marker.visible = !!r.markerOn && !G.padHeld;          // hidden while the swing pad is held
+    r.marker.visible = !!r.markerOn && !G.padHeld && !G.aimHeld;   // hidden while the swing pad or an aim control is held
     r.marker.rotation.y += dt * 2;
   }
   if (flagGroup) flagGroup.children[1].rotation.y = Math.sin(now / 250) * 0.15 * Math.min(1, G.wind.speed / 3);

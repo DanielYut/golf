@@ -37,22 +37,23 @@
   #windArrow { font-size: 44px; line-height: 50px; display: inline-block; transition: transform .3s; }
   #windTxt { font-size: 16px; font-weight: 700; }
   /* the lobby line-up: each player's ball, like a starting grid */
-  #lineup { position: absolute; left: 440px; right: 40px; bottom: 28px; display: flex; gap: 14px; justify-content: flex-end; flex-wrap: wrap; pointer-events: none; }
-  #lineup .lu { box-sizing: border-box; width: 178px; padding: 12px 14px 10px; border-radius: 16px; border-top: 5px solid; background: rgba(12, 22, 18, .62);
+  #lineup { position: absolute; left: 420px; right: 40px; bottom: 28px; display: flex; gap: 12px; align-items: flex-end;
+    font-size: clamp(15px, 1.05vw, 21px);   /* every size below is in em: the cards grow with the screen */ justify-content: flex-end; flex-wrap: wrap; pointer-events: none; }
+  #lineup .lu { box-sizing: border-box; width: 12.5em; padding: .8em .9em .7em; border-radius: 1em; border-top: .3em solid; background: rgba(12, 22, 18, .62);
     backdrop-filter: blur(6px); color: #fff; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
   #lineup .lu.pop { animation: luPop .45s cubic-bezier(.2, 1.6, .4, 1); }
   @keyframes luPop { from { transform: scale(.86) translateY(8px); } to { transform: none; } }
-  #lineup img { width: 64px; height: 64px; display: block; margin: 0 auto 6px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); }
+  #lineup img { width: 4.8em; height: 4.8em; display: block; margin: 0 auto .4em; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); }
   #lineup .lu.pop img { animation: luSpin .6s ease-out; }
   @keyframes luSpin { from { transform: rotate(-200deg) scale(.6); } to { transform: none; } }
-  #lineup b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #lineup .bn { font-size: 14px; font-weight: 700; opacity: .9; margin: 2px 0 8px; }
-  #lineup .st { display: flex; align-items: center; gap: 6px; font-size: 11px; margin-top: 4px; text-align: left; }
-  #lineup .st span { width: 52px; flex: none; opacity: .8; white-space: nowrap; }
-  #lineup .st i { flex: 1; height: 7px; border-radius: 4px; background: rgba(255,255,255,.14); display: flex; overflow: hidden; }
+  #lineup b { display: block; font-size: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #lineup .bn { font-size: 1.05em; font-weight: 700; opacity: .9; margin: .1em 0 .6em; }
+  #lineup .st { display: flex; align-items: center; gap: .5em; font-size: .85em; margin-top: .35em; text-align: left; }
+  #lineup .st span { width: 3.6em; flex: none; opacity: .8; white-space: nowrap; }
+  #lineup .st i { flex: 1; height: .65em; border-radius: .33em; background: rgba(255,255,255,.14); display: flex; overflow: hidden; }
   #lineup .st u { background: #9ff0b4; }
   #lineup .st s { background: repeating-linear-gradient(-45deg, #ffd84d 0 3px, rgba(255,216,77,.35) 3px 6px); }
-  #lineup .bet { font-size: 11px; margin-top: 7px; color: #ffd84d; }
+  #lineup .bet { font-size: .85em; margin-top: .6em; color: #ffd84d; }
   #weatherTxt { font-size: 14px; font-weight: 700; margin-top: 4px; opacity: .9; white-space: nowrap; }
   #clubBox { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 22px; font-weight: 800; white-space: nowrap; }
   #clubBox small { display: block; font-size: 14px; font-weight: 500; opacity: .85; }
@@ -81,6 +82,9 @@
             text-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 24px rgba(0,0,0,.35);
             opacity: 0; transform: scale(.7); transition: opacity .25s, transform .35s cubic-bezier(.2,1.6,.4,1); }
   #banner.on { opacity: 1; transform: scale(1); }
+  #boltFlash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; }
+  #boltFlash.on { animation: boltFlash .9s ease-out; }
+  @keyframes boltFlash { 0% { opacity: .95; } 12% { opacity: .2; } 22% { opacity: .85; } 100% { opacity: 0; } }
   #banner small { display: block; font-size: 28px; font-weight: 700; margin-top: 6px; }
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
   .overlay.on { display: flex; }
@@ -228,6 +232,7 @@
   </div>
 
   <div id="banner"></div>
+  <div id="boltFlash"></div>
 
   <div id="music" class="panel">
     <img id="mArt" alt="">

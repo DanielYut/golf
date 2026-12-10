@@ -60,6 +60,11 @@
         showInfo('Opened elsewhere', 'This controller was opened in another tab. Reload this page to use it here.');
       } else if (m.type === 'full') {
         showInfo('Game is full', t('Only {n} players can play at once.', { n: m.max }));
+      } else if (m.type === 'struck') {                    // lightning hit you: impossible to miss
+        buzz([300, 80, 300, 80, 700]);
+        $('struckT').textContent = t('You were struck by lightning!'); $('struckS').textContent = t('+1 penalty stroke');
+        const el = $('struck'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+        clearTimeout(struckT); struckT = setTimeout(() => el.classList.remove('on'), 2700);
       } else if (m.type === 'state') {
         state = m; render(); reloadIfStale();
       } else if (m.type === 'music') {
@@ -256,6 +261,7 @@
 
   let pick = null;   // the choice tapped last, until the display confirms it
   const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+  let struckT = 0;
   let buzzedTurn = 0;
   function render() {
     const s = state;
@@ -359,7 +365,7 @@
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   }
   // while any aim control is held, the display fades your golfer so the aim line is easy to see
-  for (const id of ['aimL', 'aimR', 'aimTurn']) {
+  for (const id of ['aimL', 'aimR']) {
     const el = $(id);
     el.addEventListener('pointerdown', () => send({ type: 'aiming', on: true }));
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => send({ type: 'aiming', on: false }));
@@ -386,11 +392,13 @@
     $('modeMotion').classList.toggle('sel', mode === 'motion');
     $('modeTouch').classList.toggle('sel', mode === 'touch');
     const putter = state?.club?.putter;
+    $('aimRow').classList.toggle('off', mode === 'motion');   // ◀ ▶ for touch; motion aims by turning
     if (mode === 'motion') {
       $('padLabel').textContent = t('HOLD & SWING');
       $('padHint').textContent = t(putter
         ? 'Hold the pad, draw the phone back gently, then stroke through.'
-        : 'Hold the pad with your thumb, grip the phone like a club, swing back and through.');
+        : 'Hold the pad with your thumb, grip the phone like a club, swing back and through.')
+        + ' ' + t('To aim: hold the pad at address and turn on the spot; pause, then swing.');
     } else {
       $('padLabel').textContent = t('DRAG DOWN');
       $('padHint').textContent = t('Drag down to set power, then let go to swing. Drift sideways to hook/slice.');
@@ -484,7 +492,7 @@
    *    move: under 1.5 m/s is a flick, from an easy swing's 4 m/s up it's a swing.
    */
   function powerCap(putter) {
-    let cap = putter ? 0.2 + 0.95 * smooth(6, 30, swing.maxBack) : 0.25 + 0.9 * smooth(20, 95, swing.maxBack), why = 'short backswing';
+    let cap = putter ? 0.2 + 0.95 * smooth(4, 26, swing.maxBack) : 0.25 + 0.9 * smooth(20, 95, swing.maxBack), why = 'short backswing';
     if (swing.down) {
       const capLift = putter ? 0.2 + 0.95 * smooth(2, 18, swing.maxLift) : 0.25 + 0.9 * smooth(15, 80, swing.maxLift);
       if (capLift < cap) { cap = capLift; why = 'lift the club higher (swing up and down, not sideways)'; }
@@ -501,6 +509,9 @@
   /** A hard swing anywhere from 100% to 200% of full speed is a clean full shot; only well past that does it
    *  turn into an over-swing (more distance, less control). */
   const plateau = (r) => r <= 1 ? r : r <= 2 ? 1 : Math.min(1.15, 1 + (r - 2) * 0.15);
+  /** A putting stroke is gentle: the low end is stretched so a soft tap still rolls the ball a metre or two
+   *  (30°/s: 17%, about 1.5 m) while a full stroke stays where it was. */
+  const strokePower = (r, putter) => putter && r > 0 && r < 1 ? r ** 0.75 : plateau(r);
   const handSpeed = () => swing.handOk && swing.amax > 3 ? swing.vmax : null;
 
   /** Rotation angle (deg) of q about unit axis n (swing–twist decomposition). */
@@ -569,6 +580,7 @@
   const release = (e) => {
     if (!swing.armed) return;
     swing.armed = false;
+    aimEnd();
     send({ type: 'pad', held: false });
     pad.classList.remove('held');
     if (swing.fired) return;
@@ -586,16 +598,22 @@
   pad.addEventListener('pointerup', release);
   pad.addEventListener('pointercancel', release);
 
-  // ---- turn the phone to aim (hold the compass button)
-  let aimTurning = false, aimAcc = 0, aimSentT = 0;
-  const aimBtn = $('aimTurn');
-  aimBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (!motionAvailable) { $('lastShot').textContent = t('Motion sensors unavailable – use the ◀ ▶ buttons'); return; }
-    try { aimBtn.setPointerCapture(e.pointerId); } catch {}
-    aimTurning = true; aimAcc = 0; aimBtn.classList.add('held');
-  });
-  for (const ev of ['pointerup', 'pointercancel']) aimBtn.addEventListener(ev, () => { aimTurning = false; aimBtn.classList.remove('held'); });
+  // ---- motion mode: aim by turning on the spot, at address with the pad held (as for the swing).
+  // A turn about the vertical with little else - the phone points at the ground, so it is a twist - is
+  // aiming; the swing is the club going back about a level axis. Stand still a moment and swing.
+  const AIM_GAIN = 0.6;                       // aim degrees per degree turned
+  let aimAcc = 0, aimSentT = 0;
+  function aimBy(yawRate, dt, now) {          // yawRate: deg/s about the vertical, + = anticlockwise from above (left)
+    aimAcc += yawRate * dt;
+    if (now - aimSentT > 50 && Math.abs(aimAcc) > 0.05) {
+      send({ type: 'aim', delta: Math.max(-5, Math.min(5, -aimAcc * AIM_GAIN)) });
+      aimAcc = 0; aimSentT = now;
+    }
+  }
+  function aimEnd() {
+    if (!swing.aiming) return;
+    swing.aiming = false; send({ type: 'aiming', on: false });
+  }
 
   // Motion. The club angle is the gyro summed about one axis held in the phone - the way the phone
   // turned at the start of the backswing, so it suits however the phone sits in the hands - stepped by
@@ -615,16 +633,6 @@
     const w = [rr.beta || 0, rr.gamma || 0, rr.alpha || 0]; // deg/s about phone x, y, z
     const inc = e.accelerationIncludingGravity?.x != null ? e.accelerationIncludingGravity : null;
     if (inc) lastInc = [inc.x, inc.y, inc.z];
-
-    if (aimTurning && state?.phase === 'turn') {
-      // rotation about the world vertical (counter-clockwise from above = positive = turn left)
-      const yawRate = haveUp() ? w[0] * up[0] + w[1] * up[1] + w[2] * up[2] : w[2];
-      aimAcc += yawRate * dt;
-      if (now - aimSentT > 50 && Math.abs(aimAcc) > 0.05) {
-        send({ type: 'aim', delta: Math.max(-5, Math.min(5, -aimAcc * 0.5)) });
-        aimAcc = 0; aimSentT = now;
-      }
-    }
 
     if (mode !== 'motion' || !swing.armed || swing.fired) return;
 
@@ -647,9 +655,28 @@
     }
     swing.aw = aw;
 
-    const minBack = putter ? 6 : 25;
+    const minBack = putter ? 3 : 25;
+    if (!swing.started && haveUp() && state?.phase === 'turn') {
+      const yaw = w[0] * up[0] + w[1] * up[1] + w[2] * up[2];
+      const hor = Math.hypot(w[0] - yaw * up[0], w[1] - yaw * up[1], w[2] - yaw * up[2]);
+      if (!swing.aiming && Math.abs(yaw) > 15 && hor < 0.45 * Math.abs(yaw) && Math.hypot(...swing.ang) < 8) {
+        swing.aiming = true; swing.still = 0; aimAcc = 0; send({ type: 'aiming', on: true });
+      }
+      if (swing.aiming) {
+        if (hor > 40 && hor > 1.5 * Math.abs(yaw)) aimEnd();          // went straight into a swing: let it count
+        else {
+          aimBy(yaw, dt, now);
+          swing.still = mag < 8 ? swing.still + dt : 0;
+          if (swing.still > 0.3) aimEnd();                            // settled: the next move is the swing
+          swing.ang = [0, 0, 0]; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; swing.v = [0, 0, 0];   // still at address
+          if (inc) swing.g0 = lastInc;
+          sendPose(0);
+          return;
+        }
+      }
+    }
     if (!swing.started) {
-      if (mag < (putter ? 5 : 12)) {                     // still at address: re-zero (a short putt's backswing is slow)
+      if (mag < (putter ? 3 : 12)) {                     // still at address: re-zero (a short putt's backswing is slow)
         swing.ang = [0, 0, 0]; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; swing.v = [0, 0, 0];
         if (inc) swing.g0 = lastInc;
         if (haveUp()) swing.down = up.map(v => -v);
@@ -687,7 +714,7 @@
       swing.maxLift = Math.max(swing.maxLift, elev + 90);
     }
     sendPose(Math.max(-2.6, -cur * Math.PI / 180), false, faceAngle());
-    if (rate > 0) setPower(plateau(rate / full));
+    if (rate > 0) setPower(strokePower(rate / full, putter));
     // impact: the club is back at the ball, or will be before the next sensor reading arrives (half a tick ahead)
     if (swing.maxBack >= minBack && cur - rate * dt * 0.5 <= swing.maxBack * 0.04 && rate > 0) {
       // Face and speed as the club meets the ball: this reading can come up to a sensor tick early (or
@@ -699,7 +726,7 @@
       const atBall = rate + gain * Math.max(-1, Math.min(1, ahead / dt));
       const curve = Math.abs(face) < (putter ? 1.5 : 2.5) ? 0 : face / 14;
       const { cap, why } = powerCap(putter);
-      const raw = plateau(atBall / full), hands = putter ? null : handSpeed();
+      const raw = strokePower(atBall / full, putter), hands = putter ? null : handSpeed();
       fire(Math.min(raw, cap), curve, face);
       $('lastShot').textContent += t(' · face {o} {d}°', { o: t((face > 0) !== lefty ? 'open' : 'closed'), d: Math.abs(face).toFixed(0) });
       if (hands != null) $('lastShot').textContent += t(' · hands {v} m/s', { v: hands.toFixed(1) });

@@ -176,7 +176,38 @@ async def test_names():
         check(shots == 3, f"the game stalled after {shots} shots")
         slots = await host.text("slots")
         check(all(n in slots for n in names), f"screen roster: {slots!r}")
+        # Esc on the big screen ends the match: it asks first, Enter confirms
+        key = "dispatchEvent(new KeyboardEvent('keydown', { key: '%s', bubbles: true }))"
+        await host.ev(key % "Escape")
+        check(await host.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "Esc didn't ask to end the match")
+        await host.ev(key % "Enter")
+        check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "the match didn't end")
+        check(await phones[0].wait("document.getElementById('hostBtn').textContent.includes('開始')", 10), "the host's phone isn't in the lobby")
         no_errors(host, *phones)
+
+
+@test
+async def test_match():
+    """A whole match (Quick 3) ends back in the lobby, same players and balls, ready for the next one."""
+    async with Env() as env:
+        host, phone = await env.tab(), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "")
+        for kind, text in (("course", "快速 3 洞"), ("ball", "陀螺球")):
+            sel = f"[...document.querySelectorAll('#choiceBox button[data-type={kind}]')].find(b => b.textContent.includes('{text}'))"
+            check(await phone.wait(f"!!({sel})", 10), f"no {text} on the phone")
+            await phone.ev(f"({sel}).click()")
+            await asyncio.sleep(0.5)
+        await phone.click("hostBtn")
+        final = "document.getElementById('hostBtn').textContent.includes('回到大廳')"
+        shots = await play_until(env, [phone], lambda: phone.ev(final), max_turns=30, timeout=25)
+        check(await phone.wait(final, 30), f"no final standings after {shots} shots")
+        await phone.click("hostBtn")
+        check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "the big screen didn't go back to the lobby")
+        check(await phone.wait("document.getElementById('hostBtn').textContent.includes('開始')", 10), "the phone didn't get the lobby")
+        check(await host.wait("document.getElementById('lineup').textContent.includes('陀螺球')", 5), "the ball pick was lost")
+        print(f"      match of {shots} shots, back in the lobby")
+        no_errors(host, phone)
 
 
 @test
@@ -188,15 +219,17 @@ async def test_weather():
             host, phone = await env.tab(), await env.tab("phone")
             room = await env.open_room(host)
             await env.join(phone, room, "")
-            btn = f"[...document.querySelectorAll('#choiceBox button[data-type=weather]')].find(b => b.textContent.includes('{name}'))"
+            btn = f"[...document.querySelectorAll('#choiceBox button[data-type=weather]')].find(b => b.firstChild.textContent.includes('{name}'))"
             check(await phone.wait(f"!!({btn})", 10), f"no {name} choice on the host's phone")
             await phone.ev(f"({btn}).click()")
             check(await host.wait(f"document.getElementById('lobbyCourse').textContent.includes('{name}')", 10), f"lobby doesn't show {name}")
             check(await phone.ev("document.querySelectorAll('#choiceBox button.sel[data-type=course]').length") == 1, "picking the weather dropped the course pick")
             await phone.click("hostBtn")
             check(await host.wait(f"document.getElementById('weatherTxt').textContent.includes('{name}')", 15), f"HUD doesn't show {name}")
-            if pick == "chaos":   # make the next turn's lightning certain
+            if pick == "chaos":   # make lightning on a full swing certain; note the phone's alert when it comes
                 await host.ev("Math.random = () => 0.05")
+                await phone.ev("new MutationObserver(() => { if (document.getElementById('struck').classList.contains('on')) window.__struck = 1; })"
+                               ".observe(document.getElementById('struck'), { attributes: true })")
             shots = await play_until(env, [phone], lambda: asyncio.sleep(0, False), max_turns=2)
             check(shots == 2, f"{name}: the game stalled after {shots} shots")
             wind = await host.text("windTxt")
@@ -206,6 +239,7 @@ async def test_weather():
                 card = await host.text("roster")
                 total = re.search(r"— (\d+)", card)
                 check(total and int(total.group(1)) > shots, f"no lightning penalty after {shots} shots: {card!r}")
+                check(await phone.ev("window.__struck === 1"), "the struck player's phone showed no alert")
                 print(f"      lightning: {card!r}")
             print(f"      {name}: wind {wind}")
             no_errors(host, phone)
@@ -480,6 +514,48 @@ async def motion_swing(phone, js, putter=False):
     return txt
 
 
+AIM_TURN = r"""
+(async () => {
+  // At address (the phone upright as the grip) with the pad held, turn on the spot 24° to the left, stand still.
+  const tick = () => new Promise(r => setTimeout(r, 16));
+  const motion = (g) => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { interval: 16, rotationRate: { alpha: 0, beta: 0, gamma: g } }));
+  const orient = () => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 90, gamma: 0 }));
+  const pad = document.getElementById('pad'), r = pad.getBoundingClientRect();
+  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1 }));
+  for (let i = 0; i < 20; i++) { motion(0); orient(); await tick(); }
+  const t0 = performance.now();
+  while (performance.now() - t0 < 600) { motion(40); orient(); await tick(); }
+  for (let i = 0; i < 30; i++) { motion(0); orient(); await tick(); }
+  return document.getElementById('lastShot').textContent;
+})()
+"""
+
+
+@test
+async def test_aim():
+    """Motion mode aims by turning on the spot with the pad held (no ◀ ▶ there); it fires no shot, and the
+    swing right after still counts. Touch mode has the ◀ ▶ buttons."""
+    async with Env() as env:
+        host, phone = await env.tab(), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "")
+        await phone.click("hostBtn")
+        count = "['ws', 'dc'].reduce((n, c) => n + (window.__msg[c]['%s'] || 0), 0)"
+        js = f"(async () => {{ const a = await ({AIM_TURN}); window.__aimTxt = a; return await ({GYRO_SWING})([1, 0, 0], 90, 0, 150, 0.28, 0); }})()"
+        a0 = await host.ev(count % "aim")
+        shot = await motion_swing(phone, js)
+        turned, aiming = await host.ev(count % "aim") - a0, await host.ev(count % "aiming")
+        check(not await phone.ev("window.__aimTxt"), f"turning to aim fired a shot: {await phone.ev('window.__aimTxt')!r}")
+        check(turned >= 3 and aiming >= 2, f"turning on the spot didn't aim: {turned} aim, {aiming} aiming messages")
+        p = re.search(r"(\d+)%", shot)
+        check(p and int(p.group(1)) >= 60, f"the swing after aiming: {shot!r}")
+        check(await phone.ev("document.getElementById('aimRow').classList.contains('off')"), "◀ ▶ shown in motion mode")
+        await phone.ev("document.getElementById('modeTouch').click()")
+        check(not await phone.ev("document.getElementById('aimRow').classList.contains('off')"), "no ◀ ▶ in touch mode")
+        print(f"      {turned} aim steps from a 24° turn; then {shot!r}")
+        no_errors(host, phone)
+
+
 @test
 async def test_grip():
     """Motion swings: the same swing gives the same power however the phone sits in the hands (its back or
@@ -515,7 +591,9 @@ async def test_grip():
               and ("←" in lefty[3]) == ("←" in shots[3][3]),
               f"left-hander's face turned 8° (the ball goes the same way, an open face for them): {lefty[3]!r} vs {shots[3][3]!r}")
         putt = await swing([0.7, 0, 0.7], back=8, down_t=0.4, putter=True)
-        check(9 <= putt[0] <= 15, f"short putt (8° back, 40°/s at the ball = 12%): {putt[3]!r}")
+        check(17 <= putt[0] <= 25, f"short putt (8° back, 40°/s at the ball = 21%): {putt[3]!r}")
+        tap = await swing([0.7, 0, 0.7], back=4, down_t=0.4, putter=True)
+        check(8 <= tap[0] <= 17, f"a gentle tap (4° back, 20°/s at the ball = 12%) didn't register: {tap[3]!r}")
         no_errors(host, phone)
 
 
