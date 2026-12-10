@@ -3375,7 +3375,7 @@ function stateFor(id) {
     case 'lobby':
       return { phase: 'lobby', title: "You're in!",
         text: host ? 'You are the host. Pick a course, then start when everyone has joined.' : `Course: ${COURSES[G.courseIdx].name} · waiting for the host…`,
-        choices: host ? [...ballChoices(id), ...weatherChoices(), ...courseChoices()] : ballChoices(id),
+        choices: host ? [...ballChoices(id), ...(COURSES[G.courseIdx].practice ? [] : weatherChoices()), ...courseChoices()] : ballChoices(id),   // the range sets its weather on the phone
         hostAction: host ? { type: 'start', label: 'Start Game' } : null };
     case 'scorecard':
       return { phase: 'scorecard', title: `Hole ${G.holeIdx + 1} complete`, text: 'Next hole starting soon…', scores: scores(),
@@ -4213,7 +4213,7 @@ function refreshLobby() {
     cl.innerHTML = '';
     const b = document.createElement('b'), s = document.createElement('span'), w = document.createElement('span');
     b.textContent = tl(C.name); s.textContent = tl(C.desc);
-    w.textContent = G.weatherPick === 'random' ? oddsText() : tl(wLabel(WEATHER_PICKS[G.weatherPick]));   // random: just the odds
+    w.textContent = C.practice ? '' : G.weatherPick === 'random' ? oddsText() : tl(wLabel(WEATHER_PICKS[G.weatherPick]));   // random: just the odds; the range sets its own
     cl.append(b, s, w);
     if (fresh) slideCourseIn();
   }
