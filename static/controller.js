@@ -387,8 +387,12 @@
       b.onclick = () => pset({ ball: v }); bb.append(b);
     }
     $('psPutt').style.display = s.drill === 'putt' ? '' : 'none';
-    $('ppVal').textContent = P.putt ? t('{d} m', { d: P.putt }) : t('Random');
-    $('ppRand').textContent = t('Random'); $('ppRand').classList.toggle('sel', !P.putt);
+    const spot = P.spot && Math.hypot(P.spot[0], P.spot[1]);
+    $('ppVal').textContent = spot ? t('{d} m', { d: spot.toFixed(1) }) : P.putt ? t('{d} m', { d: P.putt }) : t('Random');
+    $('ppRand').textContent = t('Random'); $('ppRand').classList.toggle('sel', !P.putt && !spot);
+    const G = s.drill === 'putt' && s.green;
+    $('psGreenBox').style.display = G ? '' : 'none';
+    if (G) { $('psGL').textContent = t('Tap the green where you want to putt from · lighter is higher'); drawGreen(G, P.spot || G.ball); }
     const wb = $('psWeather'); wb.innerHTML = '';
     for (const [v, label] of s.weathers || []) {
       const b = document.createElement('button'); b.textContent = t(label); b.classList.toggle('sel', P.weather === v);
@@ -402,9 +406,83 @@
       b.onclick = () => pset({ dir: deg }); db.append(b);
     }
   }
+  // ---- the practice green, seen from above as on the big screen's map (up = down the range): shaded by height,
+  // a contour every 5 cm, arrows downhill; the cup and where the ball is. A tap picks where the next putt is from.
+  const gm = { key: '', bg: null, k: 1, W: 0, info: null };
+  function greenHeight(G, dx, dz) {                       // dx, dz from the cup
+    const gx = dx - G.c[0], gz = dz - G.c[1];
+    let y = G.s[0] * gx + G.s[1] * gz;
+    if (G.tier) { const n = G.tier.n, l = Math.hypot(n[0], n[1]) || 1; y += G.tier.h * smooth(-2.5, 2.5, (n[0] * gx + n[1] * gz) / l); }
+    return y;
+  }
+  const gmTo = (dx, dz) => [gm.W / 2 - (dx - gm.info.c[0]) * gm.k, gm.W / 2 - (dz - gm.info.c[1]) * gm.k];
+  const gmFrom = (px, py) => [gm.info.c[0] - (px - gm.W / 2) / gm.k, gm.info.c[1] - (py - gm.W / 2) / gm.k];
+  function drawGreen(G, ball) {
+    const cv = $('psGreen'), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round((cv.clientWidth || 200) * dpr);
+    if (cv.width !== W) cv.width = cv.height = W;
+    gm.W = W; gm.info = G; gm.k = (W / 2 - 4 * dpr) / (G.r + 1.2);
+    const key = JSON.stringify([W, G.r, G.c, G.s, G.tier]);
+    if (gm.key !== key) {                                  // the green itself: only when it changes
+      gm.key = key;
+      const bg = gm.bg = document.createElement('canvas'); bg.width = bg.height = W;
+      const c = bg.getContext('2d'), img = c.createImageData(W, W), hs = new Float32Array(W * W);
+      let lo = Infinity, hi = -Infinity;
+      for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
+        const [dx, dz] = gmFrom(px + 0.5, py + 0.5), y = greenHeight(G, dx, dz);
+        hs[py * W + px] = y;
+        if (Math.hypot(dx - G.c[0], dz - G.c[1]) <= G.r) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      }
+      for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
+        const [dx, dz] = gmFrom(px + 0.5, py + 0.5), e = Math.hypot(dx - G.c[0], dz - G.c[1]), i = py * W + px, k = i * 4;
+        if (e > G.r + 1.2) continue;
+        if (e > G.r) { img.data[k] = 84; img.data[k + 1] = 140; img.data[k + 2] = 64; img.data[k + 3] = 255; continue; }   // the collar
+        const y = hs[i], u = hi > lo ? (y - lo) / (hi - lo) : 0.5;
+        const line = px + 1 < W && py + 1 < W && (Math.floor(y / 0.05) !== Math.floor(hs[i + 1] / 0.05) || Math.floor(y / 0.05) !== Math.floor(hs[i + W] / 0.05));
+        const f = line ? 0.82 : 1;
+        img.data[k] = (70 + 90 * u) * f; img.data[k + 1] = (138 + 92 * u) * f; img.data[k + 2] = (66 + 70 * u) * f; img.data[k + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+      c.strokeStyle = 'rgba(20,50,20,.55)'; c.fillStyle = 'rgba(20,50,20,.55)'; c.lineWidth = 1.4 * dpr;
+      const step = G.r / 2.6;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {   // downhill arrows
+        const dx = G.c[0] + a * step, dz = G.c[1] + b * step;
+        if (Math.hypot(a * step, b * step) > G.r - 2) continue;
+        const e = 0.05, gx = (greenHeight(G, dx + e, dz) - greenHeight(G, dx - e, dz)) / (2 * e), gz = (greenHeight(G, dx, dz + e) - greenHeight(G, dx, dz - e)) / (2 * e);
+        const g = Math.hypot(gx, gz);
+        if (g < 0.003) continue;
+        const [px, py] = gmTo(dx, dz), L = Math.min(1, g / 0.05) * step * gm.k * 0.55 + 4 * dpr, ux = gx / g, uy = gz / g;   // downhill on screen: (gx, gz)
+        const tx = px + ux * L / 2, ty = py + uy * L / 2;
+        c.beginPath(); c.moveTo(px - ux * L / 2, py - uy * L / 2); c.lineTo(tx, ty); c.stroke();
+        c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx - ux * 5 * dpr - uy * 3 * dpr, ty - uy * 5 * dpr + ux * 3 * dpr);
+        c.lineTo(tx - ux * 5 * dpr + uy * 3 * dpr, ty - uy * 5 * dpr - ux * 3 * dpr); c.fill();
+      }
+    }
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, W, W); c.drawImage(gm.bg, 0, 0);
+    const [cx, cy] = gmTo(0, 0);
+    if (ball) {
+      const [bx, by] = gmTo(ball[0], ball[1]);
+      c.setLineDash([4 * dpr, 4 * dpr]); c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.5 * dpr;
+      c.beginPath(); c.moveTo(bx, by); c.lineTo(cx, cy); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#fff'; c.strokeStyle = '#123'; c.lineWidth = 1.5 * dpr;
+      c.beginPath(); c.arc(bx, by, 5 * dpr, 0, 7); c.fill(); c.stroke();
+    }
+    c.fillStyle = '#111'; c.beginPath(); c.arc(cx, cy, 4 * dpr, 0, 7); c.fill();          // the cup and its flag
+    c.strokeStyle = '#fff'; c.lineWidth = 1.5 * dpr; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx, cy - 16 * dpr); c.stroke();
+    c.fillStyle = '#e8402a'; c.beginPath(); c.moveTo(cx, cy - 16 * dpr); c.lineTo(cx + 9 * dpr, cy - 13 * dpr); c.lineTo(cx, cy - 10 * dpr); c.fill();
+  }
+  $('psGreen').addEventListener('pointerdown', (e) => {
+    const G = state?.green;
+    if (!G || !gm.info) return;
+    const r = e.currentTarget.getBoundingClientRect(), s = gm.W / r.width;
+    const [dx, dz] = gmFrom((e.clientX - r.left) * s, (e.clientY - r.top) * s), d = Math.hypot(dx, dz);
+    if (Math.hypot(dx - G.c[0], dz - G.c[1]) > G.r - 0.6 || d < 1 || d > (state.puttMax || 20)) { buzz(30); return; }   // off the green, or too close / far
+    pset({ spot: [Math.round(dx * 10) / 10, Math.round(dz * 10) / 10] });
+  });
   /** Change a setting: shown at once, the screen applies it (and echoes it back in the next state). */
   function pset(m) {
     if (!state?.pset || swing.armed) return;
+    if (m.putt != null) m = { ...m, spot: null };          // a length: putts from all round the cup again
     Object.assign(state.pset, m); psLocal = { ...psLocal, ...m }; psT = performance.now(); renderPrac(); buzz(6);
     send({ type: 'pracset', ...m });
   }

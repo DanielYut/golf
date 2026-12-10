@@ -3208,7 +3208,7 @@ const G = {
   ballPick: new Map(),      // player id -> ball kind, picked in the lobby
   public: keptPublic(),     // online rooms show in everyone's room list to watch (the host can turn it off)
   practice: false, drill: new Map(), curDrill: 'range',
-  pracSet: { putt: 0, weather: 'sunny', wind: 2, dir: 0 },   // the range's settings (see setPractice)   // practice range: on; each player's drill; the one on the turn
+  pracSet: { putt: 0, spot: null, weather: 'sunny', wind: 2, dir: 0 },   // the range's settings (see setPractice)   // practice range: on; each player's drill; the one on the turn
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
   shotFrom: null, shotDir: 0, resultCb: null,
@@ -3417,7 +3417,7 @@ function stateFor(id) {
       // the whole bag goes along, so the phone can switch clubs on the tap without waiting for the echo
       const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
       return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx],
-        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: { ...G.pracSet, ball: G.cur.ballKind || 'standard' },
+        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: { ...G.pracSet, ball: G.cur.ballKind || 'standard' }, green: G.curDrill === 'putt' ? greenInfo(G.cur) : undefined,
           balls: Object.entries(BALLS).map(([v, b]) => [v, b.label]),
           weathers: PRAC_WEATHER.map(v => [v, WEATHERS[v].label]), puttMax: PUTT_MAX, windMax: WIND_MAX } : {}) };
     }
@@ -3666,7 +3666,8 @@ const PRAC_WEATHER = ['sunny', 'rain', 'fog'];   // the wind is set by hand on t
  *  blows to (degrees from straight down the range, + = to the left). */
 function setPractice(m) {
   const s = G.pracSet;
-  if (m.putt != null) s.putt = Math.max(0, Math.min(PUTT_MAX, Math.round(+m.putt) || 0));
+  if (m.putt != null) { s.putt = Math.max(0, Math.min(PUTT_MAX, Math.round(+m.putt) || 0)); s.spot = null; }
+  if (m.spot !== undefined) s.spot = puttSpot(m.spot);
   if (PRAC_WEATHER.includes(m.weather)) s.weather = m.weather;
   if (m.wind != null) s.wind = Math.max(0, Math.min(WIND_MAX, Math.round(+m.wind) || 0));
   if (m.dir != null) s.dir = ((Math.round((+m.dir || 0) / 45) * 45) % 360 + 360) % 360;
@@ -3676,10 +3677,27 @@ function setPractice(m) {
   }
   pracWind();
   if (G.cur && G.phase === 'aim') {
-    if (m.putt != null && G.curDrill === 'putt') return practiceSetup(G.cur);   // a new putt of that length
+    if ((m.putt != null || m.spot !== undefined) && G.curDrill === 'putt') return practiceSetup(G.cur);   // a new putt of that length, or from there
     useBall(G.cur); updateAimGuide();
   }
   refreshHud(); broadcastState();
+}
+/** A spot picked on the phone's green map, from the cup [dx, dz] (m): kept on the putting surface, 1-20 m out; null = none. */
+function puttSpot(v) {
+  if (!Array.isArray(v) || v.length !== 2) return null;
+  const h = PRACTICE, dx = +v[0], dz = +v[1];
+  if (!isFinite(dx) || !isFinite(dz)) return null;
+  const d = Math.hypot(dx, dz);
+  if (d < 1 || d > PUTT_MAX) return null;
+  const x = h.pin[0] + dx, z = h.pin[1] + dz;
+  if (Math.hypot(x - h.green.c[0], z - h.green.c[1]) > h.green.r - 0.6) return null;
+  return [Math.round(dx * 10) / 10, Math.round(dz * 10) / 10];
+}
+/** The putting green for the phone's map: its size, the cup, the slope and ridge (the phone works the heights out), the ball. */
+function greenInfo(r) {
+  const h = G.hole, T = h.terrain || {}, p = h.pin;
+  return { r: h.green.r, c: [h.green.c[0] - p[0], h.green.c[1] - p[1]], s: T.greenSlope || [0, 0], tier: T.tier || null,
+    ball: [Math.round((r.pos.x - p[0]) * 10) / 10, Math.round((r.pos.z - p[1]) * 10) / 10] };
 }
 function pracWind() {
   const s = G.pracSet, h = G.hole, a = Math.atan2(h.axis[0], h.axis[1]) + s.dir * Math.PI / 180;
@@ -3718,7 +3736,8 @@ function practiceSetup(r) {
   const h = G.hole, drill = G.curDrill = G.drill.get(r.id) || 'range', putter = CLUBS.findIndex(c => c.putter);
   for (const q of G.roster) if (q !== r) { q.ball.visible = false; q.markerOn = false; q.golfer.group.visible = false; }
   if (drill === 'putt') {
-    let p = null;
+    const sp = G.pracSet.spot;
+    let p = sp ? { x: h.pin[0] + sp[0], z: h.pin[1] + sp[1] } : null;   // the spot picked on the phone
     const want = G.pracSet.putt;                // 0: a random length each time
     for (let k = 0; k < 80 && !p; k++) {
       const a = Math.random() * Math.PI * 2, d = want || 1.5 + Math.random() * 6.5;

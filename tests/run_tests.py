@@ -282,6 +282,11 @@ async def test_practice():
             await a.click("ppPlus")
             await asyncio.sleep(0.05)
         check(await host.wait("document.getElementById('hiDist').textContent.includes('10.0')", 5), f"the putt isn't 10 m: {await host.text('hiDist')!r}")
+        # a spot picked on the green map: the middle of the green, 4 m short of the cup
+        check(await a.ev("getComputedStyle(document.getElementById('psGreenBox')).display !== 'none'"), "no green map for the putt")
+        await a.mouse_click("psGreen")
+        check(await host.wait("document.getElementById('hiDist').textContent.includes('4.0')", 5), f"the putt isn't from the spot: {await host.text('hiDist')!r}")
+        check(await a.wait("document.getElementById('ppVal').textContent.includes('4.0')", 3), f"the phone doesn't show the spot: {await a.text('ppVal')!r}")
         await a.ev("[...document.querySelectorAll('#psWeather button')].find(b => b.textContent.includes('下雨')).click()")
         for _ in range(3):
             await a.click("wsPlus")
@@ -291,6 +296,7 @@ async def test_practice():
         check(await a.ev("document.querySelector('#psBall button[data-ball=rocket]').classList.contains('sel')"), "the ball switch didn't stick")
         check(await host.wait("document.getElementById('weatherTxt').textContent.includes('下雨') && document.getElementById('windTxt').textContent.startsWith('5.0')", 5),
               f"weather/wind not set: {await host.text('weatherTxt')!r} {await host.text('windTxt')!r}")
+        await a.click("drSet")                       # settings closed: the pad back in view
         await take_turn(a)
         check(await host.wait("document.getElementById('roster').textContent.includes('推進')", 20), "the putt wasn't counted")
         check(await a.wait(turn, 20), "no turn after the putt")

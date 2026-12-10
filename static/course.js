@@ -655,7 +655,8 @@ export const HOLES = [
     targets: [[50, -9], [100, 12], [150, -15], [200, 9], [250, -4]],   // target greens with flags: [m out, m to the left]
     nets: 70,                                        // safety nets this far either side (and across the far end)
     seed: 523,
-    terrain: { amp: 0.35, rise: 0, teeLift: 0.1, greenLift: 0.25, greenSlope: [0.011, 0.007] },
+    // a real practice green: a tilt and a ridge across the bays' side, for putts up, down, across and over it
+    terrain: { amp: 0.35, rise: 0, teeLift: 0.1, greenLift: 0.25, greenSlope: [0.017, 0.009], tier: { n: [0, -1], h: 0.3 } },
   },
 ];
 export const PRACTICE = HOLES[HOLES.length - 1];

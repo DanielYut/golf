@@ -173,6 +173,9 @@
   /* the range's settings: putt length, weather, wind */
   #pracSet { display: none; flex-direction: column; gap: 7px; padding: 9px 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 14px; background: rgba(0,0,0,.18); }
   #pracSet.on { display: flex; }
+  #psGreenBox { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  #psGreen { width: min(48vw, 24vh, 210px); aspect-ratio: 1; touch-action: none; cursor: pointer; }
+  #psGL { font-size: 12px; opacity: .75; text-align: center; }
   .psRow { display: flex; align-items: center; gap: 6px; }
   .psRow .lbl { flex: none; width: 4.6em; font-size: 13px; opacity: .8; line-height: 1.2; }
   .psRow > button { flex: none; padding: 6px 0; width: 38px; font-size: 17px; }
@@ -258,6 +261,7 @@
       <div class="toggle" id="drillRow"><button id="drRange" data-d="range"></button><button id="drPutt" data-d="putt"></button><button id="drSet"></button><button id="drEnd"></button></div>
       <div id="pracSet">
         <div class="psRow" id="psPutt"><span class="lbl" id="psPL"></span><button id="ppMinus">−</button><b id="ppVal"></b><button id="ppPlus">+</button><button id="ppRand"></button></div>
+        <div id="psGreenBox"><canvas id="psGreen"></canvas><small id="psGL"></small></div>
         <div class="psRow"><span class="lbl" id="psBL"></span><div id="psBall"></div></div>
         <div class="psRow"><span class="lbl" id="psWL"></span><div id="psWeather"></div></div>
         <div class="psRow"><span class="lbl" id="psSL"></span><button id="wsMinus">−</button><b id="wsVal"></b><button id="wsPlus">+</button><div id="psDir"></div></div>
