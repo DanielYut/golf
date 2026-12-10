@@ -714,6 +714,10 @@
     requestAnimationFrame(step);
   })();
 
+  // WebRTC's half-second set-up (the first RTCPeerConnection of a page) once the join screen is up,
+  // rather than when "join" is pressed
+  requestAnimationFrame(() => setTimeout(RTCLink.warm, 0));
+
   // reloaded into a new version mid-game (see reloadIfStale): straight back into the same room
   let autojoin = null;
   try { autojoin = sessionStorage.getItem('golf_autojoin'); sessionStorage.removeItem('golf_autojoin'); } catch {}

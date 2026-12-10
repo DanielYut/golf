@@ -107,5 +107,10 @@
     };
   }
 
-  window.RTCLink = { peer, host, supported: ok };
+  /** The first RTCPeerConnection of a page sets up the browser's WebRTC machinery, which blocks the page
+   *  for about half a second (later ones take a millisecond): pages call this at a moment of their choosing
+   *  instead of having it land on the moment a phone joins. */
+  function warm() { if (ok) try { new RTCPeerConnection().close(); } catch {} }
+
+  window.RTCLink = { peer, host, warm, supported: ok };
 })();

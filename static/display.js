@@ -1898,7 +1898,7 @@ aimLine.visible = aimRing.visible = false;
 // =====================================================================  audio
 let actx = null;
 function unlockAudio() {
-  if (!actx) { actx = new AudioContext(); bus(); }
+  if (!actx) { actx = new AudioContext(); bus(); prepareSounds(); }
   if (actx.state === 'suspended') actx.resume();
   $('soundHint').style.display = 'none';
 }
@@ -2093,6 +2093,16 @@ function cupBuffer(dunk) {
   for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
   for (let i = 0; i < len; i++) d[i] *= 0.9 / peak;
   return (cupBufs[dunk] = buf);
+}
+/** Render the synthesised sounds ahead, one per idle moment once there is an audio context: the first
+ *  strike with each kind of club and the first ball in the cup would otherwise work theirs out (10-15 ms)
+ *  in the very frame they are heard in. */
+function prepareSounds() {
+  const jobs = [whiteNoise, () => strikeBuffer('iron'), () => strikeBuffer('wood'), () => strikeBuffer('wedge'),
+    () => cupBuffer(false), () => cupBuffer(true)];
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 50));
+  const next = () => { const f = jobs.shift(); if (f) { f(); idle(next, { timeout: 2000 }); } };
+  idle(next, { timeout: 2000 });
 }
 /** v: the ball's speed going in (m/s); dunk: flown in without touching the green. Then a little chime. */
 function cupSound(v = 1, dunk = false) {
@@ -3181,7 +3191,12 @@ function updateFlight(dt) {
       sfx.splash(); groundBurst(b.p, b.hazard === 'lava' ? 'lava' : 'water', 1);
     }
     else if (ev === 'holed') sfx.cup(Math.hypot(sp, vy), air);
-    else if (ev === 'lip') { sfx.bounce(); banner('Lip out!', '', 1200, '#ffd84d'); }
+    else if (ev === 'lip') { sfx.bounce(); b.lipOut = true; }
+  }
+  // "Lip out!" once the ball is clear of the cup: slowed by the lip, it often drops in after all
+  if (b.lipOut && (b.state === 'holed' || Math.hypot(b.p.x - G.hole.pin[0], b.p.z - G.hole.pin[1]) > CUP_R * 1.5)) {
+    b.lipOut = false;
+    if (b.state !== 'holed') banner('Lip out!', '', 1200, '#ffd84d');
   }
   } finally { fxLocal--; }
   if (G.flightT > 30 && (b.state === 'air' || b.state === 'roll')) b.state = 'stop';
@@ -3861,7 +3876,7 @@ function updateCamera(dt) {
 let last = performance.now();
 // ---- clubface meter: live while the pad is held, then shows the result for a moment
 const fmEl = $('faceMeter');
-let fmKey = '';
+let fmKey = '', fmLeft = '', fmTxt = '';
 function faceWords(f, lefty, putter) {
   const a = Math.abs(f), right = f > 0, arrowL = right ? '' : '← ', arrowR = right ? ' →' : '';
   if (putter) {
@@ -3913,9 +3928,10 @@ function updateFaceMeter(now) {
     $('fmL').textContent = tl(d.putter ? '← pull' : d.l ? '← slice' : '← hook');
     $('fmR').textContent = tl(d.putter ? 'push →' : d.l ? 'hook →' : 'slice →');
   }
-  $('fmNeedle').style.left = `${50 + Math.max(-1, Math.min(1, d.f / range)) * 50}%`;
-  const w = faceWords(d.f, d.l, d.putter);
-  $('fmLabel').textContent = w.txt; $('fmLabel').style.color = w.col;
+  // touched only when they change: a new text every frame would be a new layout every frame
+  const left = `${50 + Math.max(-1, Math.min(1, d.f / range)) * 50}%`, w = faceWords(d.f, d.l, d.putter);
+  if (left !== fmLeft) { fmLeft = left; $('fmNeedle').style.left = left; }
+  if (w.txt !== fmTxt) { fmTxt = w.txt; $('fmLabel').textContent = w.txt; $('fmLabel').style.color = w.col; }
   fmEl.classList.toggle('done', done);
 }
 
@@ -4012,6 +4028,7 @@ if (previewHole) {
   };
   const cap = intro && setTimeout(() => { toGo = 1; ready(); }, 1500);
   warmUp(intro ? ready : undefined);
+  setTimeout(RTCLink.warm, 0);               // WebRTC's half-second set-up now, while the screen is still dark and the shaders compile
   warmCourses();
   warmUi(intro ? ready : undefined);
   refreshLobby();
