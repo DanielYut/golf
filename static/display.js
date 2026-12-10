@@ -3783,9 +3783,7 @@ function practiceTurn() {
   for (let k = 1; k <= G.roster.length; k++) { const r = G.roster[(i0 + k) % G.roster.length]; if (live.includes(r)) { cur = r; break; } }
   if (G.cur && G.cur !== cur) G.cur.golfer.group.visible = false;
   G.cur = cur;
-  practiceSetup(cur);
-  sfx.turn();
-  banner(`${cur.name}'s turn`, DRILLS[G.curDrill].label, 1600, cur.color);
+  practiceSetup(cur);                 // single player: no "whose turn" banner or chime, the next ball is just there
 }
 /** Put r at their drill: a bay on the tee line facing down the range, or a fresh putt on the green. */
 function practiceSetup(r) {
