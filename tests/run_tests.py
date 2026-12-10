@@ -7,6 +7,8 @@ Needs Chrome (or set CHROME=<path>) and the server's requirements. Each test sta
 free port and cleans up its temporary files. Exit code 0 = all passed.
 """
 import asyncio
+import json
+import re
 import sys
 import time
 import traceback
@@ -306,6 +308,85 @@ async def test_scan():
         check(await phone.ev("getComputedStyle(document.getElementById('scanBtn')).display === 'none'"), "scan button shown with a room in the link")
         no_errors(phone)
 
+
+GYRO_SWING = r"""
+(async (axis, beta, gamma, back, downT, twist) => {
+  // Sensor readings of a swing. The phone is held as the club's grip, tilted as the orientation (beta, gamma)
+  // says; the club turns `back` degrees about `axis` (phone coordinates at address, fixed in space) in 0.8 s,
+  // pauses at the top and comes down speeding up (2 * back / downT deg/s at the ball), while the forearms
+  // turn the phone `twist` degrees about its long axis (the shaft) on the way down: the face at the ball.
+  const tick = () => new Promise(r => setTimeout(r, 16));
+  const orient = () => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma }));
+  const n = Math.hypot(...axis), ax = axis.map(v => v / n), D = Math.PI / 180;
+  const send = (rate, ph = 0, phd = 0) => {   // the swing axis, seen from a phone turned `ph` degrees about its long axis
+    const c = Math.cos(ph * D), s = Math.sin(ph * D);
+    window.dispatchEvent(new DeviceMotionEvent('devicemotion', { interval: 16, rotationRate: {
+      beta: rate * (ax[0] * c - ax[2] * s), gamma: rate * ax[1] + phd, alpha: rate * (ax[0] * s + ax[2] * c) } }));
+  };
+  const pad = document.getElementById('pad'), r = pad.getBoundingClientRect();
+  document.getElementById('lastShot').textContent = '';
+  pad.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1 }));
+  for (let i = 0; i < 20; i++) { send(0); orient(); await tick(); }
+  const T1 = 0.8, t1 = performance.now();
+  for (;;) { const t = (performance.now() - t1) / 1000; if (t > T1) break; send(back * Math.PI / 2 / T1 * Math.sin(Math.PI * t / T1)); await tick(); }
+  for (let i = 0; i < 6; i++) { send(0); await tick(); }
+  const t2 = performance.now();
+  for (;;) {
+    const t = (performance.now() - t2) / 1000, u = t / downT;
+    if (u > 1.6) break;
+    send(-2 * back * u / downT, twist * u * u, 2 * twist * u / downT);
+    await tick();
+  }
+  pad.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+  await new Promise(r => setTimeout(r, 300));
+  return document.getElementById('lastShot').textContent;
+})
+"""
+
+
+@test
+async def test_grip():
+    """Motion swings: the same swing gives the same power however the phone sits in the hands (its back or
+    its side against the body, or anything between); the face reads the same either way, also on a tilted
+    swing plane (read as the club meets the ball, not a sensor tick before); a short, slow putt registers."""
+    async with Env() as env:
+        host, phone = await env.tab(), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "握")
+        await phone.click("hostBtn")
+
+        async def swing(axis, beta=90, gamma=0, back=150, down_t=0.28, twist=0, putter=False):
+            check(await phone.wait("document.getElementById('pTurn').classList.contains('on')", 60), "no turn")
+            await asyncio.sleep(1.0)
+            await phone.ev("window.dispatchEvent(new DeviceMotionEvent('devicemotion', { rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 }));"
+                           "document.getElementById('modeMotion').click()")
+            for _ in range(14):                     # the putter, or a full club (near the green it starts on the putter)
+                if bool(re.search("距離球洞|to the hole", await phone.text("clubName"))) == putter:
+                    break
+                await phone.ev("document.getElementById('clubNext').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))")
+                await asyncio.sleep(0.3)
+            js = f"({GYRO_SWING})({json.dumps(axis)}, {beta}, {gamma}, {back}, {down_t}, {twist})"
+            txt = await phone.ev(js) or ""
+            power, face = re.search(r"(\d+)%", txt), re.search(r"(開|關|open|closed) ?(\d+)°", txt)
+            check(power and face, f"no shot from a swing about {axis}: {txt!r}")
+            await phone.wait("!document.getElementById('pTurn').classList.contains('on')", 10)   # the ball is away
+            return int(power.group(1)), face.group(1), int(face.group(2)), txt
+
+        # upright phone, vertical swing plane: back against the body (turns about the phone's z), side
+        # against it (x), in between; then an iron's plane (shaft 30° off vertical), back and side, the
+        # forearms turning the face 8° about the shaft on the way down (8° * cos 30° about the vertical)
+        shots = [await swing(axis) for axis in ([0, 0, 1], [1, 0, 0], [0.7, 0, 0.7])]
+        shots += [await swing([0, 0, -1], 60, 0, twist=8), await swing([1, 0, 0], 60, 90, twist=8)]
+        powers = [x[0] for x in shots]
+        print(f"      power by grip: {powers}; face turned 8°: {[f'{x[1]} {x[2]}°' for x in shots[3:]]}")
+        check(all(100 <= p <= 115 for p in powers) and max(powers) - min(powers) <= 6,
+              f"power depends on the grip: {[x[3] for x in shots]}")
+        check(all(x[2] <= 1 for x in shots[:3]), f"a square face read as turned: {[x[3] for x in shots[:3]]}")
+        check(all(5 <= x[2] <= 9 for x in shots[3:]) and shots[3][1] == shots[4][1],
+              f"face turned 8° about the shaft (6.9° about the vertical) read differently: {[x[3] for x in shots[3:]]}")
+        putt = await swing([0.7, 0, 0.7], back=8, down_t=0.4, putter=True)
+        check(9 <= putt[0] <= 15, f"short putt (8° back, 40°/s at the ball = 12%): {putt[3]!r}")
+        no_errors(host, phone)
 
 async def main(names):
     unknown = [n for n in names if n not in TESTS]
