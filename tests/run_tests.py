@@ -348,7 +348,8 @@ GYRO_SWING = r"""
 async def test_grip():
     """Motion swings: the same swing gives the same power however the phone sits in the hands (its back or
     its side against the body, or anything between); the face reads the same either way, also on a tilted
-    swing plane (read as the club meets the ball, not a sensor tick before); a short, slow putt registers."""
+    swing plane (read as the club meets the ball, not a sensor tick before); a left-hander's swing is
+    recognised, and the same face turn sends the ball the same way (open for them); a short, slow putt registers."""
     async with Env() as env:
         host, phone = await env.tab(), await env.tab("phone")
         room = await env.open_room(host)
@@ -384,6 +385,10 @@ async def test_grip():
         check(all(x[2] <= 1 for x in shots[:3]), f"a square face read as turned: {[x[3] for x in shots[:3]]}")
         check(all(5 <= x[2] <= 9 for x in shots[3:]) and shots[3][1] == shots[4][1],
               f"face turned 8° about the shaft (6.9° about the vertical) read differently: {[x[3] for x in shots[3:]]}")
+        lefty = await swing([0, 0, 1], 60, 0, twist=8)            # a left-hander: back the other way round
+        check(100 <= lefty[0] <= 115 and 5 <= lefty[2] <= 9 and lefty[1] in ("開", "open")
+              and ("←" in lefty[3]) == ("←" in shots[3][3]),
+              f"left-hander's face turned 8° (the ball goes the same way, an open face for them): {lefty[3]!r} vs {shots[3][3]!r}")
         putt = await swing([0.7, 0, 0.7], back=8, down_t=0.4, putter=True)
         check(9 <= putt[0] <= 15, f"short putt (8° back, 40°/s at the ball = 12%): {putt[3]!r}")
         no_errors(host, phone)

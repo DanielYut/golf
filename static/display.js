@@ -3840,14 +3840,14 @@ let last = performance.now();
 const fmEl = $('faceMeter');
 let fmKey = '';
 function faceWords(f, lefty, putter) {
-  const a = Math.abs(f), right = f > 0, away = right !== lefty, arrowL = right ? '' : '← ', arrowR = right ? ' →' : '';
+  const a = Math.abs(f), right = f > 0, arrowL = right ? '' : '← ', arrowR = right ? ' →' : '';
   if (putter) {
     if (a < 1.5) return { txt: tl('Square – on line'), col: '#7dff7d' };
     return { txt: `${arrowL}${tl(right ? 'Push' : 'Pull')} ${(a * PUTT_FACE_K).toFixed(1)}°${arrowR}`, col: a < 4 ? '#ffd84d' : '#ff6b5b' };
   }
   if (a < 2.5) return { txt: tl('Square – straight'), col: '#7dff7d' };
-  if (a < 9) return { txt: `${arrowL}${tl(away ? 'Fade' : 'Draw')}${arrowR}`, col: '#ffd84d' };
-  return { txt: `${arrowL}${tl(away ? 'Slice' : 'Hook')}${arrowR}`, col: '#ff6b5b' };
+  if (a < 9) return { txt: `${arrowL}${I18N.curve(right, false, lefty)}${arrowR}`, col: '#ffd84d' };
+  return { txt: `${arrowL}${I18N.curve(right, true, lefty)}${arrowR}`, col: '#ff6b5b' };
 }
 function updateFaceMeter(now) {
   const putter = !!CLUBS[G.clubIdx]?.putter;

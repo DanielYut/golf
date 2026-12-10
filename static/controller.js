@@ -392,7 +392,7 @@
   const pad = $('pad');
   const swing = { armed: false, fired: false, started: false, n: null, top: false, rate0: null, maxBack: 0, t0: 0, x0: 0, y0: 0, pull: 0,
     q: [1, 0, 0, 0], down: null, maxLift: 0 };
-  let lefty = store.get('lefty', false);
+  let lefty = store.get('lefty', false);           // which hand swings: learnt from the swings themselves (onMotion)
 
   function resetSwing() {
     Object.assign(swing, { armed: false, fired: false, started: false, n: null, top: false, rate0: null, maxBack: 0, pull: 0, q: [1, 0, 0, 0], down: null, maxLift: 0 });
@@ -493,9 +493,10 @@
   }
 
   /**
-   * Clubface angle at impact: how far the phone has rotated about the shaft
-   * (the direction that pointed at the ground at address) since address.
-   * For a right-hander, a clockwise turn seen from above = open face = slice.
+   * Clubface angle: how far the phone has rotated about the shaft (the direction that pointed at the
+   * ground at address) since address, signed by where it sends the ball: + = right. A clockwise turn seen
+   * from above points the face right of the target whichever hand swings - open for a right-hander,
+   * closed for a left-hander - so the ball needs no hand to know where it goes; only the words do.
    */
   function faceAngle(q = swing.q) {
     if (swing.down) return twistAbout(q, swing.down);
@@ -513,11 +514,10 @@
     pad.classList.remove('held');
     send({ type: 'shot', power, curve, face: Math.round(face * 10) / 10, l: lefty, turnId: state.turnId });
     const putter = !!state?.club?.putter;
-    const right = curve > 0, fade = right !== lefty;      // ball moving away from the player's body side
+    const right = curve > 0;
     const side = putter
       ? t(Math.abs(curve) < 0.01 ? 'on line' : right ? 'pushed right →' : '← pulled left')
-      : Math.abs(curve) < 0.1 ? t('straight') : Math.abs(curve) < 0.64 ? t(fade ? 'fade' : 'draw') + (right ? ' →' : ' ←')
-      : t(fade ? 'slice' : 'hook') + (right ? ' →' : ' ←');
+      : Math.abs(curve) < 0.1 ? t('straight') : I18N.curve(right, Math.abs(curve) >= 0.64, lefty).toLowerCase() + (right ? ' →' : ' ←');
     $('lastShot').textContent = t('Power {p}% · {side}', { p: Math.round(power * 100), side });
   }
 
@@ -634,14 +634,20 @@
     swing.rate0 = rate;
     if (cur > swing.maxBack) swing.maxBack = cur;
     const full = (putter ? 320 : 950) / sens;
-    if (!swing.top && rate > full * 0.01 && cur < swing.maxBack * 0.95) swing.top = true;   // ...and is held from the top
+    if (!swing.top && rate > full * 0.01 && cur < swing.maxBack * 0.95) {
+      swing.top = true;                                     // ...and is held from the top
+      // Which hand: a right-hander takes the club back clockwise seen from above (the swing's axis tips
+      // down toward them), a left-hander anticlockwise. An upright stroke - a putt - can't tell.
+      const hand = swing.down ? n[0] * swing.down[0] + n[1] * swing.down[1] + n[2] * swing.down[2] : 0;
+      if (!putter && Math.abs(hand) > 0.2 && (hand < 0) !== lefty) { lefty = hand < 0; store.set('lefty', lefty); }
+    }
     if (swing.down) {
       // shaft elevation in the address frame: -90° at address, ~0° when horizontal
       const sh = qrot(swing.q, swing.down);
       const elev = Math.asin(Math.max(-1, Math.min(1, -(sh[0] * swing.down[0] + sh[1] * swing.down[1] + sh[2] * swing.down[2])))) * 180 / Math.PI;
       swing.maxLift = Math.max(swing.maxLift, elev + 90);
     }
-    sendPose(Math.max(-2.6, -cur * Math.PI / 180), false, faceAngle() * (lefty ? -1 : 1));
+    sendPose(Math.max(-2.6, -cur * Math.PI / 180), false, faceAngle());
     if (rate > 0) setPower(rate / full);
     // impact: the club is back at the ball, or will be before the next sensor reading arrives (half a tick ahead)
     if (swing.maxBack >= minBack && cur - rate * dt * 0.5 <= swing.maxBack * 0.04 && rate > 0) {
@@ -650,13 +656,13 @@
       // reading a few degrees open - and still speeds the club up, both more or less by where the tick
       // fell. So both are carried on to that moment.
       const ahead = Math.max(-0.05, Math.min(0.05, cur / rate));
-      const face = faceAngle(qintegrate(swing.q, w, ahead)) * (lefty ? -1 : 1);   // + = open (slice for a right-hander)
+      const face = faceAngle(qintegrate(swing.q, w, ahead));                     // + = the ball goes right
       const atBall = rate + gain * Math.max(-1, Math.min(1, ahead / dt));
       const curve = Math.abs(face) < (putter ? 1.5 : 2.5) ? 0 : face / 14;
       const { cap, why } = powerCap(putter);
       const raw = atBall / full;
       fire(Math.min(raw, cap), curve, face);
-      $('lastShot').textContent += t(' · face {o} {d}°', { o: t(face > 0 ? 'open' : 'closed'), d: Math.abs(face).toFixed(0) });
+      $('lastShot').textContent += t(' · face {o} {d}°', { o: t((face > 0) !== lefty ? 'open' : 'closed'), d: Math.abs(face).toFixed(0) });
       if (raw > cap + 0.02 && why) $('lastShot').textContent += t(' — limited: {why}', { why: t(why) });
     } else if (now - swing.t0 > 6000) {
       swing.started = false; swing.n = null; swing.top = false; swing.rate0 = null; swing.maxBack = 0; swing.q = [1, 0, 0, 0]; swing.maxLift = 0; // re-address
@@ -675,11 +681,6 @@
     window[f]('deviceorientation', onOrient);
     window[f]('devicemotion', onMotion);
   }
-
-  $('lefty').classList.toggle('sel', lefty);
-  $('righty').classList.toggle('sel', !lefty);
-  $('lefty').onclick = () => { lefty = true; store.set('lefty', true); $('lefty').classList.add('sel'); $('righty').classList.remove('sel'); };
-  $('righty').onclick = () => { lefty = false; store.set('lefty', false); $('righty').classList.add('sel'); $('lefty').classList.remove('sel'); };
 
   // Language (this phone only)
   function langUI() {

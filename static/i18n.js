@@ -100,7 +100,6 @@
     'Hold the phone like a club grip, pointing at the ball': '像握桿一樣握住手機，指向球',
     'short backswing': '上桿太短', 'lift the club higher (swing up and down, not sideways)': '球桿要舉高一點（上下揮，不要左右揮）',
     'on line': '直線', 'pushed right →': '往右推 →', '← pulled left': '← 往左拉', 'straight': '直球',
-    'fade': '小右曲', 'draw': '小左曲', 'slice': '右曲球', 'hook': '左曲球',
     'Power {p}% · {side}': '力道 {p}%・{side}', ' · face {o} {d}°': '・桿面{o} {d}°', 'open': '開', 'closed': '關',
     ' — limited: {why}': '・力道受限：{why}',
     'Swing cancelled – keep holding the pad through the swing': '揮桿取消：揮桿過程中要一直按住按鈕',
@@ -108,7 +107,7 @@
     'Pocket Swing Golf': '掌中風聲', 'Pocket Swing Golf – Controller': '掌中風聲 – 手機', 'Your phone is the club': '你的手機就是球桿', 'Your name': '你的名字', 'Join Game': '加入遊戲',
     'Settings': '設定', 'Previous': '上一首', 'Play/Pause': '播放／暫停', 'Next': '下一首', 'Lower music during shots': '擊球時降低音樂音量',
     '🧭 Hold & turn': '🧭 按住轉向', 'Control mode': '操作方式', 'Motion swing': '體感揮桿', 'Touch swipe': '觸控滑動',
-    'Handedness': '慣用手', 'Right-handed': '右手', 'Left-handed': '左手', 'Swing sensitivity': '揮桿靈敏度',
+    'Swing sensitivity': '揮桿靈敏度',
     'Raise sensitivity if your full swings come out weak; lower it if gentle swings go too far.': '全力揮桿卻打不遠就調高靈敏度；輕輕揮卻打太遠就調低。',
     'Done': '完成', 'Language': '語言', 'Cancel': '取消', 'OK': '確定', 'Room': '房號', 'Change': '更換', 'Scan': '掃描', 'Close room': '關閉房間', 'Leave': '離開',
     'Point the camera at the QR code on the big screen': '把相機對準大螢幕上的 QR Code',
@@ -188,5 +187,12 @@
 
   collect();
   applyStatic();
-  window.I18N = { t, setLang, get lang() { return lang; } };
+  /** A curving shot's name. The English golf words go by the player's hand - a fade or a slice curves away
+   *  from their body: right for a right-hander, left for a left-hander - the Chinese ones by which way it curves. */
+  function curve(right, big, lefty) {
+    const away = lang === 'zh' ? right : right !== lefty;
+    return t(away ? (big ? 'Slice' : 'Fade') : (big ? 'Hook' : 'Draw'));
+  }
+
+  window.I18N = { t, curve, setLang, get lang() { return lang; } };
 })();
