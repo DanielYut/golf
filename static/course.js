@@ -14,21 +14,23 @@ export const CLUBS = [
   { id: 'putter', name: 'Putter', speed: 8, launch: 0, spin: 0, putter: true },
 ];
 
-// rest = bounce restitution, fric = landing friction, check = backspin bite on landing,
-// a0/ac = rolling deceleration (a0 + ac*speed, m/s^2); a0 is also the steepest downhill
-// pull a stopped ball resists (5/7*g*grade: 0.5 ~ a 7% slope), lie/spinLie = shot speed/spin from this lie.
+// How each surface plays. A landing (Penner's turf model, see landOnTurf): cor = rebound
+// relative to a green, crater = how deep a landing dents it, mu = friction through the impact.
+// On the ground: skid = sliding friction while the ball still slips (backspin, a knock), a0/ac =
+// rolling deceleration (a0 + ac*speed, m/s^2); a0 is also the steepest downhill pull a stopped
+// ball resists (5/7*g*grade: 0.5 ~ a 7% slope). lie/spinLie = shot speed/spin from this lie.
 export const SURFACES = {
-  tee:     { label: 'Tee',      color: [92, 178, 74],   rest: 0.35, fric: 0.40, check: 0.45, a0: 0.5, ac: 0.30, lie: 1.0,  spinLie: 1.0 },
-  fairway: { label: 'Fairway',  color: [96, 182, 70],   rest: 0.35, fric: 0.40, check: 0.45, a0: 0.5, ac: 0.30, lie: 1.0,  spinLie: 1.0 },
-  fringe:  { label: 'Fringe',   color: [108, 194, 80],  rest: 0.32, fric: 0.42, check: 0.50, a0: 0.45, ac: 0.20, lie: 1.0,  spinLie: 1.0 },
-  rough:   { label: 'Rough',    color: [72, 148, 52],   rest: 0.20, fric: 0.60, check: 0.20, a0: 1.2, ac: 0.9,  lie: 0.85, spinLie: 0.55 },
-  green:   { label: 'Green',    color: [120, 205, 90],  rest: 0.30, fric: 0.45, check: 0.60, a0: 0.55, ac: 0.12, lie: 1.0, spinLie: 1.0, spinBack: true },
-  waste:   { label: 'Waste area', color: [214, 186, 138], rest: 0.15, fric: 0.75, check: 0.1, a0: 2.6, ac: 1.4, lie: 0.85, spinLie: 0.6 },
-  ice:     { label: 'Ice',      color: [214, 236, 246], rest: 0.3,  fric: 0.36, check: 0.0, a0: 0.3, ac: 0.16, lie: 0.95, spinLie: 0.7 },
-  lava:    { label: 'Lava',     color: [255, 92, 30],   rest: 0,    fric: 1,    check: 0,    a0: 99,  ac: 0,    lie: 0,    spinLie: 0 },
-  sand:    { label: 'Bunker',   color: [228, 210, 160], rest: 0.05, fric: 0.90, check: 0.0,  a0: 6.0, ac: 2.0,  lie: 0.6,  spinLie: 0.6 },
-  water:   { label: 'Water',    color: [52, 130, 200],  rest: 0,    fric: 1,    check: 0,    a0: 99,  ac: 0,    lie: 0,    spinLie: 0 },
-  ob:      { label: 'Out of bounds', color: [52, 114, 42], rest: 0.20, fric: 0.60, check: 0.20, a0: 1.2, ac: 0.9,  lie: 1.0, spinLie: 1.0 },
+  tee:     { label: 'Tee',      color: [92, 178, 74],   cor: 1.2,  crater: 0.7,  mu: 0.40, skid: 0.35, a0: 0.5, ac: 0.30, lie: 1.0,  spinLie: 1.0 },
+  fairway: { label: 'Fairway',  color: [96, 182, 70],   cor: 1.2,  crater: 0.7,  mu: 0.40, skid: 0.35, a0: 0.5, ac: 0.30, lie: 1.0,  spinLie: 1.0 },
+  fringe:  { label: 'Fringe',   color: [108, 194, 80],  cor: 1.1,  crater: 0.85, mu: 0.42, skid: 0.35, a0: 0.45, ac: 0.20, lie: 1.0,  spinLie: 1.0 },
+  rough:   { label: 'Rough',    color: [72, 148, 52],   cor: 0.75, crater: 1.3,  mu: 0.55, skid: 0.6,  a0: 1.2, ac: 0.9,  lie: 0.85, spinLie: 0.55 },
+  green:   { label: 'Green',    color: [120, 205, 90],  cor: 1.0,  crater: 1.0,  mu: 0.43, skid: 0.3,  a0: 0.55, ac: 0.12, lie: 1.0, spinLie: 1.0 },
+  waste:   { label: 'Waste area', color: [214, 186, 138], cor: 0.6, crater: 1.1, mu: 0.65, skid: 0.6, a0: 2.6, ac: 1.4, lie: 0.85, spinLie: 0.6 },
+  ice:     { label: 'Ice',      color: [214, 236, 246], cor: 1.5,  crater: 0.05, mu: 0.12, skid: 0.08, a0: 0.3, ac: 0.16, lie: 0.95, spinLie: 0.7 },
+  lava:    { label: 'Lava',     color: [255, 92, 30],   cor: 0,    crater: 0,    mu: 1,    skid: 1,    a0: 99,  ac: 0,    lie: 0,    spinLie: 0 },
+  sand:    { label: 'Bunker',   color: [228, 210, 160], cor: 0.2,  crater: 2.2,  mu: 0.9,  skid: 0.9,  a0: 6.0, ac: 2.0,  lie: 0.6,  spinLie: 0.6 },
+  water:   { label: 'Water',    color: [52, 130, 200],  cor: 0,    crater: 0,    mu: 1,    skid: 1,    a0: 99,  ac: 0,    lie: 0,    spinLie: 0 },
+  ob:      { label: 'Out of bounds', color: [52, 114, 42], cor: 0.75, crater: 1.3, mu: 0.55, skid: 0.6, a0: 1.2, ac: 0.9,  lie: 1.0, spinLie: 1.0 },
 };
 
 export const GRAVITY = 9.81;
@@ -39,7 +41,7 @@ export const CUP_PULL_A = 1.0;     // …with up to this acceleration (m/s^2; gr
 export const CUP_PULL_VMAX = 0.8;  // …and not at all at or above this speed (m/s)
 // Settling: on slopes just steeper than the grass can hold, a ball would otherwise crawl
 // downhill at walking-snail pace for ages. After crawling this long it settles to a stop.
-const SETTLE = { v: 0.7, t: 1.5, vGreen: 0.35, tGreen: 3.0, cupFree: 1.5, extra: 1.6 };
+const SETTLE = { v: 1.0, t: 1.5, vGreen: 0.35, tGreen: 3.0, cupFree: 1.5, extra: 1.6 };
 export const ROUGH_W = 38;         // rough corridor half-width beyond fairway centre line
 // Bent holes get a tighter corridor so the inside of a dogleg is tree-lined out of bounds, not a shortcut.
 export const roughW = (h) => h.roughW ?? (h.bend ? 32 : ROUGH_W);
@@ -828,6 +830,19 @@ for (const K of Object.values(PROP_KINDS)) {
   K.low = Math.min(...K.prims.map(q => q.t === 'sph' ? q.y - q.r : q.y0 ?? 0));
 }
 
+// What the props are made of: how lively a ball comes off them (e) and how they grip it (mu).
+// A golf ball keeps most of its bounce off stone or metal; hay, snow and cake swallow it.
+const PROP_MAT = {
+  stone: { e: 0.62, mu: 0.3 }, wood: { e: 0.48, mu: 0.4 }, metal: { e: 0.7, mu: 0.25 },
+  soft: { e: 0.18, mu: 0.6 }, plant: { e: 0.3, mu: 0.55 }, ice: { e: 0.55, mu: 0.08 },
+};
+const MAT_OF = {
+  windmill: 'wood', barn: 'wood', cabin: 'wood', torii: 'wood', pagoda: 'wood', logpile: 'wood', boat: 'wood', scarecrow: 'wood',
+  bell: 'wood', macaw: 'wood', cookie: 'wood', gingerhouse: 'wood', chocobar: 'wood', skilift: 'metal', brazier: 'metal',
+  hay: 'soft', snowman: 'soft', igloo: 'soft', balloon: 'soft', cow: 'soft', gumdrop: 'soft', cupcake: 'soft', donut: 'soft',
+  icecream: 'soft', cake: 'soft', macaron: 'soft', jellybeans: 'soft', pumpkins: 'plant', saguaro: 'plant', bamboo: 'plant', crystal: 'ice',
+};
+
 function pathFrame(path, s, cum) {
   const total = cum[cum.length - 1], a = Math.max(0, Math.min(total, s));
   const [x, z] = pathAt(path, a, cum);
@@ -877,6 +892,13 @@ export function obstaclesOf(h) {
       else if (P.t === 'sph') Object.assign(o, { r: P.r * k, y0: base + P.y * k });
       else if (P.t === 'cone') Object.assign(o, { r0: P.r0 * k, r1: P.r1 * k, y1: base + P.h * k });
       else Object.assign(o, { hx: P.hx * k, hz: P.hz * k, y1: base + P.y1 * k });
+      // what it's made of, and a bounding sphere for a quick "is the ball anywhere near?"
+      o.m = PROP_MAT[MAT_OF[q.k] || 'stone'];
+      o.bx = o.x; o.bz = o.z;
+      if (o.t === 'sph') { o.by = o.y0; o.br = o.r; }
+      else if (o.t === 'dome') { o.by = o.y0 + o.h / 2; o.br = Math.hypot(o.r, o.h / 2); }
+      else { const hh = (o.y1 - o.y0) / 2; o.by = o.y0 + hh; o.br = Math.hypot(o.t === 'cone' ? Math.max(o.r0, o.r1) : Math.hypot(o.hx, o.hz), hh); }
+      o.br += 0.35;
       prims.push(o);
     }
   }
@@ -924,27 +946,40 @@ function hitPrim(o, p) {
   return { nx: ax * c + az * sn, ny: 0, nz: -ax * sn + az * c, x: o.x + mx * c + mz * sn, y: p.y, z: o.z - mx * sn + mz * c };
 }
 
-/** Bounce the ball off any prop it has run into. Returns true on a hit. */
-function collideProps(ball, h, rolling) {
+/**
+ * Bounce the ball off any prop it ran into during the step from (x0,y0,z0) to where it is now.
+ * The step is swept in short hops, so a fast ball can't skip through a post or a thin wall; it
+ * stops at the first touch and comes off the surface by its material.
+ * Returns 0 (clear), 1 (touching: resting or sliding against it) or 2 (a knock worth hearing).
+ */
+const NEAR = [], Q = { x: 0, y: 0, z: 0 };
+function collideProps(ball, h, rolling, x0, y0, z0) {
   const obs = obstaclesOf(h);
-  if (!obs.length) return false;
+  if (!obs.length) return 0;
   const { p, v, w } = ball;
-  let hit = false;
+  const dx = p.x - x0, dy = p.y - y0, dz = p.z - z0, len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const mx = x0 + dx / 2, my = y0 + dy / 2, mz = z0 + dz / 2;
+  NEAR.length = 0;
   for (const o of obs) {
-    const r = hitPrim(o, p);
-    if (!r) continue;
-    let { nx, ny, nz } = r;
-    if (rolling) { const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; ny = 0; }
-    p.x = r.x; p.z = r.z; if (!rolling) p.y = r.y;
-    const vn = v.x * nx + v.y * ny + v.z * nz;
-    if (vn < 0) {
-      const E = 0.38;                                     // restitution off wood / stone
-      v.x -= (1 + E) * vn * nx; v.y -= (1 + E) * vn * ny; v.z -= (1 + E) * vn * nz;
-      const tn = v.x * nx + v.y * ny + v.z * nz;          // scrub some of the sliding speed
-      v.x = (v.x - tn * nx) * 0.75 + tn * nx; v.y = (v.y - tn * ny) * 0.75 + tn * ny; v.z = (v.z - tn * nz) * 0.75 + tn * nz;
-      if (rolling) v.y = 0;
-      w.x *= 0.2; w.y *= 0.2; w.z *= 0.2;
-      hit = true;
+    const ex = o.bx - mx, ey = o.by - my, ez = o.bz - mz, rr = o.br + len / 2;
+    if (ex * ex + ey * ey + ez * ez < rr * rr) NEAR.push(o);
+  }
+  if (!NEAR.length) return 0;
+  let hit = 0;
+  for (let k = 1, n = Math.max(1, Math.ceil(len / 0.2)); k <= n && !hit; k++) {
+    Q.x = x0 + dx * k / n; Q.y = y0 + dy * k / n; Q.z = z0 + dz * k / n;
+    for (const o of NEAR) {
+      const r = hitPrim(o, Q);
+      if (!r) continue;
+      let { nx, ny, nz } = r;
+      if (rolling) { const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; ny = 0; }
+      Q.x = p.x = r.x; Q.z = p.z = r.z; Q.y = p.y = rolling ? p.y : r.y;
+      const vn = v.x * nx + v.y * ny + v.z * nz;
+      if (vn < 0) {
+        impact(v, w, nx, ny, nz, o.m.e * (1 - 0.25 * Math.min(1, -vn / 40)), o.m.mu);   // a hard hit squashes the ball: less lively
+        if (rolling) v.y = 0;
+      }
+      hit = Math.max(hit, vn < -0.3 ? 2 : 1);
     }
   }
   return hit;
@@ -1343,7 +1378,7 @@ export function launch(club, power, aimAngle, lie, curve, spinLie = 1) {
   const la = club.launch * RAD;
   const dx = Math.sin(aimAngle), dz = Math.cos(aimAngle);
   const v = { x: dx * sp * Math.cos(la), y: sp * Math.sin(la), z: dz * sp * Math.cos(la) };
-  if (club.putter) return { v, w: { x: 0, y: 0, z: 0 }, state: 'roll' };
+  if (club.putter) return { v, w: { x: dz * sp / BALL_R, y: 0, z: -dx * sp / BALL_R }, state: 'roll' };   // rolling from the start
   // Backspin axis points to the right of travel; tilting it (down = slice) curves the ball.
   const tilt = Math.max(-1.5, Math.min(1.5, curve)) * MAX_TILT * RAD;
   const wm = club.spin * RPM * (0.45 + 0.55 * power) * spinLie;
@@ -1357,6 +1392,8 @@ export function launch(club, power, aimAngle, lie, curve, spinLie = 1) {
 
 export const CUP_DEPTH = 0.25;              // visual/physical cup depth (scaled like the ball)
 const SLOPE_K = 5 / 7;                      // rolling solid sphere on an incline: a = 5/7 g sin(theta)
+const HOP_V = 1.0;                          // a rebound slower than this (m/s) - a hop under 5 cm - doesn't leave the turf
+const SKID_V = 0.05;                        // slip (m/s) below which a ball on the ground counts as rolling
 
 function sink(ball, h) {
   ball.state = 'holed';
@@ -1367,14 +1404,179 @@ function sink(ball, h) {
 }
 
 /**
+ * The ball (velocity v, spin w) strikes a surface with unit normal n, rebound e and friction mu.
+ * A rigid-sphere impulse: the normal speed comes back e times; friction works against the slip of
+ * the contact point (spin included) until it either stops the slip - the ball leaves rolling - or
+ * reaches mu times the normal impulse with the ball still skidding. A solid sphere (I = 2/5 m R^2)
+ * stops slipping once 2/7 of the slip is taken off its speed. v and w are changed in place.
+ */
+function impact(v, w, nx, ny, nz, e, mu) {
+  const vn = v.x * nx + v.y * ny + v.z * nz;
+  if (vn >= 0) return;
+  const cx = w.y * nz - w.z * ny, cy = w.z * nx - w.x * nz, cz = w.x * ny - w.y * nx;      // w x n
+  let ux = v.x - BALL_R * cx, uy = v.y - BALL_R * cy, uz = v.z - BALL_R * cz;             // contact point velocity
+  const un = ux * nx + uy * ny + uz * nz;
+  ux -= un * nx; uy -= un * ny; uz -= un * nz;
+  const us = Math.sqrt(ux * ux + uy * uy + uz * uz), jn = -(1 + e) * vn;
+  const k = us > 1e-9 ? Math.min(mu * jn, us * 2 / 7) / us : 0;
+  const dx = -ux * k, dy = -uy * k, dz = -uz * k;                                         // friction's share
+  v.x += dx + jn * nx; v.y += dy + jn * ny; v.z += dz + jn * nz;
+  const s = -2.5 / BALL_R;                                                                  // and its torque: dw = -5/(2R) n x dv
+  w.x += s * (ny * dz - nz * dy); w.y += s * (nz * dx - nx * dz); w.z += s * (nx * dy - ny * dx);
+}
+
+/**
+ * Landing on turf, after Penner ("The run of a golf ball", 2002): the ball dents the turf, so it
+ * meets a little wall tilted back toward it - the faster and steeper the landing, the deeper - and
+ * the rebound falls off with impact speed. Friction through the impact lets backspin check the
+ * ball, stop it dead or even pull it back, while a ball with little spin releases and runs.
+ */
+const CRATER = 15.4 * RAD;                  // crater tilt for an 18.6 m/s landing at 44.4° on a green
+const turfE = (v) => v < 20 ? 0.51 - 0.0375 * v + 0.000903 * v * v : 0.12;
+function landOnTurf(ball, s, nx, ny, nz) {
+  const { v, w } = ball;
+  const vn = v.x * nx + v.y * ny + v.z * nz;
+  const tx = v.x - vn * nx, ty = v.y - vn * ny, tz = v.z - vn * nz, vt = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  let ex = nx, ey = ny, ez = nz;
+  if (vt > 1e-6 && s.crater > 0) {
+    const c = Math.min(0.6, s.crater * CRATER * (Math.hypot(vt, vn) / 18.6) * (Math.atan2(-vn, vt) / (44.4 * RAD)));
+    const cc = Math.cos(c), sc = Math.sin(c) / vt;
+    ex = nx * cc - tx * sc; ey = ny * cc - ty * sc; ez = nz * cc - tz * sc;
+  }
+  impact(v, w, ex, ey, ez, Math.min(0.85, s.cor * turfE(-(v.x * ex + v.y * ey + v.z * ez))), s.mu);
+}
+
+// ---- trees, shaped like the drawn ones ------------------------------------------------------
+// A solid trunk (a cactus is all trunk, arms too) under a canopy of leaves and twigs: a pine's
+// cone, a broadleaf's round crown, a palm's umbrella of fronds. Leaves drag on a ball passing
+// through, and now and then it meets a branch - a surface at some random angle - and comes off
+// it. The chance comes from a hash of where the ball is, so every replay meets the same branch.
+const WOOD = { e: 0.45, mu: 0.4 }, CACTUS = { e: 0.3, mu: 0.6 };
+const CANOPY = [{ lam: 0.45, drag: 0.1 }, { lam: 0.35, drag: 0.08 }, { lam: 0.22, drag: 0.05 }];   // per metre: pine, broadleaf, palm
+const TREE_CELL = 8, NOTREES = [];
+const cellKey = (ix, iz) => (ix + 32768) * 65536 + iz + 32768;
+function treeShapes(trees) {
+  if (trees._shapes) return trees._shapes;
+  const shapes = trees.map((t, i) => {
+    const S = { i, kind: t.kind, x: t.x, z: t.z, y0: t.y - 0.2, top: 0, tr: 0.27, tx: 0, tz: 0, R: 0, lam: 0 };
+    if (t.kind === 3) {                       // cactus: a column with one or two arms
+      const r = t.r * 0.7;
+      S.tr = r; S.top = t.y + t.h; S.R = r * 3.2; S.arms = [];
+      for (const side of i % 2 ? [-1, 1] : [1]) {
+        const a = (i * 1.7) % Math.PI, cy = t.y + t.h * (0.45 + (i % 3) * 0.08);
+        S.arms.push({ x: t.x + Math.cos(a) * side * r * 2.2, z: t.z + Math.sin(a) * side * r * 2.2,
+          y0: cy - t.h * 0.18 - r * 0.7, y1: cy + t.h * 0.18 + r * 0.7, r: r * 0.7 });
+      }
+      return S;
+    }
+    const trunkH = t.kind === 2 ? t.h * 0.86 : t.kind === 1 ? t.h * 0.45 : t.h * 0.3;
+    if (t.kind === 2) {                       // palm: a slim trunk leaning 0.12 rad about (cos i, 0, sin i)
+      const lean = Math.sin(0.12) * trunkH;
+      S.tx = -Math.sin(i) * lean; S.tz = Math.cos(i) * lean; S.top = t.y + Math.cos(0.12) * trunkH; S.tr = 0.16;
+      Object.assign(S, { cx: t.x + S.tx, cz: t.z + S.tz, cy: S.top + 0.3, a: t.r * 1.45, b: 0.9 });
+    } else if (t.kind === 1) {                // broadleaf: a round crown
+      S.top = t.y + trunkH;
+      Object.assign(S, { cx: t.x, cz: t.z, cy: t.y + 0.67 * t.h, a: t.r * 1.1, b: 0.28 * t.h });
+    } else {                                  // pine: a cone of branches from 18 % of the height to the tip
+      S.top = t.y + trunkH; S.tr = 0.25;
+      Object.assign(S, { cx: t.x, cz: t.z, cb: t.y + 0.18 * t.h, ct: t.y + t.h, a: t.r * 1.15 });
+    }
+    S.lam = CANOPY[t.kind].lam; S.drag = CANOPY[t.kind].drag;
+    S.R = Math.hypot(S.tx, S.tz) + S.a;
+    return S;
+  });
+  const grid = new Map();                     // 8 m cells, each listing the trees that reach into it
+  for (const S of shapes) {
+    for (let ix = Math.floor((S.x - S.R) / TREE_CELL); ix <= Math.floor((S.x + S.R) / TREE_CELL); ix++) {
+      for (let iz = Math.floor((S.z - S.R) / TREE_CELL); iz <= Math.floor((S.z + S.R) / TREE_CELL); iz++) {
+        const k = cellKey(ix, iz);
+        if (grid.has(k)) grid.get(k).push(S); else grid.set(k, [S]);
+      }
+    }
+  }
+  shapes.grid = grid;
+  return (trees._shapes = shapes);
+}
+
+/** A repeatable 0..1 from a position (to the centimetre) and a salt. */
+function hash01(x, y, z, k) {
+  let h = Math.imul(Math.round(x * 100), 0x27d4eb2d) ^ Math.imul(Math.round(y * 100), 0x165667b1) ^
+          Math.imul(Math.round(z * 100), 0x1b873593) ^ Math.imul(k + 1, 0x85ebca77);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/**
+ * The ball against an upright solid cylinder (axis at x,z) between ya and yb on its way from
+ * (x0,y0b,z0) to p: met where the step passes closest to the axis, pushed out and bounced off.
+ * Returns 0 (clear), 1 (touching) or 2 (a knock worth hearing).
+ */
+function solidHit(ball, x, z, r, ya, yb, m, rolling, x0, y0b, z0) {
+  const { p, v, w } = ball, rr = r + 0.03;
+  const sx = p.x - x0, sz = p.z - z0, L2 = sx * sx + sz * sz;
+  const t = L2 > 1e-12 ? Math.max(0, Math.min(1, ((x - x0) * sx + (z - z0) * sz) / L2)) : 1;
+  const qx = x0 + sx * t, qz = z0 + sz * t, qy = y0b + (p.y - y0b) * t;
+  let dx = qx - x, dz = qz - z;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= rr * rr || qy < ya || qy > yb) return 0;
+  if (d2 > 1e-12) { const d = Math.sqrt(d2); dx /= d; dz /= d; }
+  else { const l = Math.hypot(v.x, v.z) || 1; dx = -v.x / l; dz = -v.z / l; }
+  p.x = x + dx * (rr + 0.01); p.z = z + dz * (rr + 0.01); if (!rolling) p.y = qy;
+  const vn = v.x * dx + v.z * dz;
+  if (vn >= 0) return 1;
+  impact(v, w, dx, 0, dz, m.e, m.mu);
+  if (rolling) v.y = 0;
+  return vn < -0.3 ? 2 : 1;
+}
+
+/**
+ * Trunks and canopies around the ball. Returns 'tree' (a knock off wood), 'leaves' (into a canopy),
+ * 'touch' (resting or sliding against a trunk) or null.
+ */
+function treeStep(ball, trees, dt, rolling, x0, y0, z0) {
+  const shapes = treeShapes(trees), { p, v, w } = ball;
+  const near = shapes.grid.get(cellKey(Math.floor(p.x / TREE_CELL), Math.floor(p.z / TREE_CELL))) || NOTREES;
+  let event = null, inside = -1, solid = 0;
+  for (const S of near) {
+    if (p.y < S.y0 - 0.5) continue;
+    // the trunk (leaning, for a palm: its axis at the ball's height)
+    const f = Math.max(0, Math.min(1, (p.y - S.y0) / (S.top - S.y0)));
+    solid = Math.max(solid, solidHit(ball, S.x + S.tx * f, S.z + S.tz * f, S.tr, S.y0, S.top, S.kind === 3 ? CACTUS : WOOD, rolling, x0, y0, z0));
+    if (S.arms) for (const A of S.arms) solid = Math.max(solid, solidHit(ball, A.x, A.z, A.r, A.y0, A.y1, CACTUS, rolling, x0, y0, z0));
+    if (rolling || !S.lam) continue;
+    const dx = p.x - S.cx, dz = p.z - S.cz;
+    let inC;
+    if (S.kind === 0) { const r = p.y < S.cb || p.y > S.ct ? 0 : S.a * (S.ct - p.y) / (S.ct - S.cb); inC = dx * dx + dz * dz < r * r; }
+    else { const dy = (p.y - S.cy) / S.b; inC = (dx * dx + dz * dz) / (S.a * S.a) + dy * dy < 1; }
+    if (!inC) continue;
+    inside = S.i;
+    const sp = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), ds = sp * dt, k = Math.exp(-S.drag * ds);
+    v.x *= k; v.y *= k; v.z *= k;                                        // leaves and twigs
+    if (hash01(p.x, p.y, p.z, S.i * 3) < 1 - Math.exp(-S.lam * ds)) {    // a branch, facing the ball at some angle
+      const c = 2 * hash01(p.x, p.y, p.z, S.i * 3 + 1) - 1, ph = 2 * Math.PI * hash01(p.x, p.y, p.z, S.i * 3 + 2), sr = Math.sqrt(1 - c * c);
+      let nx = sr * Math.cos(ph), ny = c, nz = sr * Math.sin(ph);
+      if (nx * v.x + ny * v.y + nz * v.z > 0) { nx = -nx; ny = -ny; nz = -nz; }
+      impact(v, w, nx, ny, nz, WOOD.e * 0.8, WOOD.mu);
+      w.x *= 0.5; w.y *= 0.5; w.z *= 0.5;
+      event = 'tree';
+    }
+    if (ball.inTree !== S.i) event = event || 'leaves';
+  }
+  ball.inTree = inside;
+  return solid === 2 ? 'tree' : event || (solid ? 'touch' : null);
+}
+
+/**
  * Advance a ball one step. ball = {p, v, w (spin rad/s), state, landed}
  * state: 'air' | 'roll' | 'stop' | 'water' | 'holed'
- * Returns an event string on notable events ('bounce', 'tree', 'land', 'lip', ...) or null.
+ * Returns an event string on notable events ('bounce', 'tree', 'leaves', 'prop', 'land', 'lip', ...) or null.
  */
 export function stepBall(ball, h, wind, dt, trees) {
   const { p, v, w } = ball;
+  const x0 = p.x, y0 = p.y, z0 = p.z;
   let event = null;
   if (ball.state === 'air') {
+    const vx0 = v.x, vy0 = v.y, vz0 = v.z;
     const ground0 = heightAt(h, p.x, p.z);
     const ws = wind ? windScale(p.y - ground0) : 0;
     const wx = wind ? wind.x * ws : 0, wz = wind ? wind.z * ws : 0;
@@ -1387,56 +1589,39 @@ export function stepBall(ball, h, wind, dt, trees) {
     const decay = Math.exp(-SPIN_DECAY * sp * dt);
     w.x *= decay; w.y *= decay; w.z *= decay;
 
-    if (trees && p.y - ground0 < 16) {
-      for (const t of trees) {
-        const dx = p.x - t.x, dz = p.z - t.z;
-        const d = Math.hypot(dx, dz);
-        const hy = p.y - (t.y || 0);
-        if (d < t.r && hy < t.h && hy > (t.y0 ?? 1.2)) {
-          // knocked down by the branches
-          const nx = dx / (d || 1), nz = dz / (d || 1);
-          p.x = t.x + nx * (t.r + 0.05); p.z = t.z + nz * (t.r + 0.05);
-          v.x = nx * 2 + v.x * -0.15; v.z = nz * 2 + v.z * -0.15; v.y = Math.min(v.y, 0) * 0.3;
-          w.x *= 0.1; w.y *= 0.1; w.z *= 0.1;
-          event = 'tree';
-          break;
-        }
-      }
+    let touched = false;                    // knocked off course this step: its end is no straight line
+    if (trees) {
+      event = treeStep(ball, trees, dt, false, x0, y0, z0);
+      touched = event === 'tree' || event === 'touch';
+      if (event === 'touch') event = null;
     }
-
-    if (collideProps(ball, h, false)) event = event || 'prop';
+    const knock = collideProps(ball, h, false, x0, y0, z0);
+    if (knock) { touched = true; if (knock === 2) event = 'prop'; }
     const gy = heightAt(h, p.x, p.z);
     if (p.y <= gy) {
+      // where the step met the ground (unless something knocked it this step): bisect along it
+      if (!touched && y0 > heightAt(h, x0, z0)) {
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 6; i++) {
+          const m = (lo + hi) / 2;
+          if (y0 + (p.y - y0) * m > heightAt(h, x0 + (p.x - x0) * m, z0 + (p.z - z0) * m)) lo = m; else hi = m;
+        }
+        p.x = x0 + (p.x - x0) * hi; p.z = z0 + (p.z - z0) * hi;
+        v.x = vx0 + (v.x - vx0) * hi; v.y = vy0 + (v.y - vy0) * hi; v.z = vz0 + (v.z - vz0) * hi;
+      }
+      p.y = heightAt(h, p.x, p.z);
       const { gx, gz } = slopeAt(h, p.x, p.z);
-      const nl = Math.hypot(gx, 1, gz);
-      const nx = -gx / nl, ny = 1 / nl, nz = -gz / nl;          // surface normal
+      const nl = Math.sqrt(gx * gx + 1 + gz * gz), nx = -gx / nl, ny = 1 / nl, nz = -gz / nl;   // surface normal
       const vn = v.x * nx + v.y * ny + v.z * nz;
-      p.y = gy;
       if (vn < 0) {
         const sname = surfaceAt(h, p.x, p.z);
         if (sname === 'water' || sname === 'lava') { ball.state = 'water'; ball.hazard = sname; return 'water'; }
         if (!ball.landed) { ball.landed = { x: p.x, z: p.z }; event = 'land'; }
-        const vin = -vn;
-        if (Math.hypot(p.x - h.pin[0], p.z - h.pin[1]) < CUP_R && vin < 7) return sink(ball, h);  // dunk!
-        const s = SURFACES[sname];
-        // tangential velocity along the slope, reduced by friction and backspin
-        let tx = v.x - vn * nx, ty = v.y - vn * ny, tz = v.z - vn * nz;
-        const vt = Math.hypot(tx, ty, tz);
-        if (vt > 1e-6) {
-          const vh = Math.hypot(v.x, v.z) || 1e-6;
-          const back = (w.x * -v.z + w.z * v.x) / vh;
-          let nvt = vt - s.fric * (1 + s.rest) * vin - s.check * BALL_R * Math.max(0, back);
-          nvt = Math.max(nvt, s.spinBack ? -0.15 * vt : 0);
-          tx *= nvt / vt; ty *= nvt / vt; tz *= nvt / vt;
-        }
-        w.x *= 0.25; w.y *= 0.25; w.z *= 0.25;
-        const vout = vin * s.rest;
-        if (vout > 0.8) {
-          v.x = tx + nx * vout; v.y = ty + ny * vout; v.z = tz + nz * vout;
-          event = event || 'bounce';
-        } else {
-          v.x = tx; v.z = tz; v.y = 0; ball.state = 'roll';
-        }
+        if (Math.hypot(p.x - h.pin[0], p.z - h.pin[1]) < CUP_R && -vn < 7) return sink(ball, h);  // dunk!
+        landOnTurf(ball, SURFACES[sname], nx, ny, nz);
+        const out = v.x * nx + v.y * ny + v.z * nz;
+        if (out > HOP_V) event = event || 'bounce';
+        else { v.x -= out * nx; v.z -= out * nz; v.y = 0; ball.state = 'roll'; }   // too little to leave the turf: it runs on
       }
     }
   } else if (ball.state === 'roll') {
@@ -1444,33 +1629,56 @@ export function stepBall(ball, h, wind, dt, trees) {
     if (sname === 'water' || sname === 'lava') { ball.state = 'water'; ball.hazard = sname; return 'water'; }
     const s = SURFACES[sname];
     const { gx, gz } = slopeAt(h, p.x, p.z);
-    let sax = -SLOPE_K * GRAVITY * gx, saz = -SLOPE_K * GRAVITY * gz;   // pull downhill
-    const sp = Math.hypot(v.x, v.z);
-    // Gentle "gravity" toward the cup: only near the rim and only for slow balls
-    // (fades out completely above CUP_PULL_VMAX), so it helps dying putts without steering real strokes.
-    const pdx = h.pin[0] - p.x, pdz = h.pin[1] - p.z, pd = Math.hypot(pdx, pdz);
-    if (pd < CUP_PULL_R && pd > 1e-4 && sp < CUP_PULL_VMAX) {
-      const a = CUP_PULL_A * (1 - sp / CUP_PULL_VMAX) * Math.min(1, (CUP_PULL_R - pd) / (CUP_PULL_R - CUP_R));
-      sax += pdx / pd * a; saz += pdz / pd * a;
-    }
-    const slopeA = Math.hypot(sax, saz);
-    const onGreen = sname === 'green';
-    if (sp < (onGreen ? SETTLE.vGreen : SETTLE.v) && !(onGreen && pd < SETTLE.cupFree)) ball.creepT = (ball.creepT || 0) + dt;
-    else ball.creepT = 0;
-    const settling = ball.creepT > (onGreen ? SETTLE.tGreen : SETTLE.t);
-    const dec = s.a0 + s.ac * sp + (settling ? SETTLE.extra : 0);
     let resting = false;
-    if (sp < dec * dt + 0.02) {
-      // nearly stopped: stays put unless the slope beats the grass resistance
-      if (slopeA <= s.a0 || settling) resting = true;
-      else { const k = (slopeA - s.a0) / slopeA; v.x += sax * k * dt; v.z += saz * k * dt; }
+    // slip of the contact point: spin the turf hasn't yet worn off (from a landing, a knock off a post)
+    const ux = v.x + BALL_R * w.z, uz = v.z - BALL_R * w.x, us = Math.hypot(ux, uz);
+    if (us > SKID_V) {
+      // skidding: sliding friction works on the slip until the ball rolls - so backspin checks it
+      // up, or with enough of it pulls the ball back - while the slope pulls with all of gravity
+      const k = Math.min(s.skid * GRAVITY * dt, us / 3.5) / us, dvx = -ux * k, dvz = -uz * k;
+      v.x += dvx - GRAVITY * gx * dt; v.z += dvz - GRAVITY * gz * dt;
+      w.x -= 2.5 / BALL_R * dvz; w.z += 2.5 / BALL_R * dvx;
+      ball.creepT = 0;
     } else {
-      v.x += (sax - dec * v.x / sp) * dt;
-      v.z += (saz - dec * v.z / sp) * dt;
+      let sax = -SLOPE_K * GRAVITY * gx, saz = -SLOPE_K * GRAVITY * gz;   // pull downhill
+      const sp = Math.hypot(v.x, v.z);
+      // Gentle "gravity" toward the cup: only near the rim and only for slow balls
+      // (fades out completely above CUP_PULL_VMAX), so it helps dying putts without steering real strokes.
+      const pdx = h.pin[0] - p.x, pdz = h.pin[1] - p.z, pd = Math.hypot(pdx, pdz);
+      if (pd < CUP_PULL_R && pd > 1e-4 && sp < CUP_PULL_VMAX) {
+        const a = CUP_PULL_A * (1 - sp / CUP_PULL_VMAX) * Math.min(1, (CUP_PULL_R - pd) / (CUP_PULL_R - CUP_R));
+        sax += pdx / pd * a; saz += pdz / pd * a;
+      }
+      const slopeA = Math.hypot(sax, saz);
+      const onGreen = sname === 'green';
+      if (sp < (onGreen ? SETTLE.vGreen : SETTLE.v) && !(onGreen && pd < SETTLE.cupFree)) ball.creepT = (ball.creepT || 0) + dt;
+      else ball.creepT = 0;
+      const settling = ball.creepT > (onGreen ? SETTLE.tGreen : SETTLE.t);
+      const dec = s.a0 + s.ac * sp + (settling ? SETTLE.extra : 0);
+      if (sp < dec * dt + 0.02) {
+        // nearly stopped: stays put unless the slope beats the grass resistance
+        if (slopeA <= s.a0 || settling) resting = true;
+        else { const k = (slopeA - s.a0) / slopeA; v.x += sax * k * dt; v.z += saz * k * dt; }
+      } else {
+        v.x += (sax - dec * v.x / sp) * dt;
+        v.z += (saz - dec * v.z / sp) * dt;
+      }
+      w.x = v.z / BALL_R; w.z = -v.x / BALL_R;                            // rolling: the spin follows the ball
     }
+    w.y *= Math.exp(-4 * dt);                                             // spin about the vertical wears off on the grass
     if (!resting) { p.x += v.x * dt; p.z += v.z * dt; }
-    p.y = heightAt(h, p.x, p.z);
-    if (collideProps(ball, h, true)) { event = 'prop'; if (resting) { resting = false; } }
+    const gy = heightAt(h, p.x, p.z);
+    // over a crest the ground can fall away faster than gravity brings the ball down: it takes off
+    const climb = gx * v.x + gz * v.z, yFree = y0 + climb * dt - 0.5 * GRAVITY * dt * dt;
+    if (!resting && gy < yFree - 5e-5 && v.x * v.x + v.z * v.z > 4) {
+      ball.state = 'air'; p.y = yFree; v.y = climb - GRAVITY * dt;
+      return event;
+    }
+    p.y = gy;
+    // against a prop or a trunk: a knock bounces it off; held there (a slope pressing it on), it stays
+    const knock = collideProps(ball, h, true, x0, y0, z0), te = trees ? treeStep(ball, trees, dt, true, x0, y0, z0) : null;
+    if (knock === 2 || te === 'tree') { event = knock === 2 ? 'prop' : 'tree'; resting = false; }
+    else if (knock || te === 'touch') resting = Math.hypot(v.x, v.z) < 0.15 || resting;
 
     // The cup: slow enough -> drops in; too fast -> lips out (deflected and slowed).
     const dc = Math.hypot(p.x - h.pin[0], p.z - h.pin[1]);

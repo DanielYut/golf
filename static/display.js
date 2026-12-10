@@ -203,6 +203,18 @@ function disposeTree(obj) {
     for (const m of ms) { m.map?.dispose(); m.dispose(); }
   });
 }
+/** renderer.compileAsync, except that a material disposed before its program is ready (its course torn
+ *  down meanwhile) drops out of the wait: three.js's own version throws in its polling timer and never resolves. */
+function compileAsync(sc, cam, target = null) {
+  return new Promise((resolve) => {
+    const mats = renderer.compile(sc, cam, target), props = renderer.properties;
+    const check = () => {
+      for (const m of mats) { const p = props.get(m).currentProgram; if (!p || p.isReady()) mats.delete(m); }
+      if (mats.size) setTimeout(check, 10); else resolve(sc);
+    };
+    check();
+  });
+}
 
 // =====================================================================  water / lava
 const waterTime = { value: 0 };
@@ -1307,7 +1319,7 @@ function warmCourses() {
     for (const w of h.water) sc.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), waterMaterial(w, look)));
     sc.traverse(o => { if (o.material) warmKept.push(...[].concat(o.material)); });
     const go = () => setTimeout(next, 150);
-    renderer.compileAsync(sc, camera, scene).then(go, go);   // the real scene's lights, fog and environment
+    compileAsync(sc, camera, scene).then(go, go);   // the real scene's lights, fog and environment
   };
   setTimeout(next, 1200);
 }
@@ -1449,6 +1461,7 @@ function buildHole(h) {
   if (typeof clearFx === 'function') clearFx();
   stopDrama();
   if (courseGroup) { scene.remove(courseGroup); disposeTree(courseGroup); }
+  if (warming) warmAgain = true;             // a warm-up under way was for the course just taken down
   courseGroup = new THREE.Group();
   scene.add(courseGroup);
   const look = applyTheme(h);
@@ -1794,11 +1807,12 @@ function warmUp(ready) {
   // 1) start compiling every program on the GPU driver's own threads (KHR_parallel_shader_compile):
   //    the page keeps running instead of freezing for a second or two on the first frame.
   const pending = [];
-  withEverything(() => bothLooks(() => pending.push(renderer.compileAsync(scene, camera))));
+  withEverything(() => bothLooks(() => pending.push(compileAsync(scene, camera))));
   let done = false;
   const finish = () => {
     if (done) return;
     done = true;
+    if (warmAgain) { warmAgain = warming = false; warmUp(); return; }   // the scene changed meanwhile: warm what's there now
     // 2) one real render into a single screen pixel: the shadow-map depth variants, which compile()
     //    doesn't build; everything else is ready by now, so this is quick.
     withEverything(() => {
@@ -1807,7 +1821,6 @@ function warmUp(ready) {
     });
     renderer.setScissorTest(false);
     warming = false;
-    if (warmAgain) { warmAgain = false; warmUp(); return; }
     const cbs = warmDone; warmDone = [];
     for (const f of cbs) f();
   };
@@ -2091,7 +2104,8 @@ function cupSound(v = 1, dunk = false) {
 }
 const sfx = {
   bounce: () => tone(300, 0.05, 'sine', 0.12),
-  tree: () => { noise(0.3, 1200, 0.35); tone(180, 0.1, 'square', 0.08); },
+  tree: () => { noise(0.3, 1200, 0.35); tone(180, 0.1, 'square', 0.08); },   // off a branch or a trunk
+  leaves: () => noise(0.35, 2600, 0.3, 'bandpass'),                         // brushing through a canopy
   thud: () => { noise(0.12, 600, 0.45); tone(120, 0.12, 'sine', 0.3); },
   splash: () => noise(0.7, 700, 0.5),
   cup: (v, dunk) => cupSound(v, dunk),
@@ -3140,6 +3154,7 @@ function updateFlight(dt) {
     G.simT += step;
     const putter = CLUBS[G.clubIdx].putter;
     if (ev === 'tree') sfx.tree();
+    else if (ev === 'leaves') sfx.leaves();
     else if (ev === 'prop') sfx.thud();
     else if (ev === 'land') {
       sfx.bounce();
@@ -3222,7 +3237,7 @@ function endHole() {
   G.cur = null;
   for (const r of G.roster) r.golfer.group.visible = false;
   setPhase('scorecard');
-  refreshRoster();
+  refreshHud(); refreshRoster();
   showScorecard(false);
   broadcastState();
   G.timer = setTimeout(advanceHole, 15000);
@@ -3287,7 +3302,7 @@ function lobbySwap(h) {
     renderer.render(scene, camera);
     requestAnimationFrame(() => { if (previewWant === h) snapReveal(); });
   };
-  renderer.compileAsync(scene, camera).then(done, done);
+  compileAsync(scene, camera).then(done, done);
   setTimeout(done, 3000);                    // never hold the picture for long, whatever happens
 }
 /** Cover the 3D view with a still of what's on screen now (including what's left of a dissolve still

@@ -328,4 +328,5 @@ async def main(names):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")    # page text (e.g. ✔) on a non-UTF-8 console
     sys.exit(asyncio.run(main(sys.argv[1:])))
