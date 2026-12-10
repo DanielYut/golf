@@ -76,12 +76,19 @@ async def test_roomlist():
     """The start screen lists online rooms to watch (public by default): what is on and who plays; a tap opens
     it as a viewer. A room the host made private isn't listed."""
     async with Env() as env:
-        host, phone, pick = await env.tab(), await env.tab("phone"), await env.tab()
+        host, phone, prac, pphone, pick = await env.tab(), await env.tab("phone"), await env.tab(), await env.tab("phone"), await env.tab()
         room = await env.open_room(host)
         await env.join(phone, room, "阿明")
+        proom = await env.open_room(prac, "practice")
+        await env.join(pphone, proom, "小練")
         await pick.goto(env.base + "/", 3)
         await pick.mouse_click("mPlay")
         await pick.mouse_click("mJoinOpen")
+        # under the room number: who is playing, the practice range too
+        check(await pick.ev("getComputedStyle(document.getElementById('roomList')).display !== 'none'"), "no room list under the room number")
+        pitem = f"document.querySelector('.roomItem[data-room=\"{proom}\"]')"
+        check(await pick.wait(f"{pitem}?.textContent.includes('小練') && {pitem}.textContent.includes('練習場')", 15),
+              f"the practice room isn't listed: {await pick.text('roomList')!r}")
         item = f"document.querySelector('.roomItem[data-room=\"{room}\"]')"
         check(await pick.wait(f"{item}?.textContent.includes('阿明')", 15), f"room {room} isn't in the list: {await pick.text('roomList')!r}")
         check(await pick.ev(f"{item}.textContent.includes('大廳')"), "the list doesn't say it's in the lobby")
@@ -105,7 +112,7 @@ async def test_roomlist():
         await asyncio.sleep(6)
         check(not await other.ev(f"!!{item}"), "a private room is still listed")
         print(f"      room {room} listed, watched, then private")
-        no_errors(host, phone, pick, other)
+        no_errors(host, phone, prac, pphone, pick, other)
 
 
 @test

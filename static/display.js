@@ -3058,7 +3058,7 @@ function reportRoom() {
   if (WATCH || ws?.readyState !== 1 || !ROOM) return;
   const lobby = G.phase === 'lobby';
   const info = { mode: MODE, public: G.public, phase: lobby ? 'lobby' : G.practice ? 'practice' : 'playing',
-    course: COURSES[G.courseIdx].name, hole: lobby ? 0 : G.holeIdx + 1, holes: lobby ? 0 : G.round.length, practice: !!G.practice,
+    course: COURSES[G.courseIdx].name, hole: lobby ? 0 : G.holeIdx + 1, holes: lobby ? 0 : G.round.length, practice: !!G.practice || MODE === 'practice',
     players: (lobby ? [...G.players.values()].filter(p => p.connected) : G.roster).map(p => p.name) };
   const js = JSON.stringify(info);
   if (js === infoSent) return;
@@ -3072,14 +3072,17 @@ async function refreshRooms() {
   try { list = (await (await fetch('/rooms', { cache: 'no-store' })).json()).rooms || []; } catch { return; }
   const box = $('roomList');
   box.innerHTML = '';
-  if (!list.length) return;
-  const h = document.createElement('div'); h.className = 'head'; h.textContent = tl('Watch a game'); box.append(h);
+  const h = document.createElement('div'); h.className = 'head'; h.textContent = tl('Playing now · tap to watch'); box.append(h);
+  if (!list.length) {
+    const e = document.createElement('div'); e.className = 'none'; e.textContent = tl('No one is playing right now'); box.append(e);
+    return;
+  }
   for (const r of list) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'roomItem'; b.dataset.room = r.room;
     const code = document.createElement('b'); code.textContent = r.room;
     const what = document.createElement('span');
-    what.textContent = r.phase === 'lobby' ? tl('In the lobby') : r.practice ? tl('Practice Range')
-      : `${tl(r.course)} · ${tl('Hole {n} of {m}', { n: r.hole, m: r.holes })}`;
+    what.textContent = r.practice ? tl('Practice Range') + (r.phase === 'lobby' ? ' · ' + tl('In the lobby') : '')
+      : r.phase === 'lobby' ? tl('In the lobby') : `${tl(r.course)} · ${tl('Hole {n} of {m}', { n: r.hole, m: r.holes })}`;
     const who = document.createElement('small');
     who.textContent = r.players.join('、') + (r.viewers ? ' · ' + tl('{n} watching', { n: r.viewers }) : '');
     b.append(code, what, who);
