@@ -380,7 +380,12 @@
     $('drSet').style.display = P ? '' : 'none';
     $('pracSet').classList.toggle('on', psOpen && !!P);
     if (!P || !psOpen) return;
-    $('psPL').textContent = t('Putt length'); $('psWL').textContent = t('Weather'); $('psSL').textContent = t('Wind');
+    $('psPL').textContent = t('Putt length'); $('psWL').textContent = t('Weather'); $('psSL').textContent = t('Wind'); $('psBL').textContent = t('Ball');
+    const bb = $('psBall'); bb.innerHTML = '';
+    for (const [v, label] of s.balls || []) {
+      const b = document.createElement('button'); b.textContent = t(label); b.classList.toggle('sel', P.ball === v); b.dataset.ball = v;
+      b.onclick = () => pset({ ball: v }); bb.append(b);
+    }
     $('psPutt').style.display = s.drill === 'putt' ? '' : 'none';
     $('ppVal').textContent = P.putt ? t('{d} m', { d: P.putt }) : t('Random');
     $('ppRand').textContent = t('Random'); $('ppRand').classList.toggle('sel', !P.putt);

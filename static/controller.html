@@ -179,8 +179,9 @@
   .psRow #ppRand { width: auto; padding: 6px 10px; font-size: 14px; }
   .psRow b { flex: none; min-width: 4.2em; text-align: center; font-size: 16px; }
   .psRow button.sel { background: rgba(159,240,180,.14); border-color: var(--mint); color: var(--mint); }
-  #psWeather { display: flex; gap: 4px; flex: 1; }
-  #psWeather button { flex: 1; padding: 7px 2px; font-size: 13px; min-width: 0; }
+  #psWeather, #psBall { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  #psWeather button, #psBall button { flex: 1; padding: 7px 2px; font-size: 13px; min-width: 0; }
+  #psBall button { flex-basis: 28%; }
   #psDir { display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; margin-left: auto; }
   #psDir button { padding: 2px 0; font-size: 15px; min-width: 0; border-radius: 7px; }
   #psDir span { display: flex; align-items: center; justify-content: center; font-size: 11px; opacity: .7; }
@@ -257,6 +258,7 @@
       <div class="toggle" id="drillRow"><button id="drRange" data-d="range"></button><button id="drPutt" data-d="putt"></button><button id="drSet"></button><button id="drEnd"></button></div>
       <div id="pracSet">
         <div class="psRow" id="psPutt"><span class="lbl" id="psPL"></span><button id="ppMinus">−</button><b id="ppVal"></b><button id="ppPlus">+</button><button id="ppRand"></button></div>
+        <div class="psRow"><span class="lbl" id="psBL"></span><div id="psBall"></div></div>
         <div class="psRow"><span class="lbl" id="psWL"></span><div id="psWeather"></div></div>
         <div class="psRow"><span class="lbl" id="psSL"></span><button id="wsMinus">−</button><b id="wsVal"></b><button id="wsPlus">+</button><div id="psDir"></div></div>
       </div>

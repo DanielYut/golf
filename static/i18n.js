@@ -78,7 +78,7 @@
     'Hit from a bay: distance and line': '從打擊位擊球：看距離和方向', 'Putts from 1.5 to 8 m': '1.5 到 8 公尺的推桿',
     'Range: {n} balls · longest {b} m': '擊球 {n} 顆・最遠 {b} 公尺', 'Putts holed {m}/{t}': '推進 {m}/{t}', 'No balls hit yet': '還沒打球',
     'In the hole!': '進洞！', 'Carry {c} m · {o} m left of the line': '飛行 {c} 公尺・偏左 {o} 公尺', 'Carry {c} m · {o} m right of the line': '飛行 {c} 公尺・偏右 {o} 公尺', 'Carry {c} m · dead straight': '飛行 {c} 公尺・筆直', 'dead straight': '筆直', '{o} m left of the line': '偏左 {o} 公尺', '{o} m right of the line': '偏右 {o} 公尺',
-    'No penalty on the range': '練習場不罰桿', 'End practice': '結束練習', 'Putt length': '推桿距離', 'Wind': '風', 'Random': '隨機', 'Putts of the length you set': '推你設定的距離', 'End practice?': '要結束練習嗎？', 'Practice over': '練習結束', 'max ~{m} m': '最遠約 {m} 公尺', 'Map': '小地圖', 'Close map': '關閉地圖', 'Watch the big screen': '請看大螢幕', 'Skip highlights ▶': '跳過精彩重播 ▶', 'Skip': '跳過', 'Hole {n}': '第 {n} 洞',
+    'No penalty on the range': '練習場不罰桿', 'End practice': '結束練習', 'Putt length': '推桿距離', 'Ball': '球', 'Wind': '風', 'Random': '隨機', 'Putts of the length you set': '推你設定的距離', 'End practice?': '要結束練習嗎？', 'Practice over': '練習結束', 'max ~{m} m': '最遠約 {m} 公尺', 'Map': '小地圖', 'Close map': '關閉地圖', 'Watch the big screen': '請看大螢幕', 'Skip highlights ▶': '跳過精彩重播 ▶', 'Skip': '跳過', 'Hole {n}': '第 {n} 洞',
     'End this match? Everyone goes back to the lobby.': '要解散這場對局嗎？所有人會回到大廳。', 'Pick your ball and play again': '回到大廳：換顆球再來一場',
     'Final standings · back to the lobby soon': '最終排名・稍後回到大廳', 'Back to the lobby ▶': '回到大廳 ▶',
     'Close room {code}? {n} player(s) will be disconnected.': '要關閉房間 {code} 嗎？{n} 位玩家會被中斷連線。',

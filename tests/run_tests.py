@@ -286,6 +286,9 @@ async def test_practice():
         for _ in range(3):
             await a.click("wsPlus")
         await a.ev("[...document.querySelectorAll('#psDir button')].find(b => b.textContent === '↓').click()")
+        await a.ev("document.querySelector('#psBall button[data-ball=rocket]').click()")
+        await asyncio.sleep(1)
+        check(await a.ev("document.querySelector('#psBall button[data-ball=rocket]').classList.contains('sel')"), "the ball switch didn't stick")
         check(await host.wait("document.getElementById('weatherTxt').textContent.includes('下雨') && document.getElementById('windTxt').textContent.startsWith('5.0')", 5),
               f"weather/wind not set: {await host.text('weatherTxt')!r} {await host.text('windTxt')!r}")
         await take_turn(a)
@@ -300,6 +303,7 @@ async def test_practice():
         check(await a.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "End practice didn't ask first")
         await a.click("dlgOk")
         check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "practice didn't end")
+        check(await host.wait("document.getElementById('lineup').textContent.includes('火箭球')", 5), "the ball tried on the range isn't kept")
         print(f"      range shot {shot1!r}; {roster!r}")
         no_errors(host, a, b)
 

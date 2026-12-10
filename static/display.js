@@ -3400,7 +3400,8 @@ function stateFor(id) {
       // the whole bag goes along, so the phone can switch clubs on the tap without waiting for the echo
       const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
       return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx],
-        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: G.pracSet,
+        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: { ...G.pracSet, ball: G.cur.ballKind || 'standard' },
+          balls: Object.entries(BALLS).map(([v, b]) => [v, b.label]),
           weathers: PRAC_WEATHER.map(v => [v, WEATHERS[v].label]), puttMax: PUTT_MAX, windMax: WIND_MAX } : {}) };
     }
     return { phase: 'watch', title: 'Watch the ball!', text: holeTxt };
@@ -3459,7 +3460,11 @@ function handleInput(id, m) {
       return broadcastState();
     }
     if (m.type === 'end_practice' && isHost) return backToLobby('Practice over', 'Back in the lobby');
-    if (m.type === 'pracset' && G.roster.some(r => r.id === id)) return setPractice(m);
+    if (m.type === 'pracset' && G.roster.some(r => r.id === id)) {
+      const r = G.roster.find(q => q.id === id);
+      if (BALLS[m.ball]) { r.ballKind = m.ball; G.ballPick.set(id, m.ball); }   // try another ball: kept for the next match too
+      return setPractice(m);
+    }
   }
   if (m.type === 'skip_away' && G.phase === 'waiting' && isHost) {
     for (const r of G.roster) if (!r.holed && !connected(r.id)) r.skipHole = true;
