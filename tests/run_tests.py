@@ -275,6 +275,19 @@ async def test_practice():
         await a.ev("document.getElementById('drPutt').click()")
         check(await a.wait("document.getElementById('clubName').textContent.includes('距離球洞')", 5), "putting didn't put the host on the green with the putter")
         check(await host.wait("document.getElementById('hiLie').textContent.includes('果嶺')", 5), "not on the green")
+        # the range's settings: a 10 m putt, rain, a 5 m/s headwind
+        await a.click("drSet")
+        check(await a.wait("document.getElementById('pracSet').classList.contains('on')", 3), "no settings panel")
+        for _ in range(6):
+            await a.click("ppPlus")
+            await asyncio.sleep(0.05)
+        check(await host.wait("document.getElementById('hiDist').textContent.includes('10.0')", 5), f"the putt isn't 10 m: {await host.text('hiDist')!r}")
+        await a.ev("[...document.querySelectorAll('#psWeather button')].find(b => b.textContent.includes('下雨')).click()")
+        for _ in range(3):
+            await a.click("wsPlus")
+        await a.ev("[...document.querySelectorAll('#psDir button')].find(b => b.textContent === '↓').click()")
+        check(await host.wait("document.getElementById('weatherTxt').textContent.includes('下雨') && document.getElementById('windTxt').textContent.startsWith('5.0')", 5),
+              f"weather/wind not set: {await host.text('weatherTxt')!r} {await host.text('windTxt')!r}")
         await take_turn(a)
         check(await host.wait("document.getElementById('roster').textContent.includes('推進')", 20), "the putt wasn't counted")
         check(await a.wait(turn, 20), "no turn after the putt")

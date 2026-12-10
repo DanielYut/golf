@@ -278,6 +278,9 @@
       $('drillRow').classList.toggle('on', !!s.drill);   // the practice range: switch drills right here
       for (const b of $('drillRow').querySelectorAll('[data-d]')) { b.classList.toggle('sel', b.dataset.d === s.drill); b.textContent = t(b.dataset.d === 'range' ? 'Range' : 'Putting'); }
       $('drEnd').style.display = s.canEnd ? '' : 'none'; $('drEnd').textContent = t('End practice');
+      // a state still answering earlier taps must not set the settings back
+      if (psLocal && performance.now() - psT < 1500 && s.pset) Object.assign(s.pset, psLocal); else psLocal = null;
+      renderPrac();
       $('clubPrev').disabled = $('clubNext').disabled = false;
       if (newTurn || !swing.armed) resetSwing();   // an echo landing mid-swing must not drop the swing
       updateModeUI();
@@ -368,6 +371,44 @@
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(1); let n = 0; timer = setInterval(() => fn(++n > 16 ? 3 : 1), 35); });   // small, frequent steps: the aim line glides
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   }
+  // the range's settings: putt length (or random), weather, wind speed and where it blows (↑ = toward the target)
+  let psOpen = false, psLocal = null, psT = 0;
+  const DIRS = [[45, '↖'], [0, '↑'], [315, '↗'], [90, '←'], [null, ''], [270, '→'], [135, '↙'], [180, '↓'], [225, '↘']];
+  function renderPrac() {
+    const s = state, P = s?.pset;
+    $('drSet').textContent = t('Settings'); $('drSet').classList.toggle('sel', psOpen);
+    $('drSet').style.display = P ? '' : 'none';
+    $('pracSet').classList.toggle('on', psOpen && !!P);
+    if (!P || !psOpen) return;
+    $('psPL').textContent = t('Putt length'); $('psWL').textContent = t('Weather'); $('psSL').textContent = t('Wind');
+    $('psPutt').style.display = s.drill === 'putt' ? '' : 'none';
+    $('ppVal').textContent = P.putt ? t('{d} m', { d: P.putt }) : t('Random');
+    $('ppRand').textContent = t('Random'); $('ppRand').classList.toggle('sel', !P.putt);
+    const wb = $('psWeather'); wb.innerHTML = '';
+    for (const [v, label] of s.weathers || []) {
+      const b = document.createElement('button'); b.textContent = t(label); b.classList.toggle('sel', P.weather === v);
+      b.onclick = () => pset({ weather: v }); wb.append(b);
+    }
+    $('wsVal').textContent = P.wind ? `${P.wind} m/s` : t('Calm');
+    const db = $('psDir'); db.innerHTML = ''; db.classList.toggle('calm', !P.wind);
+    for (const [deg, arrow] of DIRS) {
+      if (deg == null) { const c = document.createElement('span'); c.textContent = t('Wind'); db.append(c); continue; }
+      const b = document.createElement('button'); b.textContent = arrow; b.classList.toggle('sel', P.dir === deg);
+      b.onclick = () => pset({ dir: deg }); db.append(b);
+    }
+  }
+  /** Change a setting: shown at once, the screen applies it (and echoes it back in the next state). */
+  function pset(m) {
+    if (!state?.pset || swing.armed) return;
+    Object.assign(state.pset, m); psLocal = { ...psLocal, ...m }; psT = performance.now(); renderPrac(); buzz(6);
+    send({ type: 'pracset', ...m });
+  }
+  $('drSet').addEventListener('click', () => { psOpen = !psOpen; buzz(6); renderPrac(); });
+  $('ppMinus').addEventListener('click', () => pset({ putt: Math.max(1, (state.pset.putt || 6) - 1) }));
+  $('ppPlus').addEventListener('click', () => pset({ putt: Math.min(state.puttMax || 20, (state.pset.putt || 4) + 1) }));
+  $('ppRand').addEventListener('click', () => pset({ putt: 0 }));
+  $('wsMinus').addEventListener('click', () => pset({ wind: Math.max(0, state.pset.wind - 1) }));
+  $('wsPlus').addEventListener('click', () => pset({ wind: Math.min(state.windMax || 15, state.pset.wind + 1) }));
   $('drEnd').addEventListener('click', async () => {
     if (swing.armed || !await Dialog.ask(t('End practice?'), { ok: 'End practice', danger: true })) return;
     send({ type: 'end_practice' });

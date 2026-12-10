@@ -646,13 +646,14 @@ export const HOLES = [
   // a wide range with distance targets, and a putting green beside the bays (the hole's cup is on it).
   {
     name: 'Practice Range', par: 3, practice: true,
-    tee: [0, 0], pin: [-48, -10], teeW: 26,          // teeW: the tee line is this wide (half-width, m)
+    tee: [0, 0], pin: [-52, -10], teeW: 26,          // teeW: the tee line is this wide (half-width, m)
     axis: [0, 1],                                    // the range runs this way (the cup is off to the side)
     path: [[0, 0], [0, 300]], roughW: 72,
     fairways: [{ path: [[0, 14], [0, 300]], width: 84 }],
-    green: { c: [-48, -12], r: 14 },
+    green: { c: [-52, -14], r: 18 },                 // big enough for putts up to 20 m
     bunkers: [], water: [],
-    targets: [[50, -9], [100, 12], [150, -15], [200, 9], [250, -4]],   // distance flags with rings: [m out, m to the left]
+    targets: [[50, -9], [100, 12], [150, -15], [200, 9], [250, -4]],   // target greens with flags: [m out, m to the left]
+    nets: 70,                                        // safety nets this far either side (and across the far end)
     seed: 523,
     terrain: { amp: 0.35, rise: 0, teeLift: 0.1, greenLift: 0.25, greenSlope: [0.011, 0.007] },
   },
@@ -1233,6 +1234,7 @@ export function makeTrees(h) {
     else if ((s === 'rough' || s === 'waste') && d > 24 && Math.hypot(x - h.green.c[0], z - h.green.c[1]) > h.green.r + 12 &&
              Math.hypot(x - h.tee[0], z - h.tee[1]) > 20) ok = rnd() < roughP;
     if (!ok) continue;
+    if (h.nets && d < h.nets + 4) continue;            // nothing grows inside the range's nets
     if (h.fairways.some(f => distToPath(x, z, f.path) < f.width / 2 + 6)) continue;
     if ((h.propsW || []).some(q => Math.hypot(q.x - x, q.z - z) < q.R + 4)) continue;
     if ((h.propsW || []).some(q => {                       // the cleared strip under a chairlift

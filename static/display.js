@@ -1679,26 +1679,75 @@ function buildHole(h) {
 
   greenGrid = buildGreenGrid(h);
   courseGroup.add(greenGrid);
-  if (h.targets) buildTargets(h);
+  if (h.practice) buildRange(h);
   mm.bg = null; mm.hole = h;                 // drawn the first time the HUD shows it (not in the lobby)
 }
 
-/** The range's distance targets: a flag, a ring on the turf and a sign with the distance, facing the bays. */
-function buildTargets(h) {
-  const cols = [0xe63b2e, 0xf2c230, 0x2f9e44, 0x3b82f6, 0x9b5de5], pole = mat(0xf5f5f5), yaw = Math.atan2(h.axis[0], h.axis[1]);
+/** The practice range, like a real one: a covered row of hitting bays (roof, posts, back wall, dividers, mats,
+ *  ball baskets), target greens with flags and distance boards out on the range, balls lying about, floodlights,
+ *  and tall safety nets down both sides and across the far end. */
+function buildRange(h) {
+  const yaw = Math.atan2(h.axis[0], h.axis[1]), F = h.axis, Lf = [h.axis[1], -h.axis[0]];   // forward; the golfer's left
+  const at = (s, off) => [h.tee[0] + F[0] * s + Lf[0] * off, h.tee[1] + F[1] * s + Lf[1] * off];
+  const y0 = heightAt(h, h.tee[0], h.tee[1]);
+  // ---- the bay building, built in its own frame: x = left, z = forward, the hitting line at z = 0
+  const bld = new THREE.Group();
+  bld.position.set(h.tee[0], y0, h.tee[1]); bld.rotation.y = yaw;
+  const box = (w, hh, d, x, y, z, m, cast = true) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m);
+    o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; bld.add(o); return o;
+  };
+  const BW = 3.6, N = 15, W = BW * N, ROOF = 5.4, D0 = 0.6, D1 = -8.6;       // bay width and count; roof height; front/back
+  const white = mat(0xf2efe6, { roughness: 0.7 }), green = mat(0x1f5a3a, { roughness: 0.6 }), wood = mat(0xb89a74, { roughness: 0.8 });
+  box(W + 0.6, 0.3, D0 - D1 + 0.6, 0, ROOF + 0.3, (D0 + D1) / 2, green);                                    // roof
+  box(W + 0.4, 0.06, D0 - D1 + 0.4, 0, ROOF + 0.12, (D0 + D1) / 2, mat(0xf4f2ec, { roughness: 0.9 }), false);   // white ceiling
+  box(W + 0.7, 0.55, 0.12, 0, ROOF - 0.05, D0 + 0.3, white);                                                // fascia
+  box(W + 0.6, 0.06, D0 - D1, 0, 0.03, (D0 + D1) / 2 - 0.2, mat(0x9a9890, { roughness: 0.95 }), false);   // concrete floor
+  box(W + 0.6, ROOF, 0.25, 0, ROOF / 2, D1 - 0.1, white);                                                    // back wall
+  for (let k = 0; k <= N; k += 3) for (const z of [D0, D1 + 0.3]) box(0.28, ROOF, 0.28, -W / 2 + k * BW, ROOF / 2, z, white);   // posts
+  const turf = mat(0x2f7d3a, { roughness: 1 }), rubber = mat(0x222222, { roughness: 0.9 }), basket = mat(0x2a6e3f, { roughness: 0.6 });
+  const balls = [];
+  for (let k = 0; k < N; k++) {
+    const x = -W / 2 + (k + 0.5) * BW;
+    box(2.6, 0.04, 1.9, x, 0.07, -0.35, turf, false);                         // the hitting mat
+    box(0.9, 0.05, 0.9, x - 0.6, 0.075, -0.6, rubber, false);                 // the stance strip beside it
+    if (k) box(0.05, 0.95, 2.0, x - BW / 2, 0.52, -1.9, wood);                 // low dividers between bays
+    const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.32, 12), basket);
+    bk.position.set(x + 1.15, 0.22, -1.5); bk.castShadow = true; bld.add(bk);
+    balls.push([x + 1.15, 0.4, -1.5]);
+  }
+  // a small heap of balls in each basket (one instanced mesh for every ball on the range)
+  const ballGeo = new THREE.SphereGeometry(0.055, 8, 6), ballMat = mat(0xfafafa, { roughness: 0.4 });
+  const heap = new THREE.InstancedMesh(ballGeo, ballMat, balls.length * 6), m4 = new THREE.Matrix4();
+  balls.forEach(([x, y, z], i) => { for (let j = 0; j < 6; j++) heap.setMatrixAt(i * 6 + j, m4.makeTranslation(x + Math.cos(j) * 0.1 * (j % 3), y + (j > 3 ? 0.06 : 0), z + Math.sin(j) * 0.1 * (j % 3))); });
+  bld.add(heap);
+  courseGroup.add(bld);
+
+  // ---- out on the range
+  let seed = h.seed;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const strewn = new THREE.InstancedMesh(ballGeo, ballMat, 420);
+  for (let i = 0; i < strewn.count; i++) {
+    const s = 25 + rnd() ** 0.8 * 230, off = (rnd() - 0.5) * 70, [x, z] = at(s, off);
+    strewn.setMatrixAt(i, m4.makeTranslation(x, heightAt(h, x, z) + 0.05, z));
+  }
+  courseGroup.add(strewn);
+  const cols = [0xe63b2e, 0xf2c230, 0x2f9e44, 0x3b82f6, 0x9b5de5], pole = mat(0xf5f5f5);
+  const tgreen = mat(0x7ccf5a, { roughness: 0.9 });
   h.targets.forEach(([d, off], i) => {                        // staggered left and right, so the far ones show
-    const x = h.tee[0] + h.axis[0] * d + h.axis[1] * off, z = h.tee[1] + h.axis[1] * d - h.axis[0] * off, y = heightAt(h, x, z);
+    const [x, z] = at(d, off), y = heightAt(h, x, z), r = 6 + d / 50;
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    g.add(cyl(v3(0, 0, 0), v3(0, 3.4, 0), 0.05, pole));
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8).translate(0.65, 3.0, 0), mat(cols[i], { side: THREE.DoubleSide }));
+    // a target green following the turf, a coloured ring round it and the flag in the middle
+    const disc = new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), ring = new THREE.RingGeometry(r, r + 0.8, 48).rotateX(-Math.PI / 2);
+    for (const geo of [disc, ring]) { const pa = geo.attributes.position; for (let k = 0; k < pa.count; k++) pa.setY(k, heightAt(h, x + pa.getX(k), z + pa.getZ(k)) - y + (geo === disc ? 0.04 : 0.06)); }
+    const dm = new THREE.Mesh(disc, tgreen); dm.receiveShadow = true; g.add(dm);
+    g.add(new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: cols[i], transparent: true, opacity: 0.75, depthWrite: false })));
+    g.add(cyl(v3(0, 0, 0), v3(0, 3.6, 0), 0.05, pole));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8).translate(0.65, 3.2, 0), mat(cols[i], { side: THREE.DoubleSide }));
     flag.rotation.y = yaw + Math.PI / 2; flag.castShadow = true;
     g.add(flag);
-    // a ring on the turf, following its rise and fall
-    const ring = new THREE.RingGeometry(9, 10, 64).rotateX(-Math.PI / 2), pa = ring.attributes.position;
-    for (let k = 0; k < pa.count; k++) pa.setY(k, heightAt(h, x + pa.getX(k), z + pa.getZ(k)) - y + 0.05);
-    g.add(new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: cols[i], transparent: true, opacity: 0.6, depthWrite: false })));
-    // the sign: the distance, readable from the bays
+    // the distance board, readable from the bays
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
     const c = cv.getContext('2d');
     c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 128);
@@ -1706,13 +1755,42 @@ function buildTargets(h) {
     c.fillStyle = '#1d2a22'; c.font = '900 76px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(`${d} m`, 128, 74);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshBasicMaterial({ map: tex }));
-    const sx = 2.6;
-    sign.position.set(Math.cos(yaw) * sx, heightAt(h, x + Math.cos(yaw) * sx, z - Math.sin(yaw) * sx) - y + 1.4, -Math.sin(yaw) * sx);
-    sign.rotation.y = yaw + Math.PI;                           // facing back down the range, to the bays
-    g.add(sign);
+    const k = 1 + d / 120, board = new THREE.Mesh(new THREE.PlaneGeometry(3.2 * k, 1.6 * k), new THREE.MeshBasicMaterial({ map: tex }));
+    const bx = Math.cos(yaw) * (r + 2.5), bz = -Math.sin(yaw) * (r + 2.5);
+    board.position.set(bx, heightAt(h, x + bx, z + bz) - y + 0.9 * k + 0.3, bz);
+    board.rotation.y = yaw + Math.PI;
+    const legs = cyl(v3(bx, heightAt(h, x + bx, z + bz) - y, bz), v3(bx, board.position.y, bz), 0.06, pole);
+    g.add(legs, board);
     courseGroup.add(g);
   });
+  // ---- safety nets: poles and netting down both sides and across the far end
+  const NH = 22, len = 320, cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const nc = cv.getContext('2d'); nc.strokeStyle = 'rgba(30,40,35,0.9)'; nc.lineWidth = 3;
+  nc.beginPath(); nc.moveTo(0, 0); nc.lineTo(64, 0); nc.moveTo(0, 0); nc.lineTo(0, 64); nc.stroke();
+  const netTex = new THREE.CanvasTexture(cv); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping;
+  const netMat = (w) => { const t = netTex.clone(); t.needsUpdate = true; t.repeat.set(w / 1.2, NH / 1.2);
+    return new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }); };
+  const netPole = mat(0x5a5f58, { roughness: 0.7 });
+  const wall = (s0, o0, s1, o1) => {
+    const [x0, z0] = at(s0, o0), [x1, z1] = at(s1, o1), w = Math.hypot(x1 - x0, z1 - z0);
+    const yb = Math.min(heightAt(h, x0, z0), heightAt(h, x1, z1));
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(w, NH), netMat(w));
+    net.position.set((x0 + x1) / 2, yb + NH / 2, (z0 + z1) / 2); net.rotation.y = Math.atan2(x1 - x0, z1 - z0) - Math.PI / 2;
+    courseGroup.add(net);
+    const n = Math.max(1, Math.round(w / 40));
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n, y = heightAt(h, x, z);
+      const p = cyl(v3(x, y, z), v3(x, y + NH + 0.5, z), 0.22, netPole); p.castShadow = true; courseGroup.add(p);
+    }
+  };
+  wall(-6, h.nets, len, h.nets); wall(-6, -h.nets, len, -h.nets); wall(len, h.nets, len, -h.nets);
+  // floodlights at the ends of the building, aimed down the range
+  for (const side of [1, -1]) {
+    const [x, z] = at(-4, side * (W / 2 + 3)), y = heightAt(h, x, z);
+    const p = cyl(v3(x, y, z), v3(x, y + 14, z), 0.18, netPole); p.castShadow = true; courseGroup.add(p);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 0.5), mat(0x3a3d3a, { emissive: 0x222222 }));
+    lamp.position.set(x, y + 14.2, z); lamp.rotation.set(-0.5, yaw, 0, 'YXZ'); courseGroup.add(lamp);
+  }
 }
 
 /** Putting grid on the green: 1 m grid lines plus arrows pointing downhill (blue = gentle, red = steep). */
@@ -3115,7 +3193,8 @@ const G = {
   weatherPick: keptWeather(), weather: 'sunny',   // the host's pick; the weather on this hole
   ballPick: new Map(),      // player id -> ball kind, picked in the lobby
   public: keptPublic(),     // online rooms show in everyone's room list to watch (the host can turn it off)
-  practice: false, drill: new Map(), curDrill: 'range',   // practice range: on; each player's drill; the one on the turn
+  practice: false, drill: new Map(), curDrill: 'range',
+  pracSet: { putt: 0, weather: 'sunny', wind: 2, dir: 0 },   // the range's settings (see setPractice)   // practice range: on; each player's drill; the one on the turn
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
   shotFrom: null, shotDir: 0, resultCb: null,
@@ -3321,7 +3400,8 @@ function stateFor(id) {
       // the whole bag goes along, so the phone can switch clubs on the tap without waiting for the echo
       const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
       return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx],
-        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host } : {}) };
+        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: G.pracSet,
+          weathers: Object.entries(WEATHERS).map(([v, w]) => [v, w.label]), puttMax: PUTT_MAX, windMax: WIND_MAX } : {}) };
     }
     return { phase: 'watch', title: 'Watch the ball!', text: holeTxt };
   }
@@ -3379,6 +3459,7 @@ function handleInput(id, m) {
       return broadcastState();
     }
     if (m.type === 'end_practice' && isHost) return backToLobby('Practice over', 'Back in the lobby');
+    if (m.type === 'pracset' && G.roster.some(r => r.id === id)) return setPractice(m);
   }
   if (m.type === 'skip_away' && G.phase === 'waiting' && isHost) {
     for (const r of G.roster) if (!r.holed && !connected(r.id)) r.skipHole = true;
@@ -3472,7 +3553,7 @@ function startGame() {
 function startHole() {
   clearTimeout(G.timer);
   G.hole = G.round[G.holeIdx];
-  G.weather = rollWeather(); setWet(wetWeather());
+  G.weather = G.practice ? G.pracSet.weather : rollWeather(); setWet(wetWeather());
   snapCover();                               // the last picture covers building the hole and warming it up
   buildHole(G.hole);
   G.roster.forEach((r, i) => teeUp(r, i));
@@ -3483,6 +3564,7 @@ function startHole() {
   const a = Math.random() * Math.PI * 2;
   G.wind = G.windBase = { x: Math.sin(a) * speed, z: Math.cos(a) * speed, speed };
   flagGroup.rotation.y = a - Math.PI / 2;
+  if (G.practice) pracWind();                  // the range: the wind the player set
   G.cur = null;
   for (const r of G.roster) r.golfer.group.visible = false;
   aimLine.visible = aimRing.visible = false;
@@ -3555,7 +3637,32 @@ function nextTurn() {
 // Its own rules: no par, no score, no penalties. Single player for now (the host; anyone else watches), but the
 // turns already go round in order. The drill is picked on the phone, right on the turn: hitting from a bay on
 // the tee line, or putts on the green.
-const DRILLS = { range: { label: 'Range', sub: 'Hit from a bay: distance and line' }, putt: { label: 'Putting', sub: 'Putts from 1.5 to 8 m' } };
+const DRILLS = { range: { label: 'Range', sub: 'Hit from a bay: distance and line' }, putt: { label: 'Putting', sub: 'Putts of the length you set' } };
+const PUTT_MAX = 20, WIND_MAX = 15;
+/** The range's settings, changed from the phone: putt length (0 = random), weather, wind speed and where it
+ *  blows to (degrees from straight down the range, + = to the left). */
+function setPractice(m) {
+  const s = G.pracSet;
+  if (m.putt != null) s.putt = Math.max(0, Math.min(PUTT_MAX, Math.round(+m.putt) || 0));
+  if (WEATHERS[m.weather]) s.weather = m.weather;
+  if (m.wind != null) s.wind = Math.max(0, Math.min(WIND_MAX, Math.round(+m.wind) || 0));
+  if (m.dir != null) s.dir = ((Math.round((+m.dir || 0) / 45) * 45) % 360 + 360) % 360;
+  if (s.weather !== G.weather) {
+    G.weather = s.weather; setWet(wetWeather());
+    applyTheme(G.hole); buildWindFx(G.hole); warmUp();
+  }
+  pracWind();
+  if (G.cur && G.phase === 'aim') {
+    if (m.putt != null && G.curDrill === 'putt') return practiceSetup(G.cur);   // a new putt of that length
+    useBall(G.cur); updateAimGuide();
+  }
+  refreshHud(); broadcastState();
+}
+function pracWind() {
+  const s = G.pracSet, h = G.hole, a = Math.atan2(h.axis[0], h.axis[1]) + s.dir * Math.PI / 180;
+  G.wind = G.windBase = { x: Math.sin(a) * s.wind, z: Math.cos(a) * s.wind, speed: s.wind };
+  if (flagGroup) flagGroup.rotation.y = a - Math.PI / 2;
+}
 const drillChoices = (id) => Object.entries(DRILLS).map(([value, d], i) =>
   ({ type: 'drill', value, label: d.label, sub: d.sub, on: value === (G.drill.get(id) || 'range'), head: i ? undefined : 'Practice' }));
 const pracOf = (r) => r.prac ||= { n: 0, best: 0, sum: 0, made: 0, tries: 0 };
@@ -3589,8 +3696,9 @@ function practiceSetup(r) {
   for (const q of G.roster) if (q !== r) { q.ball.visible = false; q.markerOn = false; q.golfer.group.visible = false; }
   if (drill === 'putt') {
     let p = null;
-    for (let k = 0; k < 30 && !p; k++) {
-      const a = Math.random() * Math.PI * 2, d = 1.5 + Math.random() * 6.5;
+    const want = G.pracSet.putt;                // 0: a random length each time
+    for (let k = 0; k < 80 && !p; k++) {
+      const a = Math.random() * Math.PI * 2, d = want || 1.5 + Math.random() * 6.5;
       const q = { x: h.pin[0] + Math.sin(a) * d, z: h.pin[1] + Math.cos(a) * d };
       if (Math.hypot(q.x - h.green.c[0], q.z - h.green.c[1]) < h.green.r - 1) p = q;
     }
@@ -3599,7 +3707,7 @@ function practiceSetup(r) {
     G.clubIdx = putter;
   } else {
     const n = G.roster.length, i = G.roster.indexOf(r);
-    r.pos = { x: h.tee[0] + Math.max(-22, Math.min(22, (i - (n - 1) / 2) * 4.5)), z: h.tee[1] };
+    r.pos = { x: h.tee[0] + Math.max(-6, Math.min(6, Math.round(i - (n - 1) / 2))) * 3.6, z: h.tee[1] };   // the middle bays
     G.aim = Math.atan2(h.axis[0], h.axis[1]);
     G.clubIdx = r.pracClub != null && !CLUBS[r.pracClub].putter ? r.pracClub : 0;   // the club they hit last
   }

@@ -168,7 +168,23 @@
   #drillRow { display: none; }                 /* practice range only: hitting or putting */
   #drillRow.on { display: flex; }
   #drillRow button { padding: 8px; font-size: 16px; }
-  #drillRow #drEnd { flex: 0 0 auto; padding: 8px 12px; font-size: 14px; opacity: .8; }
+  #drillRow #drEnd, #drillRow #drSet { flex: 0 0 auto; padding: 8px 12px; font-size: 14px; }
+  #drillRow #drEnd { opacity: .8; }
+  /* the range's settings: putt length, weather, wind */
+  #pracSet { display: none; flex-direction: column; gap: 7px; padding: 9px 10px; border: 1px solid rgba(255,255,255,.2); border-radius: 14px; background: rgba(0,0,0,.18); }
+  #pracSet.on { display: flex; }
+  .psRow { display: flex; align-items: center; gap: 6px; }
+  .psRow .lbl { flex: none; width: 4.6em; font-size: 13px; opacity: .8; line-height: 1.2; }
+  .psRow > button { flex: none; padding: 6px 0; width: 38px; font-size: 17px; }
+  .psRow #ppRand { width: auto; padding: 6px 10px; font-size: 14px; }
+  .psRow b { flex: none; min-width: 4.2em; text-align: center; font-size: 16px; }
+  .psRow button.sel { background: rgba(159,240,180,.14); border-color: var(--mint); color: var(--mint); }
+  #psWeather { display: flex; gap: 4px; flex: 1; }
+  #psWeather button { flex: 1; padding: 7px 2px; font-size: 13px; min-width: 0; }
+  #psDir { display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; margin-left: auto; }
+  #psDir button { padding: 2px 0; font-size: 15px; min-width: 0; border-radius: 7px; }
+  #psDir span { display: flex; align-items: center; justify-content: center; font-size: 11px; opacity: .7; }
+  #psDir.calm { opacity: .35; pointer-events: none; }
   table { border-collapse: collapse; width: 100%; font-size: 15px; }
   td, th { padding: 6px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.15); }
   td:first-child, th:first-child { text-align: left; }
@@ -238,7 +254,12 @@
 
     <!-- your turn -->
     <div class="screen" id="pTurn">
-      <div class="toggle" id="drillRow"><button id="drRange" data-d="range"></button><button id="drPutt" data-d="putt"></button><button id="drEnd"></button></div>
+      <div class="toggle" id="drillRow"><button id="drRange" data-d="range"></button><button id="drPutt" data-d="putt"></button><button id="drSet"></button><button id="drEnd"></button></div>
+      <div id="pracSet">
+        <div class="psRow" id="psPutt"><span class="lbl" id="psPL"></span><button id="ppMinus">−</button><b id="ppVal"></b><button id="ppPlus">+</button><button id="ppRand"></button></div>
+        <div class="psRow"><span class="lbl" id="psWL"></span><div id="psWeather"></div></div>
+        <div class="psRow"><span class="lbl" id="psSL"></span><button id="wsMinus">−</button><b id="wsVal"></b><button id="wsPlus">+</button><div id="psDir"></div></div>
+      </div>
       <div class="club">
         <button id="clubPrev">‹</button>
         <div id="clubName"><span id="clubTxt"></span><span id="clubDist"></span></div>
