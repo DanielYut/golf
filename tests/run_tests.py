@@ -163,6 +163,14 @@ async def test_names():
         check(names == ["玩家1", "阿明", "玩家3"], f"names: {names}")
         await env.join(phones[2], room, "")   # joining again keeps its own number
         check(await phones[2].wait("document.getElementById('pname').textContent == '玩家3'", 10), "rejoin lost the number")
+        # each phone picks its own ball; the big screen's line-up shows them
+        for p, ball in zip(phones, ["火箭球", "陀螺球", "雨林球"]):
+            sel = f"[...document.querySelectorAll('#choiceBox button[data-type=ball]')].find(b => b.textContent.includes('{ball}'))"
+            check(await p.wait(f"!!({sel})", 10), f"no {ball} on the phone")
+            await p.ev(f"({sel}).click()")
+        lineup = await host.wait("['火箭球', '陀螺球', '雨林球'].every(b => document.getElementById('lineup').textContent.includes(b))"
+                                 " && document.getElementById('lineup').textContent", 10)
+        check(lineup and all(n in lineup for n in names), f"line-up: {lineup!r}")
         await phones[0].click("hostBtn")
         shots = await play_until(env, phones, lambda: asyncio.sleep(0, False), max_turns=3)
         check(shots == 3, f"the game stalled after {shots} shots")
@@ -184,7 +192,7 @@ async def test_weather():
             check(await phone.wait(f"!!({btn})", 10), f"no {name} choice on the host's phone")
             await phone.ev(f"({btn}).click()")
             check(await host.wait(f"document.getElementById('lobbyCourse').textContent.includes('{name}')", 10), f"lobby doesn't show {name}")
-            check(await phone.ev("document.querySelectorAll('#choiceBox button.sel').length") == 2, "picking the weather dropped the course pick")
+            check(await phone.ev("document.querySelectorAll('#choiceBox button.sel[data-type=course]').length") == 1, "picking the weather dropped the course pick")
             await phone.click("hostBtn")
             check(await host.wait(f"document.getElementById('weatherTxt').textContent.includes('{name}')", 15), f"HUD doesn't show {name}")
             if pick == "chaos":   # make the next turn's lightning certain

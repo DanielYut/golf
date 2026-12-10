@@ -287,6 +287,7 @@
       const on = pick && c.type === pick.type ? c.value === pick.value : c.on;
       if (c.head) { const h = document.createElement('div'); h.className = 'head'; h.textContent = t(c.head); cb.append(h); }
       const b = document.createElement('button'); b.className = on ? 'sel' : ''; b.dataset.type = c.type;
+      if (c.type !== 'course') b.classList.add('tile');   // weather and ball: small tiles, the chosen one's note below
       b.textContent = (on ? '✓ ' : '') + t(c.label);
       const sm = document.createElement('small'); sm.textContent = t(c.sub || ''); b.append(sm);
       b.onclick = () => {   // show the pick at once; the display's state echo confirms it a moment later
@@ -298,10 +299,13 @@
       };
       cb.append(b);
     }
-    const ws = (s.choices || []).filter(c => c.type === 'weather'), wsel = ws.find(c => pick?.type === 'weather' ? c.value === pick.value : c.on);
-    if (wsel) {                                  // the chosen weather's note, under its tiles
-      const n = document.createElement('div'); n.className = 'wnote'; n.textContent = t(wsel.sub || '');
-      [...cb.querySelectorAll('button[data-type=weather]')].at(-1).after(n);
+    for (const type of ['ball', 'weather']) {   // the chosen tile's note, under its group
+      const sel = (s.choices || []).find(c => c.type === type && (pick?.type === type ? c.value === pick.value : c.on));
+      const last = [...cb.querySelectorAll(`button[data-type=${type}]`)].at(-1);
+      if (!sel || !last) continue;
+      const n = document.createElement('div'); n.className = 'wnote';
+      n.textContent = t(sel.sub || '') + (sel.extra ? ' ' + t(sel.extra) : '');
+      last.after(n);
     }
     cb.scrollTop = top;   // rebuilt on every state: keep the list where the player had scrolled it
     const hb = $('hostBtn');

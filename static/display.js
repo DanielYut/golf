@@ -2496,6 +2496,119 @@ const WEATHERS = {
   chaos: { icon: '⛈️', label: 'Chaos', sub: 'Gale, rain and lightning: a strike costs a stroke' },
 };
 const wetWeather = () => G.weather === 'rain' || G.weather === 'chaos';
+
+// =====================================================================  balls
+// Each player picks a ball in the lobby. Every ball gives something and costs something; the last two are
+// bets on the weather: a big help when the hole's weather is theirs, a cost when it isn't. When the host
+// has fixed the weather (no gamble) a winning bet pays half.
+// mods: dist = distance change on full swings (not putts), curve = sidespin x, wind = wind felt x,
+// wet = how much wet turf affects it (x), drag = rolling resistance x.
+const BALLS = {
+  standard: { label: 'Standard ball', sub: 'No tricks, no surprises', look: ['#f4f4f2', 'dimples'] },
+  rocket:   { label: 'Rocket ball', sub: '+6% distance, but a miss curves 1.4 times as much', mods: { dist: 0.06, curve: 1.4 }, look: ['#ff6a3d', 'flames'] },
+  gyro:     { label: 'Gyro ball', sub: 'Curves half as much, -4% distance', mods: { dist: -0.04, curve: 0.5 }, look: ['#3d8bff', 'ring'] },
+  storm:    { label: 'Storm ball', sub: 'Bet on gale or chaos: wind -60%, +8% distance, 30% less curve. Wrong bet: -5% distance',
+              bet: () => G.weather === 'gale' || G.weather === 'chaos', win: { wind: 0.4, dist: 0.08, curve: 0.7 }, lose: { dist: -0.05 },
+              betOn: 'Bets on: gale, chaos', look: ['#7a6cc4', 'swirl'] },
+  jungle:   { label: 'Jungle ball', sub: 'Bet on rain or chaos: wet turf doesn\'t slow it, +5% distance. Wrong bet: -15% roll, -3% distance',
+              bet: () => G.weather === 'rain' || G.weather === 'chaos', win: { wet: 0, dist: 0.05 }, lose: { drag: 1.18, dist: -0.03 },
+              betOn: 'Bets on: rain, chaos', look: ['#3fae5a', 'drops'] },
+};
+/** What the ball of roster entry r does on this hole: { speed, curve, wind, wet, drag }. */
+function ballMods(r) {
+  const B = BALLS[r?.ballKind] || BALLS.standard;
+  const m = { dist: 0, curve: 1, wind: 1, wet: 1, drag: 1, ...B.mods };
+  if (B.bet) {
+    if (B.bet()) {
+      const k = WEATHERS[G.weatherPick] ? 0.5 : 1;            // a fixed forecast pays half
+      const w = B.win;
+      m.dist = (w.dist ?? 0) * k; m.curve = 1 + ((w.curve ?? 1) - 1) * k; m.wind = 1 + ((w.wind ?? 1) - 1) * k;
+      m.wet = 1 + ((w.wet ?? 1) - 1) * k;
+    } else Object.assign(m, B.lose);
+  }
+  return { speed: 1 + m.dist * 1.1, curve: m.curve, wind: m.wind, wet: (wetWeather() ? 1 : 0) * m.wet, drag: m.drag };
+}
+// The lobby line-up's bars (0..5): [always, with the weather bet won] - the second part shows striped.
+const BALL_STATS = {
+  standard: { dist: [3], ctrl: [3], wind: [3], wet: [3] },
+  rocket:   { dist: [4.5], ctrl: [1.5], wind: [3], wet: [3] },
+  gyro:     { dist: [2], ctrl: [5], wind: [3], wet: [3] },
+  storm:    { dist: [2, 4.5], ctrl: [3, 4], wind: [3, 5], wet: [3] },
+  jungle:   { dist: [2.5, 4], ctrl: [3], wind: [3], wet: [2, 5] },
+};
+const STAT_NAMES = { dist: 'Distance', ctrl: 'Control', wind: 'Wind resist', wet: 'Wet turf' };
+/** A ball's picture for the line-up (drawn once per kind): its colour, its pattern, a shine. */
+const ballPics = new Map();
+function ballPic(kind) {
+  if (ballPics.has(kind)) return ballPics.get(kind);
+  const S = 96, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), R = S / 2 - 3, [col, pat] = (BALLS[kind] || BALLS.standard).look;
+  g.save(); g.beginPath(); g.arc(S / 2, S / 2, R, 0, Math.PI * 2); g.clip();
+  g.fillStyle = col; g.fillRect(0, 0, S, S);
+  g.lineCap = 'round';
+  if (pat === 'dimples') {
+    g.fillStyle = 'rgba(0,0,0,.08)';
+    for (let y = 8; y < S; y += 11) for (let x = 8 + (y % 22 ? 5 : 0); x < S; x += 11) { g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill(); }
+  } else if (pat === 'flames') {
+    g.strokeStyle = '#ffd23d'; g.lineWidth = 9;
+    for (const o of [-22, 6, 34]) { g.beginPath(); g.moveTo(o, S + 4); g.quadraticCurveTo(o + 30, S / 2, o + 56, -4); g.stroke(); }
+  } else if (pat === 'ring') {
+    g.fillStyle = '#fff'; g.fillRect(0, S / 2 - 9, S, 18);
+    g.fillStyle = '#1d4fa8'; g.fillRect(0, S / 2 - 2, S, 4);
+  } else if (pat === 'swirl') {
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 6;
+    for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(S / 2, S / 2, 12 + i * 13, i * 2.1, i * 2.1 + 3.6); g.stroke(); }
+  } else if (pat === 'drops') {
+    g.fillStyle = '#1f6e35';
+    for (const [x, y] of [[26, 30], [60, 22], [44, 56], [74, 58], [22, 72], [56, 84]]) {
+      g.beginPath(); g.moveTo(x, y - 10); g.quadraticCurveTo(x + 8, y + 2, x, y + 6); g.quadraticCurveTo(x - 8, y + 2, x, y - 10); g.fill();
+    }
+  }
+  const sh = g.createRadialGradient(S * 0.36, S * 0.32, 2, S / 2, S / 2, R);   // light from the top left
+  sh.addColorStop(0, 'rgba(255,255,255,.75)'); sh.addColorStop(0.3, 'rgba(255,255,255,.1)');
+  sh.addColorStop(0.75, 'rgba(0,0,0,.05)'); sh.addColorStop(1, 'rgba(0,0,0,.4)');
+  g.fillStyle = sh; g.fillRect(0, 0, S, S);
+  g.restore();
+  const url = c.toDataURL();
+  ballPics.set(kind, url);
+  return url;
+}
+/** The lobby line-up: a card per player with their ball and what it does. */
+let lineupKinds = new Map();
+function refreshLineup() {
+  const box = $('lineup'), ps = [...G.players.values()].filter(p => p.connected);
+  const half = WEATHERS[G.weatherPick] ? 0.5 : 1;            // a fixed forecast: bets pay half
+  const key = ps.map(p => `${p.id}:${p.name}:${p.color}:${G.ballPick.get(p.id) || 'standard'}`).join('|') + half + I18N.lang;
+  if (box.dataset.k === key) return;
+  const before = lineupKinds;
+  lineupKinds = new Map(ps.map(p => [p.id, G.ballPick.get(p.id) || 'standard']));
+  box.dataset.k = key;
+  box.innerHTML = '';
+  for (const p of ps) {
+    const kind = G.ballPick.get(p.id) || 'standard', B = BALLS[kind], st = BALL_STATS[kind];
+    const card = document.createElement('div'); card.className = 'lu'; card.style.borderColor = p.color;
+    if (before.has(p.id) && before.get(p.id) !== kind) card.classList.add('pop');   // just switched
+    const img = document.createElement('img'); img.src = ballPic(kind); img.alt = '';
+    const nm = document.createElement('b'); nm.textContent = p.name; nm.style.color = p.color;
+    const bl = document.createElement('div'); bl.className = 'bn'; bl.textContent = tl(B.label);
+    card.append(img, nm, bl);
+    for (const [k, [base, win]] of Object.entries(st)) {
+      const row = document.createElement('div'); row.className = 'st';
+      const l = document.createElement('span'); l.textContent = tl(STAT_NAMES[k]);
+      const bar = document.createElement('i'), a = document.createElement('u');
+      a.style.width = `${base / 5 * 100}%`; bar.append(a);
+      if (win != null) { const w = document.createElement('s'); w.style.width = `${(win - base) * half / 5 * 100}%`; bar.append(w); }
+      row.append(l, bar); card.append(row);
+    }
+    if (B.betOn) { const bt = document.createElement('div'); bt.className = 'bet'; bt.textContent = tl(B.betOn); card.append(bt); }
+    box.append(card);
+  }
+}
+/** Set the turf for r's ball (the aim guide and the shot both use it); returns its mods. */
+function useBall(r) { const m = ballMods(r); setWet(m.wet, m.drag); return m; }
+const ballChoices = (id) => Object.entries(BALLS).map(([value, b], i) =>
+  ({ type: 'ball', value, label: b.label, sub: b.sub, on: value === (G.ballPick.get(id) || 'standard'), head: i ? undefined : 'Your ball',
+     extra: b.bet && WEATHERS[G.weatherPick] ? 'The host fixed the weather: a winning bet pays half' : undefined }));
 const windyWeather = () => G.weather === 'gale' || G.weather === 'chaos';
 // How likely each weather is on a random roll, by the hole's theme (%); chaos is always 5%.
 const WEATHER_ODDS = {
@@ -2557,7 +2670,7 @@ function predictShot(ball, onDone) {
 function predictMore(pr, steps) {
   const b = pr.b, step = 1 / 120, pin = G.hole.pin;
   for (; steps > 0 && (b.state === 'air' || b.state === 'roll') && pr.t < 30; steps--) {
-    const ev = stepBall(b, G.hole, G.wind, step, trees), t = pr.t += step;
+    const ev = stepBall(b, G.hole, G.shotWind || G.wind, step, trees), t = pr.t += step;
     if (b.state === 'air' && b.p.y > pr.apexY) { pr.apexY = b.p.y; pr.apexT = t; }
     if (ev === 'land' && !pr.land) { pr.land = { ...b.p }; pr.landT = t; }
     if (b.state !== 'air') {
@@ -2680,9 +2793,9 @@ function refreshRoomLine() {
 function snapshot() {
   return {
     type: 'sync', phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
-    hole: HOLES.indexOf(G.hole), wind: G.wind, weather: G.weather, weatherPick: G.weatherPick, cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
+    hole: HOLES.indexOf(G.hole), wind: G.wind, weather: G.weather, weatherPick: G.weatherPick, balls: [...G.ballPick], cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
     padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()].map(({ key, ...p }) => p),
-    roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, scores: r.scores, strokes: r.strokes, holed: r.holed,
+    roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, ballKind: r.ballKind, scores: r.scores, strokes: r.strokes, holed: r.holed,
       pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible })),
   };
 }
@@ -2731,6 +2844,7 @@ function applySync(s) {
   const hole = HOLES[s.hole] || HOLES[0], newHole = hole !== G.hole;
   const weather = WEATHERS[s.weather] ? s.weather : 'sunny', newWeather = weather !== G.weather;
   G.weather = weather; G.weatherPick = s.weatherPick || G.weatherPick; setWet(wetWeather());
+  G.ballPick = new Map(s.balls || []);
   if (newHole) { snapCover(); G.hole = hole; buildHole(hole); }
   else if (newWeather) { applyTheme(G.hole); buildWindFx(G.hole); }
   const warm = newHole || newWeather || s.roster.length !== G.roster.length;
@@ -2743,13 +2857,14 @@ function applySync(s) {
   }
   G.roster = s.roster.map(q => {
     const r = old.get(q.id) || { id: q.id, ...makeBall(q.color), golfer: makeGolfer(q.color) };
-    Object.assign(r, { name: q.name, color: q.color, scores: q.scores, strokes: q.strokes, holed: q.holed, pos: q.pos, prev: q.prev,
+    Object.assign(r, { name: q.name, color: q.color, ballKind: q.ballKind, scores: q.scores, strokes: q.strokes, holed: q.holed, pos: q.pos, prev: q.prev,
       skipHole: q.skipHole, awaySince: q.awaySince, markerOn: q.markerOn });
     r.ball.visible = q.ballVis;
     return r;
   });
   G.cur = G.roster.find(r => r.id === s.cur) || null;
   G.aim = s.aim; G.clubIdx = s.clubIdx; G.padHeld = s.padHeld; G.aimHeld = s.aimHeld;
+  if (G.cur) useBall(G.cur);
   // joined mid-shot (no local copy of it): just show where things are
   const phase = s.phase === 'swing' || s.phase === 'flight' ? 'result' : s.phase;
   const entering = newHole || phase !== prevPhase || s.turnId !== prevTurn;
@@ -2889,6 +3004,7 @@ const G = {
   holeIdx: 0, hole: HOLES[0], courseIdx: keptCourse(), round: COURSES[0].holes.map(i => HOLES[i]),
   wind: { x: 0, z: 0, speed: 0 },
   weatherPick: keptWeather(), weather: 'sunny',   // the host's pick; the weather on this hole
+  ballPick: new Map(),      // player id -> ball kind, picked in the lobby
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
   shotFrom: null, shotDir: 0, resultCb: null,
@@ -2983,7 +3099,7 @@ function addToRoster(p, late = false) {
   const r = {
     id: p.id, name: p.name, color: p.color, key: p.key,
     scores: late ? Array(G.holeIdx).fill(null) : [],
-    strokes: 0, holed: false, pos: { x: G.hole.tee[0], z: G.hole.tee[1] }, prev: null,
+    strokes: 0, holed: false, pos: { x: G.hole.tee[0], z: G.hole.tee[1] }, prev: null, ballKind: G.ballPick.get(p.id) || 'standard',
     ...makeBall(p.color), golfer: makeGolfer(p.color),
   };
   G.roster.push(r);
@@ -3058,7 +3174,7 @@ function stateFor(id) {
     case 'lobby':
       return { phase: 'lobby', title: "You're in!",
         text: host ? 'You are the host. Pick a course, then start when everyone has joined.' : `Course: ${COURSES[G.courseIdx].name} · waiting for the host…`,
-        choices: host ? [...weatherChoices(), ...courseChoices()] : null,
+        choices: host ? [...ballChoices(id), ...weatherChoices(), ...courseChoices()] : ballChoices(id),
         hostAction: host ? { type: 'start', label: 'Start Game' } : null };
     case 'scorecard':
       return { phase: 'scorecard', title: `Hole ${G.holeIdx + 1} complete`, text: 'Next hole starting soon…', scores: scores(),
@@ -3066,7 +3182,7 @@ function stateFor(id) {
     case 'final': {
       const s = scores();
       return { phase: 'final', title: s.length ? `🏆 ${s[0].name} wins!` : 'Game over', text: 'Final standings', scores: s,
-        choices: host ? [...weatherChoices(), ...courseChoices()] : null,
+        choices: host ? [...ballChoices(id), ...weatherChoices(), ...courseChoices()] : ballChoices(id),
         hostAction: host ? { type: 'again', label: `Play ${COURSES[G.courseIdx].name} ▶` } : null };
     }
     case 'waiting': {
@@ -3119,6 +3235,9 @@ function handleInput(id, m) {
   }
   if (m.type === 'weather' && (G.phase === 'lobby' || G.phase === 'final') && isHost && WEATHER_PICKS[m.value]) {
     G.weatherPick = m.value; refreshLobby(); return broadcastState();
+  }
+  if (m.type === 'ball' && (G.phase === 'lobby' || G.phase === 'final') && BALLS[m.value]) {
+    G.ballPick.set(id, m.value); refreshLobby(); return broadcastState();
   }
   if (m.type === 'next' && G.phase === 'scorecard' && isHost) return advanceHole();
   if (m.type === 'skip_away' && G.phase === 'waiting' && isHost) {
@@ -3276,6 +3395,7 @@ function nextTurn() {
   golferReset(cur.golfer);
   placeGolfer(cur.golfer, cur.pos, G.aim, CLUBS[G.clubIdx].putter);
   setPhase('aim');
+  useBall(cur);
   updateAimGuide();
   refreshHud(); refreshRoster();
   sfx.turn();
@@ -3342,9 +3462,12 @@ function launchBall(power, curve, lefty = false) {
   const r = G.cur, club = CLUBS[G.clubIdx];
   const surf = surfaceAt(G.hole, r.pos.x, r.pos.z);
   const { lie, spinLie } = lieFor(surf, club);
+  const bm = useBall(r), full = !club.putter;               // the ball's distance and curve act on full swings
+  if (full) curve *= bm.curve;
+  G.shotWind = { x: G.wind.x * bm.wind, z: G.wind.z * bm.wind, speed: G.wind.speed * bm.wind };
   const face = curve * 14;                                  // degrees, + = ball goes right
   const off = club.putter ? Math.max(-PUTT_FACE_MAX, Math.min(PUTT_FACE_MAX, face * PUTT_FACE_K)) : 0;
-  const L = launch(club, Math.max(0.02, power), G.aim - off * Math.PI / 180, lie, curve, spinLie);
+  const L = launch(club, Math.max(0.02, power), G.aim - off * Math.PI / 180, lie * (full ? bm.speed : 1), curve, spinLie);
   G.faceShot = { f: face, l: lefty, putter: !!club.putter, off, t: performance.now() };
   G.ball = { p: { x: r.pos.x, y: heightAt(G.hole, r.pos.x, r.pos.z), z: r.pos.z }, ...L, landed: null };
   r.prev = { ...r.pos };
@@ -3389,7 +3512,7 @@ function updateFlight(dt) {
   while (n-- > 0 && (b.state === 'air' || b.state === 'roll')) {
     const vy = b.v?.y ?? 0, sp = Math.hypot(b.v?.x ?? 0, b.v?.z ?? 0), air = b.state === 'air';
     b.pp = { x: b.p.x, y: b.p.y, z: b.p.z };
-    const ev = stepBall(b, G.hole, G.wind, step, trees);
+    const ev = stepBall(b, G.hole, G.shotWind || G.wind, step, trees);
     G.simT += step;
     const putter = CLUBS[G.clubIdx].putter;
     if (ev === 'tree') sfx.tree();
@@ -3621,6 +3744,7 @@ function refreshLobby() {
     } else d.textContent = tl('Player {n}', { n: i + 1 });
     slots.append(d);
   }
+  refreshLineup();
 }
 
 function refreshRoster() {
@@ -3739,8 +3863,9 @@ function updateAimGuide() {
     // predicted full-power flight arc (no wind / curve)
     const surf = surfaceAt(h, r.pos.x, r.pos.z);
     const { lie, spinLie } = lieFor(surf, club);
-    const st = { path: [] };
-    const sim = simulateShot(h, r.pos, club, 1, G.aim, lie, null, 0, spinLie, st);
+    const st = { path: [] }, bm = ballMods(r);
+    setWet(bm.wet, bm.drag);
+    const sim = simulateShot(h, r.pos, club, 1, G.aim, lie * bm.speed, null, 0, spinLie, st);
     for (const p of st.path) pts.push(v3(p.x, p.y + 0.06, p.z));
     pts.push(v3(sim.land.x, heightAt(h, sim.land.x, sim.land.z) + 0.06, sim.land.z));
     aimRing.position.set(sim.land.x, heightAt(h, sim.land.x, sim.land.z) + 0.15, sim.land.z);

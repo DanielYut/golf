@@ -36,10 +36,19 @@ export const SURFACES = {
 // Rain: soaked turf takes the bounce out of a landing and the pace out of a roll (greens putt slower).
 const WET_SURFACES = Object.fromEntries(Object.entries(SURFACES).map(([k, s]) => [k, s.a0 >= 99 ? s
   : { ...s, cor: s.cor * 0.7, crater: s.crater * 1.3, a0: s.a0 * 1.2, ac: s.ac * 1.3 + 0.03 }]));
-let wet = false;
-/** The display sets this per hole from the weather; every copy of the physics (prediction, aim guide, viewers) follows it. */
-export function setWet(on) { wet = !!on; }
-const turf = (name) => (wet ? WET_SURFACES : SURFACES)[name];
+let turfs = SURFACES;
+/** The display sets this each turn from the weather and the player's ball: wet 0 (dry) .. 1 (soaked),
+ *  drag scales rolling resistance. Every copy of the physics (prediction, aim guide, viewers) follows it. */
+export function setWet(wet = 0, drag = 1) {
+  wet = Math.max(0, Math.min(1, +wet || 0));
+  if (!wet && drag === 1) { turfs = SURFACES; return; }
+  const mix = (a, b) => a + (b - a) * wet;
+  turfs = Object.fromEntries(Object.entries(SURFACES).map(([k, s]) => {
+    const w = WET_SURFACES[k];
+    return [k, s.a0 >= 99 ? s : { ...s, cor: mix(s.cor, w.cor), crater: mix(s.crater, w.crater), a0: mix(s.a0, w.a0) * drag, ac: mix(s.ac, w.ac) * drag }];
+  }));
+}
+const turf = (name) => turfs[name];
 
 export const GRAVITY = 9.81;
 export const FRINGE_W = 2.5;      // collar of short grass around each green

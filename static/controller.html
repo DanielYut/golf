@@ -103,8 +103,8 @@
   /* the weather picks: three small tiles a row above the courses; only the chosen one shows its note */
   #choiceBox { grid-template-columns: repeat(3, 1fr); }
   #choiceBox button[data-type=course] { grid-column: 1 / -1; }
-  #choiceBox button[data-type=weather] { padding: 9px 6px; font-size: 15px; text-align: center; }
-  #choiceBox button[data-type=weather] small { display: none; }
+  #choiceBox button.tile { padding: 9px 6px; font-size: 15px; text-align: center; }
+  #choiceBox button.tile small { display: none; }
   #choiceBox .wnote { grid-column: 1 / -1; font-size: 13px; opacity: .75; margin: -2px 2px 0; line-height: 1.4; }
   #choiceBox button { text-align: left; padding: 12px 14px; font-size: 18px; }
   #choiceBox button small { display: block; font-size: 13px; font-weight: 500; opacity: .7; margin-top: 3px; line-height: 1.4; }

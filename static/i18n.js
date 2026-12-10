@@ -56,6 +56,17 @@
     '💨 Gale': '💨 狂風', 'Strong wind that shifts between shots': '強風，而且每一桿之間風向都會變',
     '⛈️ Chaos': '⛈️ 渾沌', 'Gale, rain and lightning: a strike costs a stroke': '狂風暴雨加上打雷：被雷劈到罰一桿',
     '⚡ {name} was struck by lightning!': '⚡ {name} 被雷劈到了！',
+    // ---- balls
+    'Your ball': '你的球', 'Standard ball': '標準球', 'No tricks, no surprises': '沒有特別效果，中規中矩',
+    'Rocket ball': '火箭球', '+6% distance, but a miss curves 1.4 times as much': '距離 +6%，但揮歪時曲球會放大 1.4 倍',
+    'Gyro ball': '陀螺球', 'Curves half as much, -4% distance': '曲球效果減半，距離 -4%',
+    'Storm ball': '風暴球', 'Bet on gale or chaos: wind -60%, +8% distance, 30% less curve. Wrong bet: -5% distance':
+      '押狂風或渾沌：押對時風的影響 -60%、距離 +8%、曲球少 30%；押錯時距離 -5%',
+    'Jungle ball': '雨林球', "Bet on rain or chaos: wet turf doesn't slow it, +5% distance. Wrong bet: -15% roll, -3% distance":
+      '押下雨或渾沌：押對時完全不受濕地影響、距離 +5%；押錯時滾動 -15%、距離 -3%',
+    'Distance': '距離', 'Control': '控制', 'Wind resist': '抗風', 'Wet turf': '濕地',
+    'Bets on: gale, chaos': '押：狂風、渾沌（斜線＝押中時）', 'Bets on: rain, chaos': '押：下雨、渾沌（斜線＝押中時）',
+    'The host fixed the weather: a winning bet pays half': '（主持人指定了天氣，押對的加成只算一半）',
     'Display opened in another window': '大螢幕已在其他視窗開啟', 'Reload this page to use it here': '重新整理此頁即可在這裡使用',
     '{name} is back': '{name} 回來了',
     '{name} left the game': '{name} 退出了對局', '{name} joined': '{name} 加入了', 'Everyone left the game': '玩家都離開了', 'Back in the lobby': '對局解散，回到大廳',
