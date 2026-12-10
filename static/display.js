@@ -3401,7 +3401,7 @@ function stateFor(id) {
       const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
       return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx],
         ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host, pset: G.pracSet,
-          weathers: Object.entries(WEATHERS).map(([v, w]) => [v, w.label]), puttMax: PUTT_MAX, windMax: WIND_MAX } : {}) };
+          weathers: PRAC_WEATHER.map(v => [v, WEATHERS[v].label]), puttMax: PUTT_MAX, windMax: WIND_MAX } : {}) };
     }
     return { phase: 'watch', title: 'Watch the ball!', text: holeTxt };
   }
@@ -3639,12 +3639,13 @@ function nextTurn() {
 // the tee line, or putts on the green.
 const DRILLS = { range: { label: 'Range', sub: 'Hit from a bay: distance and line' }, putt: { label: 'Putting', sub: 'Putts of the length you set' } };
 const PUTT_MAX = 20, WIND_MAX = 15;
+const PRAC_WEATHER = ['sunny', 'rain', 'fog'];   // the wind is set by hand on the range: no gale or chaos
 /** The range's settings, changed from the phone: putt length (0 = random), weather, wind speed and where it
  *  blows to (degrees from straight down the range, + = to the left). */
 function setPractice(m) {
   const s = G.pracSet;
   if (m.putt != null) s.putt = Math.max(0, Math.min(PUTT_MAX, Math.round(+m.putt) || 0));
-  if (WEATHERS[m.weather]) s.weather = m.weather;
+  if (PRAC_WEATHER.includes(m.weather)) s.weather = m.weather;
   if (m.wind != null) s.wind = Math.max(0, Math.min(WIND_MAX, Math.round(+m.wind) || 0));
   if (m.dir != null) s.dir = ((Math.round((+m.dir || 0) / 45) * 45) % 360 + 360) % 360;
   if (s.weather !== G.weather) {
