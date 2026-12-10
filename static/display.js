@@ -1304,20 +1304,98 @@ function updateOcclusion(dt) {
   if (occU.uOccOn.value < 0.01) occU.uOccOn.value = 0;
 }
 
-function makeProp(h, q, i) {
+function makeProp(h, q, i, occ = true) {
   const g = new THREE.Group();
   PROP_BUILD[q.k]?.(g, q, h, h.seed * 0.37 + i * 1.91);
   g.position.set(q.x, q.y, q.z);
   g.rotation.y = q.yaw;
   g.scale.setScalar(q.size);
   g.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
-  occludable(g);
+  if (occ) occludable(g);
   return g;
 }
 function buildProps(h) {
   propAnim.length = 0;
-  obstaclesOf(h);                            // sets each prop's base height
-  (h.propsW || []).forEach((q, i) => courseGroup.add(makeProp(h, q, i)));
+  obstaclesOf(h);                            // sets each prop's base height (and adds the theme's scenery)
+  const still = [];
+  (h.propsW || []).forEach((q, i) => {
+    if (!q.scenery) { courseGroup.add(makeProp(h, q, i)); return; }
+    const n = propAnim.length, g = makeProp(h, q, i, false);
+    if (propAnim.length > n && q.k === 'windmill') { occludable(g); courseGroup.add(g); return; }   // its sails keep turning
+    propAnim.length = n;                       // off the fairways a cow can stand still and a flame needn't flicker
+    still.push(g);
+  });
+  if (still.length) { const s = mergeStill(still); occludable(s); courseGroup.add(s); }
+}
+/**
+ * The scenery that doesn't move, drawn as one mesh per kind of material instead of a few meshes per thing
+ * (dozens of lanterns or lollipops would otherwise cost hundreds of draw calls a frame). Materials are matched
+ * by what they look like, since every prop makes its own.
+ */
+function mergeStill(groups) {
+  const out = new THREE.Group(), buckets = new Map(), plain = THREE.Material.prototype.onBeforeCompile;
+  for (const g of groups) {
+    g.updateMatrixWorld(true);
+    const meshes = [];
+    g.traverse(o => { if (o.isMesh && !o.isInstancedMesh) meshes.push(o); });
+    for (const o of meshes) {
+      const A = o.geometry.attributes, attrs = Object.keys(A).sort().map(n => n + A[n].itemSize).join(',');
+      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      // a mesh with several materials (a log's bark and its cut ends): each part goes to its own material's pile
+      const parts = Array.isArray(o.material) ? geo.groups.map(gr => {
+        const sub = new THREE.BufferGeometry();
+        for (const n in geo.attributes) sub.setAttribute(n, geo.attributes[n]);
+        const src = geo.index, ix = new Uint32Array(gr.count);
+        for (let i = 0; i < gr.count; i++) ix[i] = src ? src.getX(gr.start + i) : gr.start + i;
+        sub.setIndex(new THREE.BufferAttribute(ix, 1));
+        return [o.material[gr.materialIndex], sub];
+      }) : [[o.material, geo]];
+      for (const [m, part] of parts) {
+        if (!m) continue;
+        const own = m.onBeforeCompile !== plain || m.map || m.transparent || !m.isMeshStandardMaterial;
+        const key = own ? m.uuid : [m.color.getHex(), m.emissive.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.side, m.vertexColors, attrs].join('|');
+        let b = buckets.get(key);
+        if (!b) buckets.set(key, b = { m, gs: [], shadow: o.castShadow });
+        b.gs.push(part);
+      }
+      o.removeFromParent();
+    }
+    let left = false;
+    g.traverse(o => { if (o !== g && !o.isGroup) left = true; });
+    if (left) out.add(g);                               // anything that isn't a plain mesh stays as it was
+  }
+  for (const { m, gs, shadow } of buckets.values()) {
+    const mesh = new THREE.Mesh(gs.length > 1 ? mergeGeoms(gs) : gs[0], m);
+    mesh.castShadow = shadow; mesh.receiveShadow = !m.transparent;
+    out.add(mesh);
+  }
+  return out;
+}
+function mergeGeoms(gs) {
+  const names = Object.keys(gs[0].attributes).filter(n => gs.every(g => g.attributes[n]?.itemSize === gs[0].attributes[n].itemSize));
+  let nv = 0, ni = 0;
+  for (const g of gs) { const c = g.attributes.position.count; nv += c; ni += g.index ? g.index.count : c; }
+  const out = new THREE.BufferGeometry();
+  for (const n of names) {
+    const sz = gs[0].attributes[n].itemSize, arr = new Float32Array(nv * sz);
+    let o = 0;
+    for (const g of gs) {
+      const a = g.attributes[n];
+      for (let i = 0; i < a.count; i++) for (let c = 0; c < sz; c++) arr[o++] = a.getComponent(i, c);
+    }
+    out.setAttribute(n, new THREE.BufferAttribute(arr, sz));
+  }
+  const idx = new Uint32Array(ni);
+  let o = 0, base = 0;
+  for (const g of gs) {
+    const c = g.attributes.position.count;
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx[o++] = base + g.index.getX(i);
+    else for (let i = 0; i < c; i++) idx[o++] = base + i;
+    base += c;
+  }
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  out.computeBoundingSphere();
+  return out;
 }
 /**
  * In quiet moments on the start screen and in the lobby, compile every course's own shaders ahead (its
@@ -4632,8 +4710,10 @@ function minimapBg(h, R) {
   }
   // obstacles: grey stones / buildings with a light outline
   for (const q of h.propsW || []) {
-    const [px, py] = mm.map(q.x, q.z), r = Math.max(2, q.R * mm.scale * (q.k === 'torii' || q.k === 'wall' ? 0.5 : 0.8));
-    c.fillStyle = q.k === 'volcano' ? '#4a2a22' : '#7a746c'; c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1;
+    const [px, py] = mm.map(q.x, q.z), r = Math.max(q.scenery ? 1.5 : 2, q.R * mm.scale * (q.k === 'torii' || q.k === 'wall' ? 0.5 : 0.8) * (q.scenery ? 0.6 : 1));
+    if (px < -r || py < -r || px > MM_W + r || py > MM_H + r) continue;
+    c.fillStyle = q.k === 'volcano' ? '#4a2a22' : q.scenery ? 'rgba(122,116,108,0.7)' : '#7a746c';   // the scenery off the fairways: smaller, softer
+    c.strokeStyle = q.scenery ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.8)'; c.lineWidth = 1;
     c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fill(); c.stroke();
   }
   return bg;

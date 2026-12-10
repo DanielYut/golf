@@ -906,6 +906,7 @@ for (const h of HOLES) resolveLayout(h);
 /** World-space collision shapes of a hole's props (base heights from the terrain), cached. */
 export function obstaclesOf(h) {
   if (h._obs) return h._obs;
+  addScenery(h);
   const prims = [];
   for (const q of h.propsW || []) {
     // sit on the lowest ground under the footprint (or the average, for long ones with foundations), slightly sunk in
@@ -1209,7 +1210,7 @@ export function mulberry32(a) {
 export function holeBounds(h, margin = 70) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   const pts = [...h.path, h.green.c, h.tee, ...(h.corridors || []).flatMap(c => c.path)];
-  for (const q of h.propsW || []) pts.push([q.x - q.R, q.z - q.R], [q.x + q.R, q.z + q.R]);
+  for (const q of h.propsW || []) if (!q.scenery) pts.push([q.x - q.R, q.z - q.R], [q.x + q.R, q.z + q.R]);
   for (const w of h.water) { const r = Math.max(w.rx, w.rz); pts.push([w.c[0] - r, w.c[1] - r], [w.c[0] + r, w.c[1] + r]); }
   for (const [x, z] of pts) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -1769,6 +1770,56 @@ export function simulateShot(h, from, club, power, aim, lie = 1, wind = null, cu
   if (stats) Object.assign(stats, { apex, hang: landT, landAngle });
   const land = ball.landed || { x: ball.p.x, z: ball.p.z };
   return { land, stop: { x: ball.p.x, z: ball.p.z }, state: ball.state };
+}
+
+// ---------------------------------------------------------------------------
+// Scenery: each theme's own things scattered round the hole, well off the fairways (out of the normal line of
+// play, but solid like any prop). Seeded by the hole, so it's the same every time and on every screen. Placed
+// after the trees (which are left exactly where they were) and kept clear of them, the props, water and sand.
+const SCENERY = {
+  meadow:  { hay: 3, cow: 3, scarecrow: 1.5, wall: 1.5, rock: 1, windmill: 0.6, barn: 0.4, balloon: 0.4 },
+  desert:  { saguaro: 4, cairn: 2, rock: 1.5, boulder: 1, butte: 0.4, arch: 0.3 },
+  autumn:  { pumpkins: 3, logpile: 2, scarecrow: 1, hay: 1, rock: 1, cabin: 0.6 },
+  alpine:  { cairn: 3, boulder: 2, rock: 2, cabin: 0.6 },
+  links:   { cairn: 2, wall: 2, rock: 2, boat: 1, ruins: 0.5, lighthouse: 0.2 },
+  winter:  { snowman: 3, crystal: 2.5, igloo: 1.5, boulder: 1 },
+  volcano: { lavarock: 3, spire: 3, geyser: 1.5, rock: 1 },
+  sakura:  { lantern: 4, bamboo: 2.5, rock: 1, torii: 0.6, bell: 0.4, pagoda: 0.3 },
+  candy:   { lollipop: 3, gumdrop: 3, cupcake: 1.5, icecream: 1.5, macaron: 1.5, jellybeans: 1.5, cookie: 1, candycane: 0.6 },
+  maya:    { stela: 3, brazier: 2, macaw: 2, jaguar: 1, serpent: 1, sunstone: 0.8, shrine: 0.3 },
+};
+const SCENERY_N = 26;
+function addScenery(h) {
+  if (h._scenery) return;
+  h._scenery = true;
+  const kinds = SCENERY[h.theme || 'meadow'];
+  if (!kinds || h.practice || !h.propsW) return;        // not the range, nor the flat test hole the club distances come from
+  const trees = makeTrees(h);                               // the trees first, as they always were
+  const rnd = mulberry32((h.seed ^ 0x5ce4e) >>> 0), b = holeBounds(h, 42), tot = Object.values(kinds).reduce((a, w) => a + w, 0);
+  const list = h.propsW;
+  let near = null;                                          // a little group of the same thing: a herd, a row of lanterns
+  for (let i = 0, n = 0; i < 1800 && n < SCENERY_N; i++) {
+    let x = b.minX + rnd() * (b.maxX - b.minX), z = b.minZ + rnd() * (b.maxZ - b.minZ);
+    let u = rnd() * tot, k = null;
+    for (const [kk, w] of Object.entries(kinds)) { if ((u -= w) <= 0) { k = kk; break; } }
+    k ||= Object.keys(kinds)[0];
+    if (near) { k = near.k; const a = rnd() * Math.PI * 2, r = near.R * 2 + 3 + rnd() * 4; x = near.x + Math.cos(a) * r; z = near.z + Math.sin(a) * r; near.left--; }
+    const K = PROP_KINDS[k], small = K.H < 5;                // small things are made bigger, or they'd be lost among the trees
+    const size = small ? 1.5 + rnd() * 0.5 : 1 + rnd() * 0.3, yaw = rnd() * Math.PI * 2, R = K.R * size;
+    if (near && near.left <= 0) near = null;
+    const s = surfaceAt(h, x, z);
+    if (s !== 'ob' && s !== 'rough' && s !== 'waste') continue;
+    if (distToPath(x, z, h.path) < 26 + R) continue;
+    if (h.fairways.some(f => distToPath(x, z, f.path) < f.width / 2 + 16 + R)) continue;
+    if (Math.hypot(x - h.green.c[0], z - h.green.c[1]) < h.green.r + 18 + R || Math.hypot(x - h.tee[0], z - h.tee[1]) < 22 + R) continue;
+    if (h.water.some(w => { const [lx, lz] = ellLocal(w, x, z); return Math.hypot(lx / (w.rx + R + 3), lz / (w.rz + R + 3)) < 1; })) continue;
+    if (h.bunkers.some(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + R + 2)) continue;
+    if (list.some(q => Math.hypot(q.x - x, q.z - z) < q.R + R + 3)) continue;
+    if (trees.some(t => Math.hypot(t.x - x, t.z - z) < t.r + R + 0.5)) continue;
+    list.push({ k, x, z, size, yaw, R, H: K.H * size, low: K.low * size, scenery: true });
+    n++;
+    if (!near && small && K.R * size < 6) near = { k, x, z, R, left: 1 + Math.floor(rnd() * 2) };
+  }
 }
 
 /** Flat-ground carry/total distances for each club at full power (for auto club pick). */
