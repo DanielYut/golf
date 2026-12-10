@@ -275,6 +275,9 @@
       if (clubPend && (s.turnId !== clubPend.turnId || s.ci === clubPend.ci || performance.now() - clubPend.t > 2000)) clubPend = null;
       if (clubPend && s.clubs) { s.ci = clubPend.ci; s.club = s.clubs[s.ci]; }
       showClub();
+      $('drillRow').classList.toggle('on', !!s.drill);   // the practice range: switch drills right here
+      for (const b of $('drillRow').querySelectorAll('[data-d]')) { b.classList.toggle('sel', b.dataset.d === s.drill); b.textContent = t(b.dataset.d === 'range' ? 'Range' : 'Putting'); }
+      $('drEnd').style.display = s.canEnd ? '' : 'none'; $('drEnd').textContent = t('End practice');
       $('clubPrev').disabled = $('clubNext').disabled = false;
       if (newTurn || !swing.armed) resetSwing();   // an echo landing mid-swing must not drop the swing
       updateModeUI();
@@ -344,7 +347,8 @@
   function showClub() {
     const s = state;
     $('clubTxt').textContent = t(s.club.name);
-    $('clubDist').textContent = s.club.putter ? t('{d} m to the hole', { d: s.dist }) : t('max ~{m} m · pin {d} m', { m: s.club.max, d: s.dist });
+    $('clubDist').textContent = s.club.putter && !s.range ? t('{d} m to the hole', { d: s.dist })
+      : s.range ? t('max ~{m} m', { m: s.club.max }) : t('max ~{m} m · pin {d} m', { m: s.club.max, d: s.dist });
   }
   function changeClub(dir) {
     const s = state;
@@ -364,6 +368,15 @@
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(1); let n = 0; timer = setInterval(() => fn(++n > 16 ? 3 : 1), 35); });   // small, frequent steps: the aim line glides
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   }
+  $('drEnd').addEventListener('click', async () => {
+    if (swing.armed || !await Dialog.ask(t('End practice?'), { ok: 'End practice', danger: true })) return;
+    send({ type: 'end_practice' });
+  });
+  for (const b of $('drillRow').querySelectorAll('[data-d]')) b.addEventListener('click', () => {
+    if (swing.armed || b.classList.contains('sel')) return;
+    for (const o of $('drillRow').querySelectorAll('[data-d]')) o.classList.toggle('sel', o === b);
+    buzz(8); send({ type: 'drill', value: b.dataset.d });
+  });
   // the big map on the screen: only the player on the turn has this button; the screen closes it at the swing
   let mapOn = false;
   function showMap(on) { mapOn = on; $('mapBtn').classList.toggle('sel', on); $('mapBtn').textContent = t(on ? 'Close map' : 'Map'); }

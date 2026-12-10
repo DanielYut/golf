@@ -216,7 +216,8 @@ class Env:
         prof = self.tmp / f"chrome{len(self.procs)}"
         args = [self.chrome, "--headless=new", f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
                 f"--window-size={width},{height}", "--enable-gpu", "--ignore-gpu-blocklist", "--no-first-run",
-                "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", *flags, "about:blank"]
+                "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--mute-audio",   # tests make no sound
+                *flags, "about:blank"]
         if sys.platform == "win32":
             args.insert(-1, "--use-angle=d3d11")
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

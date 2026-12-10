@@ -165,6 +165,10 @@
   .toggle { display: flex; gap: 8px; }
   .toggle button { flex: 1; }
   .toggle button.sel { background: rgba(159,240,180,.14); border-color: var(--mint); color: var(--mint); }
+  #drillRow { display: none; }                 /* practice range only: hitting or putting */
+  #drillRow.on { display: flex; }
+  #drillRow button { padding: 8px; font-size: 16px; }
+  #drillRow #drEnd { flex: 0 0 auto; padding: 8px 12px; font-size: 14px; opacity: .8; }
   table { border-collapse: collapse; width: 100%; font-size: 15px; }
   td, th { padding: 6px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.15); }
   td:first-child, th:first-child { text-align: left; }
@@ -234,6 +238,7 @@
 
     <!-- your turn -->
     <div class="screen" id="pTurn">
+      <div class="toggle" id="drillRow"><button id="drRange" data-d="range"></button><button id="drPutt" data-d="putt"></button><button id="drEnd"></button></div>
       <div class="club">
         <button id="clubPrev">‹</button>
         <div id="clubName"><span id="clubTxt"></span><span id="clubDist"></span></div>

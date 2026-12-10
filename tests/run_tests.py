@@ -210,6 +210,51 @@ async def test_match():
 
 
 @test
+async def test_practice():
+    """The practice range: its own rules (no par, no score), single player for now (the host; anyone else watches).
+    The drill switches on the phone right on the turn: range shots report distance and line, putts are counted;
+    the host ends it from the phone."""
+    async with Env() as env:
+        host, a, b = await env.tab(), await env.tab("phone"), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(a, room, "甲")
+        await env.join(b, room, "乙")
+        sel = "[...document.querySelectorAll('#choiceBox button[data-type=course]')].find(b => b.textContent.includes('練習場'))"
+        check(await a.wait(f"!!({sel})", 10), "no practice range on the phone")
+        await a.ev(f"({sel}).click()")
+        await asyncio.sleep(0.5)
+        await a.click("hostBtn")
+        turn = "document.getElementById('pTurn').classList.contains('on')"
+        check(await a.wait(turn, 30), "the host didn't get the turn")
+        check(await host.wait("document.getElementById('hiHole').textContent.includes('練習場')", 5), "the screen doesn't say practice range")
+        check(await b.wait("document.getElementById('infoText').textContent.includes('單人')", 5), f"乙 isn't watching: {await b.text('infoText')!r}")
+        check(await a.ev("document.getElementById('drillRow').classList.contains('on')"), "no drill switch on the turn")
+        check("旗桿" not in await a.text("clubName"), f"a pin distance on the range: {await a.text('clubName')!r}")
+        await take_turn(a)
+        check(await host.wait("document.getElementById('banner').textContent.includes('公尺')", 20), "no distance after a range shot")
+        shot1 = await host.text("banner")
+        # the turn comes straight back; switch to putting right there
+        check(await a.wait(turn, 20), "no next turn")
+        await a.ev("document.getElementById('drPutt').click()")
+        check(await a.wait("document.getElementById('clubName').textContent.includes('距離球洞')", 5), "putting didn't put the host on the green with the putter")
+        check(await host.wait("document.getElementById('hiLie').textContent.includes('果嶺')", 5), "not on the green")
+        await take_turn(a)
+        check(await host.wait("document.getElementById('roster').textContent.includes('推進')", 20), "the putt wasn't counted")
+        check(await a.wait(turn, 20), "no turn after the putt")
+        check(await a.ev("document.getElementById('drPutt').classList.contains('sel')"), "the drill didn't stay on putting")
+        roster = await host.text("roster")
+        check("擊球 1 顆" in roster and "推進" in roster and "乙" not in roster, f"practice roster: {roster!r}")
+        check(not await b.ev(turn), "the watcher got a turn")
+        # the host ends it from the turn screen (asks first)
+        await a.click("drEnd")
+        check(await a.wait("document.getElementById('dlg')?.classList.contains('on')", 5), "End practice didn't ask first")
+        await a.click("dlgOk")
+        check(await host.wait("document.getElementById('lobby').classList.contains('on')", 10), "practice didn't end")
+        print(f"      range shot {shot1!r}; {roster!r}")
+        no_errors(host, a, b)
+
+
+@test
 async def test_weather():
     """The host picks the weather on the phone: fog (no aim line), gale (strong wind), chaos (lightning costs a
     stroke); the game plays on in each."""

@@ -641,7 +641,23 @@ export const HOLES = [
     seed: 199,
     terrain: { amp: 1.8, rise: 6, greenLift: 0.7, greenSlope: [-0.012, 0.014], tier: { n: [0.3, 1], h: 0.3 } },
   },
+
+  // ---- Practice range (its own rules: no par, no score). A row of hitting bays on a long tee line facing
+  // a wide range with distance targets, and a putting green beside the bays (the hole's cup is on it).
+  {
+    name: 'Practice Range', par: 3, practice: true,
+    tee: [0, 0], pin: [-48, -10], teeW: 26,          // teeW: the tee line is this wide (half-width, m)
+    axis: [0, 1],                                    // the range runs this way (the cup is off to the side)
+    path: [[0, 0], [0, 300]], roughW: 72,
+    fairways: [{ path: [[0, 14], [0, 300]], width: 84 }],
+    green: { c: [-48, -12], r: 14 },
+    bunkers: [], water: [],
+    targets: [[50, -9], [100, 12], [150, -15], [200, 9], [250, -4]],   // distance flags with rings: [m out, m to the left]
+    seed: 523,
+    terrain: { amp: 0.35, rise: 0, teeLift: 0.1, greenLift: 0.25, greenSlope: [0.011, 0.007] },
+  },
 ];
+export const PRACTICE = HOLES[HOLES.length - 1];
 
 /** Rounds the host can pick in the lobby (indices into HOLES). */
 // ---------------------------------------------------------------------------
@@ -1066,9 +1082,10 @@ export const COURSES = [
   { name: 'Sakura Garden', desc: 'Falling cherry blossoms, koi ponds and neatly raked sand', holes: [24, 25, 26, 27] },
   { name: 'Candy Kingdom', desc: 'All made of sweets: lollipop trees, a chocolate river, even sugar bunkers', holes: [28, 29, 30, 31] },
   { name: 'Maya Jungle', desc: 'Deep in the rainforest, past a sacred well and between the pyramids', holes: [32, 33, 34, 35] },
-  { name: 'Grand Tour', desc: `Every course back to back: all ${HOLES.length} holes`, holes: HOLES.map((_, i) => i) },
+  { name: 'Grand Tour', desc: `Every course back to back: all ${HOLES.length - 1} holes`, holes: HOLES.map((_, i) => i).filter(i => !HOLES[i].practice) },
   { name: 'Quick 3', desc: 'Three random holes, for a quick round', holes: null, random: 3 },
   { name: 'Random 9', desc: 'Nine surprise holes from every course', holes: null, random: 9 },
+  { name: 'Practice Range', desc: 'Single player: hit balls on the range or practise putting. No score', holes: [HOLES.indexOf(PRACTICE)], practice: true },
 ];
 
 /** Look & feel per theme (display uses the colours/sky, physics uses `waste`, game uses `wind`). */
@@ -1170,7 +1187,7 @@ export function surfaceAt(h, x, z) {
   const dg = Math.hypot(x - g.c[0], z - g.c[1]);
   if (dg < g.r) return 'green';
   if (dg < g.r + FRINGE_W) return 'fringe';
-  if (Math.abs(x - h.tee[0]) < 5 && Math.abs(z - h.tee[1]) < 7) return 'tee';
+  if (Math.abs(x - h.tee[0]) < (h.teeW ?? 5) && Math.abs(z - h.tee[1]) < (h.teeW ? 4 : 7)) return 'tee';
   for (const f of h.fairways) if (distToPath(x, z, f.path) < f.width / 2) return 'fairway';
   if (inCorridor(h, x, z) || dg < g.r + 30 ||
       Math.hypot(x - h.tee[0], z - h.tee[1]) < 30) return themeOf(h).roughIsWaste ? 'waste' : 'rough';

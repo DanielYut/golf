@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor, setWet,
-  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN, distToPath,
+  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN, distToPath, PRACTICE,
 } from './course.js';
 import { groundArrays } from './ground.js';
 
@@ -1679,7 +1679,40 @@ function buildHole(h) {
 
   greenGrid = buildGreenGrid(h);
   courseGroup.add(greenGrid);
+  if (h.targets) buildTargets(h);
   mm.bg = null; mm.hole = h;                 // drawn the first time the HUD shows it (not in the lobby)
+}
+
+/** The range's distance targets: a flag, a ring on the turf and a sign with the distance, facing the bays. */
+function buildTargets(h) {
+  const cols = [0xe63b2e, 0xf2c230, 0x2f9e44, 0x3b82f6, 0x9b5de5], pole = mat(0xf5f5f5), yaw = Math.atan2(h.axis[0], h.axis[1]);
+  h.targets.forEach(([d, off], i) => {                        // staggered left and right, so the far ones show
+    const x = h.tee[0] + h.axis[0] * d + h.axis[1] * off, z = h.tee[1] + h.axis[1] * d - h.axis[0] * off, y = heightAt(h, x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.add(cyl(v3(0, 0, 0), v3(0, 3.4, 0), 0.05, pole));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8).translate(0.65, 3.0, 0), mat(cols[i], { side: THREE.DoubleSide }));
+    flag.rotation.y = yaw + Math.PI / 2; flag.castShadow = true;
+    g.add(flag);
+    // a ring on the turf, following its rise and fall
+    const ring = new THREE.RingGeometry(9, 10, 64).rotateX(-Math.PI / 2), pa = ring.attributes.position;
+    for (let k = 0; k < pa.count; k++) pa.setY(k, heightAt(h, x + pa.getX(k), z + pa.getZ(k)) - y + 0.05);
+    g.add(new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: cols[i], transparent: true, opacity: 0.6, depthWrite: false })));
+    // the sign: the distance, readable from the bays
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 128);
+    c.fillStyle = '#' + cols[i].toString(16).padStart(6, '0'); c.fillRect(0, 0, 256, 18);
+    c.fillStyle = '#1d2a22'; c.font = '900 76px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(`${d} m`, 128, 74);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshBasicMaterial({ map: tex }));
+    const sx = 2.6;
+    sign.position.set(Math.cos(yaw) * sx, heightAt(h, x + Math.cos(yaw) * sx, z - Math.sin(yaw) * sx) - y + 1.4, -Math.sin(yaw) * sx);
+    sign.rotation.y = yaw + Math.PI;                           // facing back down the range, to the bays
+    g.add(sign);
+    courseGroup.add(g);
+  });
 }
 
 /** Putting grid on the green: 1 m grid lines plus arrows pointing downhill (blue = gentle, red = steep). */
@@ -2816,9 +2849,9 @@ function snapshot() {
   return {
     type: 'sync', phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
     hole: HOLES.indexOf(G.hole), wind: G.wind, weather: G.weather, weatherPick: G.weatherPick, balls: [...G.ballPick], cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
-    padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()].map(({ key, ...p }) => p),
+    practice: !!G.practice, drill: G.curDrill, padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()].map(({ key, ...p }) => p),
     roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, ballKind: r.ballKind, scores: r.scores, strokes: r.strokes, holed: r.holed,
-      pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible })),
+      pos: r.pos, prev: r.prev, skipHole: !!r.skipHole, awaySince: r.awaySince || 0, markerOn: !!r.markerOn, ballVis: r.ball.visible, prac: r.prac })),
   };
 }
 function sendSync() { if (!G.replay) toViewers(snapshot()); }
@@ -2880,12 +2913,13 @@ function applySync(s) {
   }
   G.roster = s.roster.map(q => {
     const r = old.get(q.id) || { id: q.id, ...makeBall(q.color), golfer: makeGolfer(q.color) };
-    Object.assign(r, { name: q.name, color: q.color, ballKind: q.ballKind, scores: q.scores, strokes: q.strokes, holed: q.holed, pos: q.pos, prev: q.prev,
+    Object.assign(r, { prac: q.prac, name: q.name, color: q.color, ballKind: q.ballKind, scores: q.scores, strokes: q.strokes, holed: q.holed, pos: q.pos, prev: q.prev,
       skipHole: q.skipHole, awaySince: q.awaySince, markerOn: q.markerOn });
     r.ball.visible = q.ballVis;
     return r;
   });
   G.cur = G.roster.find(r => r.id === s.cur) || null;
+  G.practice = !!s.practice; G.curDrill = s.drill;
   G.aim = s.aim; G.clubIdx = s.clubIdx; G.padHeld = s.padHeld; G.aimHeld = s.aimHeld;
   if (G.cur) useBall(G.cur);
   // joined mid-shot (no local copy of it): just show where things are
@@ -3028,6 +3062,7 @@ const G = {
   wind: { x: 0, z: 0, speed: 0 },
   weatherPick: keptWeather(), weather: 'sunny',   // the host's pick; the weather on this hole
   ballPick: new Map(),      // player id -> ball kind, picked in the lobby
+  practice: false, drill: new Map(), curDrill: 'range',   // practice range: on; each player's drill; the one on the turn
   cur: null, aim: 0, clubIdx: 0, turnId: 1,
   ball: null, flightT: 0, phaseT: 0, timer: null,
   shotFrom: null, shotDir: 0, resultCb: null,
@@ -3073,7 +3108,7 @@ function onServer(m) {
       if (r.awaySince) { r.awaySince = 0; banner(`${r.name} is back`, '', 1200, r.color); }
       if (G.cur === r && G.phase === 'aim') { clearTimeout(G.awayTimer); refreshHud(); }
     }
-    else if (G.phase !== 'lobby' && G.phase !== 'final') {
+    else if (G.phase !== 'lobby' && G.phase !== 'final' && !G.practice) {
       addToRoster(m.player, true);
       banner(`${m.player.name} joined`, '', 1800, m.player.color);   // so the room can see who came in
     }
@@ -3167,7 +3202,7 @@ function checkEmpty() {
   if (hostId() == null && !G.emptyT) G.emptyT = setTimeout(() => { G.emptyT = null; if (hostId() == null) backToLobby(); }, 180000);
 }
 function backToLobby(title = 'Everyone left the game', sub = 'Back in the lobby') {
-  setMapBig(false);
+  setMapBig(false); G.practice = false;
   if (G.replay) { G.replay = null; $('reel').classList.remove('on'); setWet(wetWeather()); }
   clearTimeout(G.timer); clearTimeout(G.awayTimer); clearTimeout(G.emptyT); G.emptyT = null;
   stopDrama();
@@ -3225,15 +3260,20 @@ function stateFor(id) {
   }
   const me = G.roster.find(r => r.id === id);
   const holeTxt = `Hole ${G.holeIdx + 1} · Par ${G.hole.par}`;
-  if (G.phase === 'intro') return { phase: 'wait', title: holeTxt, text: G.hole.name };
+  if (G.phase === 'intro') return G.practice ? { phase: 'wait', title: 'Practice Range', text: me ? 'Range or putting: pick on your phone' : `${G.roster[0]?.name || ''} is practising (single player)`, choices: me ? drillChoices(id) : undefined }
+    : { phase: 'wait', title: holeTxt, text: G.hole.name };
   if (G.cur && G.cur.id === id) {
     if (G.phase === 'aim') {
       // the whole bag goes along, so the phone can switch clubs on the tap without waiting for the echo
       const clubs = CLUBS.map((c, i) => ({ name: c.name, putter: !!c.putter, max: Math.round(CLUB_DISTANCES[i].total) }));
-      return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx] };
+      return { phase: 'turn', turnId: G.turnId, dist: Math.round(distToPin(G.cur.pos)), ci: G.clubIdx, clubs, club: clubs[G.clubIdx],
+        ...(G.practice ? { drill: G.curDrill, range: G.curDrill === 'range', canEnd: host } : {}) };
     }
     return { phase: 'watch', title: 'Watch the ball!', text: holeTxt };
   }
+  if (G.practice) return me ? { phase: 'wait', title: 'Practice Range', text: pracLine(me), choices: drillChoices(id),
+    hostAction: host ? { type: 'end_practice', label: 'End practice' } : null }
+    : { phase: 'wait', title: 'Practice Range', text: `${G.roster[0]?.name || ''} is practising (single player)` };
   return { phase: 'wait', title: G.cur ? `${G.cur.name}'s turn` : holeTxt,
     text: me ? `${holeTxt} · You: ${me.holed ? 'holed out' : me.strokes + ' strokes'}` : holeTxt };
 }
@@ -3277,6 +3317,14 @@ function handleInput(id, m) {
     G.ballPick.set(id, m.value); refreshLobby(); return broadcastState();
   }
   if (m.type === 'next' && G.phase === 'scorecard' && isHost) return advanceHole();
+  if (G.practice && G.phase !== 'lobby') {
+    if (m.type === 'drill' && DRILLS[m.value]) {
+      G.drill.set(id, m.value);
+      if (G.cur?.id === id && G.phase === 'aim') { practiceSetup(G.cur); return; }   // on the turn: straight there
+      return broadcastState();
+    }
+    if (m.type === 'end_practice' && isHost) return backToLobby('Practice over', 'Back in the lobby');
+  }
   if (m.type === 'skip_away' && G.phase === 'waiting' && isHost) {
     for (const r of G.roster) if (!r.holed && !connected(r.id)) r.skipHole = true;
     return nextTurn();
@@ -3356,9 +3404,11 @@ function startGame() {
   clearRoster();
   const C = COURSES[G.courseIdx];
   G.round = C.holes ? C.holes.map(i => HOLES[i])
-    : [...HOLES].map(h => [Math.random(), h]).sort((a, b) => a[0] - b[0]).slice(0, C.random).map(x => x[1]);
+    : HOLES.filter(h => !h.practice).map(h => [Math.random(), h]).sort((a, b) => a[0] - b[0]).slice(0, C.random).map(x => x[1]);
   G.holeIdx = 0; G.hole = G.round[0]; G.reel = [];
-  for (const p of G.players.values()) if (p.connected) addToRoster(p);
+  G.practice = !!C.practice;
+  // the practice range is single player for now: the host practises, everyone else watches
+  for (const p of G.players.values()) if (p.connected && (!G.practice || p.id === hostId())) addToRoster(p);
   if (!G.roster.length) return;
   $('lobby').classList.remove('on');
   startHole();
@@ -3385,7 +3435,8 @@ function startHole() {
   $('hud').classList.add('on');
   setPhase('intro');
   const len = Math.round(Math.hypot(G.hole.pin[0] - G.hole.tee[0], G.hole.pin[1] - G.hole.tee[1]));
-  banner(`Hole ${G.holeIdx + 1} · Par ${G.hole.par}`, `${G.hole.name} — ${len} m`, 3800);
+  if (G.practice) banner('Practice Range', 'Range or putting: pick on your phone', 3800);
+  else banner(`Hole ${G.holeIdx + 1} · Par ${G.hole.par}`, `${G.hole.name} — ${len} m`, 3800);
   if (G.weather !== 'sunny') setTimeout(() => G.phase === 'intro' && weatherBanner(), 3900);
   refreshHud(); refreshRoster(); broadcastState();
   warmUp(revealHole);
@@ -3408,6 +3459,7 @@ function nextTurn() {
   clearTimeout(G.timer); clearTimeout(G.awayTimer);
   G.padHeld = false; G.aimHeld = false; setMapBig(false);
   duckMusic(false);
+  if (G.practice) return practiceTurn();
   const todo = G.roster.filter(r => !r.holed && !r.skipHole);
   if (!todo.length) return endHole();
   // Players who are here play first; someone who briefly switched apps keeps their place
@@ -3444,6 +3496,99 @@ function nextTurn() {
   broadcastState();
 }
 
+// =====================================================================  practice range
+// Its own rules: no par, no score, no penalties. Single player for now (the host; anyone else watches), but the
+// turns already go round in order. The drill is picked on the phone, right on the turn: hitting from a bay on
+// the tee line, or putts on the green.
+const DRILLS = { range: { label: 'Range', sub: 'Hit from a bay: distance and line' }, putt: { label: 'Putting', sub: 'Putts from 1.5 to 8 m' } };
+const drillChoices = (id) => Object.entries(DRILLS).map(([value, d], i) =>
+  ({ type: 'drill', value, label: d.label, sub: d.sub, on: value === (G.drill.get(id) || 'range'), head: i ? undefined : 'Practice' }));
+const pracOf = (r) => r.prac ||= { n: 0, best: 0, sum: 0, made: 0, tries: 0 };
+function pracLine(r) {
+  const P = pracOf(r), parts = [];
+  if (P.n) parts.push(tl('Range: {n} balls · longest {b} m', { n: P.n, b: P.best }));
+  if (P.tries) parts.push(tl('Putts holed {m}/{t}', { m: P.made, t: P.tries }));
+  return parts.join(' · ') || tl('No balls hit yet');
+}
+function practiceTurn() {
+  const live = G.roster.filter(r => connected(r.id));
+  if (!live.length) {
+    setPhase('waiting'); G.cur = null;
+    banner('Waiting for players…', '', 3000);
+    refreshHud(); refreshRoster(); broadcastState();
+    return;
+  }
+  // round the roster in order, from the one after the last player
+  const i0 = G.roster.indexOf(G.cur);
+  let cur = live[0];
+  for (let k = 1; k <= G.roster.length; k++) { const r = G.roster[(i0 + k) % G.roster.length]; if (live.includes(r)) { cur = r; break; } }
+  if (G.cur && G.cur !== cur) G.cur.golfer.group.visible = false;
+  G.cur = cur;
+  practiceSetup(cur);
+  sfx.turn();
+  banner(`${cur.name}'s turn`, DRILLS[G.curDrill].label, 1600, cur.color);
+}
+/** Put r at their drill: a bay on the tee line facing down the range, or a fresh putt on the green. */
+function practiceSetup(r) {
+  const h = G.hole, drill = G.curDrill = G.drill.get(r.id) || 'range', putter = CLUBS.findIndex(c => c.putter);
+  for (const q of G.roster) if (q !== r) { q.ball.visible = false; q.markerOn = false; q.golfer.group.visible = false; }
+  if (drill === 'putt') {
+    let p = null;
+    for (let k = 0; k < 30 && !p; k++) {
+      const a = Math.random() * Math.PI * 2, d = 1.5 + Math.random() * 6.5;
+      const q = { x: h.pin[0] + Math.sin(a) * d, z: h.pin[1] + Math.cos(a) * d };
+      if (Math.hypot(q.x - h.green.c[0], q.z - h.green.c[1]) < h.green.r - 1) p = q;
+    }
+    r.pos = p || { x: h.pin[0], z: h.pin[1] - 3 };
+    G.aim = Math.atan2(h.pin[0] - r.pos.x, h.pin[1] - r.pos.z);
+    G.clubIdx = putter;
+  } else {
+    const n = G.roster.length, i = G.roster.indexOf(r);
+    r.pos = { x: h.tee[0] + Math.max(-22, Math.min(22, (i - (n - 1) / 2) * 4.5)), z: h.tee[1] };
+    G.aim = Math.atan2(h.axis[0], h.axis[1]);
+    G.clubIdx = r.pracClub != null && !CLUBS[r.pracClub].putter ? r.pracClub : 0;   // the club they hit last
+  }
+  r.strokes = 0; r.holed = false; r.prev = null; r.ball.visible = true; r.markerOn = true;
+  G.turnId++;
+  golferReset(r.golfer);
+  placeGolfer(r.golfer, r.pos, G.aim, CLUBS[G.clubIdx].putter);
+  setPhase('aim');
+  useBall(r);
+  updateAimGuide();
+  refreshHud(); refreshRoster();
+  G.raise = 0;
+  if (!connected(r.id)) waitForAway(r);
+  broadcastState();
+}
+function practiceLanded() {
+  stopDrama();
+  const r = G.cur, b = G.ball, P = pracOf(r), from = G.shotFrom;
+  let title, sub = '', color = '#fff';
+  if (G.curDrill === 'putt') {
+    P.tries++;
+    if (b.state === 'holed') { P.made++; r.holed = true; r.pos = { x: G.hole.pin[0], z: G.hole.pin[1] }; title = 'In the hole!'; color = '#ffd84d'; sfx.cheer(); }
+    else { r.pos = { x: b.p.x, z: b.p.z }; title = `${distToPin(r.pos).toFixed(1)} m left`; }
+    sub = `Putts holed ${P.made}/${P.tries}`;
+  } else {
+    if (!CLUBS[G.clubIdx].putter) r.pracClub = G.clubIdx;
+    const dx = b.p.x - from.x, dz = b.p.z - from.z, d = dirOf(G.shotDir);
+    const total = Math.round(dx * d.x + dz * d.z), off = dx * d.z - dz * d.x;     // + = left of the line
+    const s = b.state === 'water' ? 'water' : surfaceAt(G.hole, b.p.x, b.p.z);
+    const line = Math.abs(off) < 1.5 ? 'dead straight' : `${Math.round(Math.abs(off))} m ${off > 0 ? 'left' : 'right'} of the line`;
+    if (s === 'ob' || s === 'water') { title = 'Out of bounds!'; sub = 'No penalty on the range'; r.ball.visible = false; }
+    else {
+      P.n++; P.sum += total; P.best = Math.max(P.best, total);
+      title = `${total} m`; sub = G.carry != null ? `Carry ${G.carry} m · ${line}` : line;
+      if (total >= P.best && P.n > 1) color = '#ffd84d';
+      r.pos = { x: b.p.x, z: b.p.z };
+    }
+  }
+  banner(title, sub, 2400, color);
+  setPhase('result');
+  refreshHud(); refreshRoster(); broadcastState();
+  G.timer = setTimeout(() => { trailReset(); nextTurn(); }, 2700);
+}
+
 function takeShot(power, curve, lefty = false) {
   // Over-swinging (> 100%) adds a little extra but makes the shot wild.
   if (power > 1) {
@@ -3459,7 +3604,7 @@ function takeShot(power, curve, lefty = false) {
  *  backswing (no live pose from the phone) counts as high as the power it hit with. */
 function lightningCheck(power) {
   const r = G.cur;
-  if (G.weather !== 'chaos' || !r || r.strokes >= MAX_STROKES - 1) return;
+  if (G.weather !== 'chaos' || !r || G.practice || r.strokes >= MAX_STROKES - 1) return;
   const raise = Math.max(G.raise || 0, CLUBS[G.clubIdx].putter ? 0 : Math.min(1, power) * 1.6);
   const h = Math.max(0, Math.min(1, (raise - 0.5) / 2));     // 0.5 rad and below: safe .. 2.5 rad: as high as it gets
   if (Math.random() >= STRIKE_P * h * h) return;
@@ -3530,6 +3675,7 @@ function launchBall(power, curve, lefty = false) {
   resetFlightCam(G.aim);
   G.flightT = 0; G.simT = 0; G.simAcc = 0;
   G.mmTrail = [{ x: r.pos.x, z: r.pos.z }];
+  G.carry = null;
   trailReset();
   r.markerOn = false;
   impactSound(club, power, surf);
@@ -3578,6 +3724,7 @@ function updateFlight(dt) {
       groundBurst(b.p, s, Math.min(1, (-vy + sp * 0.3) / 25), { x: b.v.x / (sp || 1), z: b.v.z / (sp || 1) });
       if (!putter) {
         const carry = Math.round(Math.hypot(b.p.x - G.shotFrom.x, b.p.z - G.shotFrom.z));
+        if (G.carry == null) G.carry = carry;
         const big = carry >= 220;
         worldTag(b.p, big ? `🔥 ${carry} m` : `${carry} m`, { color: big ? '#ffd84d' : '#fff', size: big ? 52 : 40 });
       }
@@ -3609,6 +3756,7 @@ function updateFlight(dt) {
 function resolveShot() {
   if (G.replay) return reelLanded();
   if (WATCH) return viewerLanded();
+  if (G.practice) return practiceLanded();
   stopDrama();
   const r = G.cur, b = G.ball;
   const club = CLUBS[G.clubIdx];
@@ -3823,7 +3971,7 @@ function previewCourse() {
   if (G.phase !== 'lobby') return;
   // a single course shows its first hole; the mixed ones (Grand Tour, random rounds) a random hole each time
   const mixed = !C.holes || C.holes.length > 4;
-  const pool = HOLES.filter(x => x !== G.hole && x !== previewWant);
+  const pool = HOLES.filter(x => x !== G.hole && x !== previewWant && !x.practice);
   const h = previewWant = mixed ? pool[Math.floor(Math.random() * pool.length)] : HOLES[C.holes[0]];
   prepareGroundSoon(h, () => { if (previewWant === h) lobbySwap(h); });   // worked out off the page meanwhile
 }
@@ -3940,7 +4088,7 @@ function refreshRoster() {
     const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = r.color;
     const n = document.createElement('span');
     const tp = totalOf(r) - parOf(r);
-    n.textContent = `${r.name} — ${r.holed ? '✔' : ''} ${r.strokes} (${tp > 0 ? '+' + tp : tp === 0 ? 'E' : tp})`;
+    n.textContent = G.practice ? `${r.name} — ${pracLine(r)}` : `${r.name} — ${r.holed ? '✔' : ''} ${r.strokes} (${tp > 0 ? '+' + tp : tp === 0 ? 'E' : tp})`;
     if (G.cur === r) n.style.fontWeight = '800';
     d.append(dot, n); box.append(d);
   }
@@ -3948,17 +4096,19 @@ function refreshRoster() {
 
 function refreshHud() {
   const h = G.hole;
-  $('hiHole').textContent = tl('Hole {n} · Par {p}', { n: G.holeIdx + 1, p: h.par });
+  $('hiHole').textContent = G.practice ? tl('Practice Range') : tl('Hole {n} · Par {p}', { n: G.holeIdx + 1, p: h.par });
   const r = G.cur;
   const tn = $('turnName');
   tn.innerHTML = '';
   if (r) {
     const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = r.color;
-    const n = document.createElement('span'); n.textContent = tl('{name} · Stroke {n}', { name: r.name, n: Math.min(r.strokes + (G.phase === 'aim' ? 1 : 0), MAX_STROKES) });
+    const n = document.createElement('span'); n.textContent = G.practice ? `${r.name} · ${tl(DRILLS[G.curDrill]?.label || '')}`
+      : tl('{name} · Stroke {n}', { name: r.name, n: Math.min(r.strokes + (G.phase === 'aim' ? 1 : 0), MAX_STROKES) });
     tn.append(dot, n);
     const dh = heightAt(h, h.pin[0], h.pin[1]) - heightAt(h, r.pos.x, r.pos.z);
     const elev = Math.abs(dh) >= 0.3 ? ' · ' + tl(dh > 0 ? '▲ uphill {h} m' : '▼ downhill {h} m', { h: Math.abs(dh).toFixed(1) }) : '';
-    $('hiDist').textContent = tl('{d} m to pin', { d: distToPin(r.pos).toFixed(distToPin(r.pos) < 20 ? 1 : 0) }) + elev;
+    $('hiDist').textContent = G.practice && G.curDrill === 'range' ? tl('Range') + ' · ' + pracLine(r)
+      : tl('{d} m to pin', { d: distToPin(r.pos).toFixed(distToPin(r.pos) < 20 ? 1 : 0) }) + (G.practice ? '' : elev);
     $('hiLie').textContent = tl('Lie: {s}', { s: tl(SURFACES[surfaceAt(h, r.pos.x, r.pos.z)].label) });
     const c = CLUBS[G.clubIdx];
     $('clubBox').innerHTML = '';
@@ -3968,7 +4118,7 @@ function refreshHud() {
     $('clubBox').append(sm);
     $('clubBox').style.display = G.phase === 'aim' || G.phase === 'swing' ? 'block' : 'none';
   } else {
-    $('hiDist').textContent = tl('{d} m', { d: Math.round(Math.hypot(h.pin[0] - h.tee[0], h.pin[1] - h.tee[1])) });
+    $('hiDist').textContent = G.practice ? tl('Range or putting: pick on your phone') : tl('{d} m', { d: Math.round(Math.hypot(h.pin[0] - h.tee[0], h.pin[1] - h.tee[1])) });
     $('hiLie').textContent = tl(h.name);
     $('clubBox').style.display = 'none';
   }
@@ -4150,10 +4300,10 @@ function buildMinimap(h) {
   const el = $('minimap');
   mm.dpr = Math.min(2, devicePixelRatio || 1);
   el.width = MM_W * mm.dpr; el.height = MM_H * mm.dpr;
-  const L = Math.hypot(h.pin[0] - h.tee[0], h.pin[1] - h.tee[1]);
-  const f = [(h.pin[0] - h.tee[0]) / L, (h.pin[1] - h.tee[1]) / L], rt = [-f[1], f[0]];
+  const L = h.axis ? 300 : Math.hypot(h.pin[0] - h.tee[0], h.pin[1] - h.tee[1]);       // the range: up it, the putting green beside
+  const f = h.axis || [(h.pin[0] - h.tee[0]) / L, (h.pin[1] - h.tee[1]) / L], rt = [-f[1], f[0]];
   const toLocal = (x, z) => { const dx = x - h.tee[0], dz = z - h.tee[1]; return [dx * rt[0] + dz * rt[1], dx * f[0] + dz * f[1]]; };
-  let sMin = -30, sMax = 30, uMin = -18, uMax = L + h.green.r + 12;
+  let sMin = -30, sMax = 30, uMin = Math.min(-18, toLocal(...h.green.c)[1] - h.green.r - 6), uMax = h.axis ? L : L + h.green.r + 12;
   for (const [x, z] of [...h.path, h.green.c, ...(h.corridors || []).flatMap(c => c.path)]) {
     const [sd] = toLocal(x, z);
     sMin = Math.min(sMin, sd - 32); sMax = Math.max(sMax, sd + 32);
@@ -4325,7 +4475,9 @@ function landingSpot(land, dir, rem) {
 
 function updateCamera(dt) {
   const h = G.hole;
-  const tee = v3(h.tee[0], heightAt(h, h.tee[0], h.tee[1]), h.tee[1]), pin = v3(h.pin[0], heightAt(h, h.pin[0], h.pin[1]), h.pin[1]);
+  // the range's cup is off to the side: its views look down the range instead
+  const pp = h.axis ? [h.tee[0] + h.axis[0] * 160, h.tee[1] + h.axis[1] * 160] : h.pin;
+  const tee = v3(h.tee[0], heightAt(h, h.tee[0], h.tee[1]), h.tee[1]), pin = v3(pp[0], heightAt(h, pp[0], pp[1]), pp[1]);
   const holeDir = pin.clone().sub(tee).normalize();
   let k = 3;
   switch (G.phase) {
