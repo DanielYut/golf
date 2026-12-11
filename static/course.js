@@ -1022,6 +1022,153 @@ function collideProps(ball, h, rolling, x0, y0, z0) {
   return hit;
 }
 
+// =====================================================================  movers
+// Things that move about the playing area and get in the way: sheep crossing the fairway, a boulder rolling
+// over it, a gull circling the landing zone. Each keeps to a fixed track on a clock (world time T, seconds),
+// so where it is at any moment is known exactly, and the ball's flight, its look-ahead, a viewer's copy and a
+// replay all meet it in the same place. A ball carries its own clock: t0 at the launch, t the time since.
+//   shape cyl: upright, radius r, hgt tall (from the ground, or from `lift` above it)   sph: ball of radius r
+//   move  walk / roll: back and forth across the hole, slowing at each end   hop: the same, bouncing
+//         fly: round and round a ring above the landing zone
+//   speed: average m/s along the track   flock: how many go together
+export const MOVER_KINDS = {
+  sheep:      { move: 'walk', shape: 'cyl', r: 0.85, hgt: 1.5, e: 0.3, mu: 0.5, speed: 2.2, flock: 3 },
+  tumbleweed: { move: 'roll', shape: 'cyl', r: 0.95, hgt: 1.8, e: 0.25, mu: 0.6, speed: 4.5, flock: 2, bounce: 0.7 },
+  bale:       { move: 'roll', shape: 'cyl', r: 1.1, hgt: 2.0, e: 0.2, mu: 0.6, speed: 3.2 },
+  snowball:   { move: 'roll', shape: 'cyl', r: 1.3, hgt: 2.6, e: 0.2, mu: 0.4, speed: 3.5 },
+  gull:       { move: 'fly', shape: 'sph', r: 1.1, y: 4.5, bob: 2.2, e: 0.3, mu: 0.4, speed: 8, ring: 15, flock: 2 },
+  penguin:    { move: 'walk', shape: 'cyl', r: 0.6, hgt: 1.3, e: 0.35, mu: 0.3, speed: 2.0, flock: 3 },
+  lavaball:   { move: 'roll', shape: 'cyl', r: 1.3, hgt: 2.6, e: 0.6, mu: 0.3, speed: 3.4 },
+  crane:      { move: 'fly', shape: 'sph', r: 1.2, y: 3.5, bob: 1.5, e: 0.3, mu: 0.4, speed: 6, ring: 13, flock: 2 },
+  gumball:    { move: 'hop', shape: 'sph', r: 1.1, e: 0.8, mu: 0.2, speed: 3.5, bounce: 3.2, flock: 2 },
+  stoneball:  { move: 'roll', shape: 'cyl', r: 1.5, hgt: 3.0, e: 0.55, mu: 0.35, speed: 3.6 },
+};
+const MOVER_OF = { meadow: 'sheep', desert: 'tumbleweed', autumn: 'bale', alpine: 'snowball', links: 'gull', winter: 'penguin',
+  volcano: 'lavaball', sakura: 'crane', candy: 'gumball', maya: 'stoneball' };
+
+/** The movers of a hole (none on the range), laid out once. */
+export function moversOf(h) {
+  if (h._movers) return h._movers;
+  const out = h._movers = [], k = MOVER_OF[h.theme || 'meadow'];
+  if (!k || h.practice || !h.propsW) return out;
+  obstaclesOf(h);                                            // the props (and the scenery) are where they'll be
+  const K = MOVER_KINDS[k], fly = K.move === 'fly', trees = makeTrees(h);
+  const rnd = mulberry32((h.seed ^ 0x3c0be) >>> 0), cum = pathCum(h.path), total = cum[cum.length - 1];
+  const gr = h.green, top = fly ? K.y - K.bob - K.r : Infinity;
+  // a spot it can't pass: water or lava underfoot, the green or the tee, anything standing there
+  const bad = (x, z) => {
+    if (!fly) { const s = surfaceAt(h, x, z); if (s === 'water' || s === 'lava') return true; }
+    if (Math.hypot(x - gr.c[0], z - gr.c[1]) < gr.r + 5 + K.r || Math.hypot(x - h.tee[0], z - h.tee[1]) < 30) return true;
+    if (!inCorridor(h, x, z, -4)) return true;
+    if (h.propsW.some(q => q.H > top - 1 && Math.hypot(q.x - x, q.z - z) < q.R + K.r + 1)) return true;
+    return trees.some(t => t.y + t.h > top && Math.hypot(t.x - x, t.z - z) < t.r + K.r + 0.5);
+  };
+  const fr = h.par >= 5 ? [0.42, 0.62, 0.8] : h.par >= 4 ? [0.5, 0.76] : [0.52];
+  const n = K.flock || 1;
+  for (const f of fr) {
+    let track = null;
+    for (const ds of [0, 12, -12, 24, -24, 36]) {
+      const F = pathFrame(h.path, f * total + ds, cum), tw = (rnd() - 0.5) * 0.7;
+      const ux = F.nx * Math.cos(tw) + F.dx * Math.sin(tw), uz = F.nz * Math.cos(tw) + F.dz * Math.sin(tw);
+      if (fly) {                                             // a smaller ring where there isn't room for the whole one
+        for (const ring of [K.ring, K.ring * 0.7, K.ring * 0.5]) {
+          const ok = Array.from({ length: 16 }, (_, i) => i / 16 * Math.PI * 2).every(a => !bad(F.x + Math.cos(a) * ring, F.z + Math.sin(a) * ring));
+          if (ok) { track = { c: [F.x, F.z], ring, len: Math.PI * 2 * ring }; break; }
+        }
+        if (track) break;
+        continue;
+      }
+      for (let half = roughW(h) * 0.8; half >= 10 && !track; half *= 0.8) {
+        let ok = true;
+        for (let i = 0; i <= 12 && ok; i++) { const s = -half + 2 * half * i / 12; ok = !bad(F.x + ux * s, F.z + uz * s); }
+        if (ok) track = { a: [F.x - ux * half, F.z - uz * half], b: [F.x + ux * half, F.z + uz * half], len: 2 * half, along: [F.dx, F.dz] };
+      }
+      if (track) break;
+    }
+    if (!track) continue;
+    const period = 2 * track.len / K.speed * (0.9 + rnd() * 0.2), phase = rnd() * Math.PI * 2, dir = rnd() < 0.5 ? -1 : 1;
+    for (let j = 0; j < n; j++) {
+      const o = (j - (n - 1) / 2);                           // a flock: side by side a little apart, a step behind each other
+      const m = { k, K, ...track, period, dir, phase: phase - Math.abs(o) * 0.12 * (fly ? 1 : 2 * Math.PI * 3 / track.len), r: K.r, hgt: K.hgt, seed: rnd() };
+      if (fly) { m.ring += o * 3; m.lift = o * 1.2; }
+      else { const [ax, az] = track.along, sh = o * (K.r * 2 + 0.8); m.a = [track.a[0] + ax * sh, track.a[1] + az * sh]; m.b = [track.b[0] + ax * sh, track.b[1] + az * sh]; }
+      out.push(m);
+    }
+  }
+  return out;
+}
+
+/** Where mover m is at time T: o.x/y/z (the bottom of a cyl, the centre of a sph), its velocity, the ground
+ *  under it (g), how far along its track it is (u, 0..1) and which way it's heading (fwd: +1 / -1). */
+export function moverAt(h, m, T, o = {}) {
+  const K = m.K, w = 2 * Math.PI / m.period, a = w * T + m.phase;
+  if (K.move === 'fly') {
+    const ang = m.dir * a, c = Math.cos(ang), s = Math.sin(ang), sp = m.ring * w * m.dir;
+    o.x = m.c[0] + c * m.ring; o.z = m.c[1] + s * m.ring; o.vx = -s * sp; o.vz = c * sp;
+    o.g = heightAt(h, o.x, o.z);
+    o.y = o.g + K.y + (m.lift || 0) + K.bob * Math.sin(2 * a + m.seed * 6); o.vy = K.bob * 2 * w * Math.cos(2 * a + m.seed * 6);
+    o.u = ang; o.fwd = 1;
+    return o;
+  }
+  const u = 0.5 - 0.5 * Math.cos(a), du = 0.5 * Math.sin(a) * w;
+  const ex = m.b[0] - m.a[0], ez = m.b[1] - m.a[1];
+  o.x = m.a[0] + ex * u; o.z = m.a[1] + ez * u; o.vx = ex * du; o.vz = ez * du;
+  o.g = heightAt(h, o.x, o.z); o.u = u; o.fwd = Math.sin(a) >= 0 ? 1 : -1;
+  o.y = o.g; o.vy = 0;
+  if (K.move === 'hop') {                                    // bounding along: up and down three times a crossing
+    const b = 3 * a, s = Math.abs(Math.sin(b));
+    o.y = o.g + K.r + K.bounce * s; o.vy = K.bounce * 3 * w * Math.cos(b) * Math.sign(Math.sin(b));
+  } else if (K.bounce) {                                     // a tumbleweed skips as it goes
+    const b = 7 * a, s = Math.abs(Math.sin(b));
+    o.y = o.g + K.bounce * s; o.vy = K.bounce * 7 * w * Math.cos(b) * Math.sign(Math.sin(b));
+  }
+  return o;
+}
+
+/** Bounce the ball off any mover it touches during this step (in the mover's frame, then carried along with it). */
+const MV = {};
+function collideMovers(ball, h, rolling, x0, y0, z0) {
+  if (ball.t0 == null) return 0;
+  const ms = moversOf(h);
+  if (!ms.length) return 0;
+  const { p, v, w } = ball, T = ball.t0 + ball.t, step = Math.abs(p.x - x0) + Math.abs(p.z - z0);
+  let hit = 0;
+  for (const m of ms) {
+    moverAt(h, m, T, MV);
+    const reach = m.r + step + 0.5, ex = p.x - MV.x, ez = p.z - MV.z;
+    if (ex * ex + ez * ez > reach * reach) continue;
+    for (const f of [0.5, 1]) {                              // halfway and the end of the step: nothing slips through
+      const qx = x0 + (p.x - x0) * f, qy = y0 + (p.y - y0) * f, qz = z0 + (p.z - z0) * f;
+      const dx = qx - MV.x, dz = qz - MV.z;
+      let nx, ny, nz, px, py, pz;
+      if (m.K.shape === 'sph') {
+        const dy = qy - MV.y, d = Math.hypot(dx, dy, dz);
+        if (d >= m.r) continue;
+        nx = d ? dx / d : 0; ny = d ? dy / d : 1; nz = d ? dz / d : 0;
+        px = MV.x + nx * (m.r + 0.02); py = MV.y + ny * (m.r + 0.02); pz = MV.z + nz * (m.r + 0.02);
+      } else {
+        const d = Math.hypot(dx, dz), tp = MV.y + m.hgt;
+        if (d >= m.r || qy > tp || qy < MV.y - 0.3) continue;
+        if (!rolling && tp - qy < m.r - d) { nx = 0; ny = 1; nz = 0; px = qx; py = tp + 0.02; pz = qz; }
+        else {
+          nx = d > 1e-6 ? dx / d : 1; ny = 0; nz = d > 1e-6 ? dz / d : 0;
+          px = MV.x + nx * (m.r + 0.02); py = qy; pz = MV.z + nz * (m.r + 0.02);
+        }
+      }
+      if (rolling) { const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; ny = 0; px = MV.x + nx * (m.r + 0.02); pz = MV.z + nz * (m.r + 0.02); py = p.y; }
+      p.x = px; p.y = py; p.z = pz;
+      v.x -= MV.vx; v.y -= MV.vy; v.z -= MV.vz;
+      const vn = v.x * nx + v.y * ny + v.z * nz;
+      if (vn < 0) impact(v, w, nx, ny, nz, m.K.e, m.K.mu);
+      v.x += MV.vx; v.y += MV.vy; v.z += MV.vz;
+      if (rolling) v.y = 0;
+      hit = Math.max(hit, vn < -0.3 ? 2 : 1);
+      break;
+    }
+  }
+  return hit;
+}
+
 /** Is any part of the playing area (main corridor or an extra route) at x,z? `shrink` narrows it. */
 function inCorridor(h, x, z, shrink = 0) {
   if (distToPath(x, z, h.path) < roughW(h) - shrink) return true;
@@ -1616,6 +1763,7 @@ function treeStep(ball, trees, dt, rolling, x0, y0, z0) {
  */
 export function stepBall(ball, h, wind, dt, trees) {
   const { p, v, w } = ball;
+  if (ball.t0 != null) ball.t = (ball.t || 0) + dt;       // the ball's clock: where the movers are
   const x0 = p.x, y0 = p.y, z0 = p.z;
   let event = null;
   if (ball.state === 'air') {
@@ -1638,7 +1786,7 @@ export function stepBall(ball, h, wind, dt, trees) {
       touched = event === 'tree' || event === 'touch';
       if (event === 'touch') event = null;
     }
-    const knock = collideProps(ball, h, false, x0, y0, z0);
+    const knock = Math.max(collideProps(ball, h, false, x0, y0, z0), collideMovers(ball, h, false, x0, y0, z0));
     if (knock) { touched = true; if (knock === 2) event = 'prop'; }
     const gy = heightAt(h, p.x, p.z);
     if (p.y <= gy) {
@@ -1719,7 +1867,7 @@ export function stepBall(ball, h, wind, dt, trees) {
     }
     p.y = gy;
     // against a prop or a trunk: a knock bounces it off; held there (a slope pressing it on), it stays
-    const knock = collideProps(ball, h, true, x0, y0, z0), te = trees ? treeStep(ball, trees, dt, true, x0, y0, z0) : null;
+    const knock = Math.max(collideProps(ball, h, true, x0, y0, z0), collideMovers(ball, h, true, x0, y0, z0)), te = trees ? treeStep(ball, trees, dt, true, x0, y0, z0) : null;
     if (knock === 2 || te === 'tree') { event = knock === 2 ? 'prop' : 'tree'; resting = false; }
     else if (knock || te === 'touch') resting = Math.hypot(v.x, v.z) < 0.15 || resting;
 

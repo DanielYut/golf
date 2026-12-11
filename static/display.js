@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {
   CLUBS, SURFACES, HOLES, CLUB_DISTANCES, CUP_R, surfaceAt, makeTrees, holeBounds,
   launch, stepBall, simulateShot, pickClub, scoreName, lieFor, setWet,
-  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN, distToPath, PRACTICE,
+  heightAt, slopeAt, waterLevels, CUP_DEPTH, COURSES, themeOf, surfaceColor, ellLocal, playLine, obstaclesOf, LIFT_SPAN, distToPath, PRACTICE, moversOf, moverAt,
 } from './course.js';
 import { groundArrays } from './ground.js';
 
@@ -1304,6 +1304,122 @@ function updateOcclusion(dt) {
   if (occU.uOccOn.value < 0.01) occU.uOccOn.value = 0;
 }
 
+// =====================================================================  movers
+// The things wandering about the playing area (course.js lays out their tracks and does the knocks). Each is
+// drawn where its track puts it at world time G.wt: during a flight that's the ball's own clock, so what the
+// ball hits is where it's seen; otherwise the clock just runs on.
+const movers = [];
+const MOVER_BUILD = {
+  sheep(g, sd) {
+    const wool = mat(0xf2efe6, { roughness: 1 }), dark = mat(0x2a2522);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10).scale(1, 0.85, 1.3).translate(0, 0.95, 0), wool);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.45, 0.55).translate(0, 1.25, 1.05), dark);
+    g.add(body, head);
+    const legs = [];
+    for (const x of [-0.3, 0.3]) for (const z of [-0.5, 0.5]) {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.16).translate(0, -0.3, 0), dark);
+      l.position.set(x, 0.6, z); legs.push(l); g.add(l);
+    }
+    return (s, dt, now) => { const a = Math.sin(now / 140 + sd * 9) * 0.5 * Math.min(1, s.sp / 0.6); legs.forEach((l, i) => { l.rotation.x = i % 3 ? a : -a; }); };
+  },
+  tumbleweed(g) {
+    const twig = mat(0x9a7448, { wireframe: true }), core = mat(0x7a5a36, { wireframe: true });
+    const r = new THREE.Group();
+    r.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.95, 2), twig), new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 1).rotateY(0.7), core));
+    r.position.y = 0.95; g.add(r);
+    return (s) => { r.rotation.x = s.roll / 0.95; };
+  },
+  bale(g) {
+    const hay = mat(0xd8b860, { roughness: 1 }), band = mat(0x8a6a30);
+    const r = new THREE.Group();
+    r.add(new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.5, 20).rotateZ(Math.PI / 2), hay));
+    for (const x of [-0.4, 0.4]) r.add(new THREE.Mesh(new THREE.CylinderGeometry(1.07, 1.07, 0.08, 20).rotateZ(Math.PI / 2).translate(x, 0, 0), band));
+    r.position.y = 1.05; g.add(r);
+    return (s) => { r.rotation.x = s.roll / 1.05; };
+  },
+  snowball(g) {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 2), mat(0xf6f9ff, { roughness: 0.9, flatShading: true }));
+    r.position.y = 1.3; g.add(r);
+    return (s) => { r.rotation.x = s.roll / 1.3; };
+  },
+  lavaball(g) {
+    const r = new THREE.Group();
+    r.add(new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 1), mat(0x2a1a16, { roughness: 0.95, flatShading: true, emissive: 0x3a0c00 })));
+    r.add(new THREE.Mesh(new THREE.DodecahedronGeometry(1.33, 1), mat(0x401000, { emissive: 0xff3a00, emissiveIntensity: 1.1, wireframe: true })));
+    r.position.y = 1.3; g.add(r);
+    return (s) => { r.rotation.x = s.roll / 1.3; };
+  },
+  stoneball(g) {
+    const stone = mat(0x8c8676, { roughness: 0.95, flatShading: true }), cut = mat(0x5a5648, { roughness: 1 });
+    const r = new THREE.Group();
+    r.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 2), stone));
+    for (const a of [0, Math.PI / 2]) r.add(new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.07, 6, 28).rotateY(a), cut));
+    r.position.y = 1.5; g.add(r);
+    return (s) => { r.rotation.x = s.roll / 1.5; };
+  },
+  penguin(g, sd) {
+    const black = mat(0x1e2228), white = mat(0xf4f4f0), orange = mat(0xf09020);
+    const b = new THREE.Group();
+    b.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10).scale(1, 1.35, 0.9).translate(0, 0.72, 0), black));
+    b.add(new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10).scale(1, 1.3, 0.7).translate(0, 0.66, 0.2), white));
+    b.add(new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.25, 8).rotateX(Math.PI / 2).translate(0, 1.12, 0.48), orange));
+    for (const x of [-0.18, 0.18]) b.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.3).translate(x, 0.03, 0.12), orange));
+    g.add(b);
+    return (s, dt, now) => { b.rotation.z = Math.sin(now / 160 + sd * 9) * 0.16 * Math.min(1, s.sp / 0.5); };
+  },
+  gull(g, sd) { return bird(g, sd, 0xf4f4f2, 0x9aa2aa, 0x222222, 0xf0b020, 1.0, 120); },
+  crane(g, sd) { return bird(g, sd, 0xfafaf6, 0xfafaf6, 0x1a1a1a, 0xd02020, 1.25, 260); },
+  gumball(g, sd) {
+    const cols = [0xff4466, 0x44aaff, 0xffcc22, 0x66dd55, 0xbb66ff];
+    const r = new THREE.Mesh(new THREE.SphereGeometry(1.1, 22, 16), mat(cols[Math.floor(sd * cols.length)], { roughness: 0.15, metalness: 0.05 }));
+    g.add(r);
+    return (s) => { const q = Math.max(0, 1 - (s.y - s.g - 1.1) / 0.5); r.scale.set(1 + q * 0.12, 1 - q * 0.15, 1 + q * 0.12); };
+  },
+};
+/** A bird seen from the side: body, wings that flap, a beak (and for the crane a red crown, black wing tips). */
+function bird(g, sd, cBody, cWing, cTip, cBeak, k, flapMs) {
+  const body = mat(cBody), wingM = mat(cWing, { side: THREE.DoubleSide }), tip = mat(cTip, { side: THREE.DoubleSide });
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.32 * k, 12, 8).scale(1, 0.9, 2.2), body));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.2 * k, 10, 8).translate(0, 0.12 * k, 0.72 * k), body));
+  g.add(new THREE.Mesh(new THREE.ConeGeometry(0.06 * k, 0.32 * k, 6).rotateX(Math.PI / 2).translate(0, 0.1 * k, 1.0 * k), mat(cBeak)));
+  const wings = [-1, 1].map(sx => {
+    const w = new THREE.Group();
+    w.add(new THREE.Mesh(new THREE.PlaneGeometry(1.1 * k, 0.5 * k).rotateX(-Math.PI / 2).translate(sx * 0.55 * k, 0, 0), wingM));
+    w.add(new THREE.Mesh(new THREE.PlaneGeometry(0.4 * k, 0.42 * k).rotateX(-Math.PI / 2).translate(sx * 1.3 * k, 0, -0.04 * k), tip));
+    w.position.y = 0.08 * k; g.add(w);
+    return [w, sx];
+  });
+  return (s, dt, now) => { const a = Math.sin(now / flapMs * Math.PI + sd * 9) * 0.6; for (const [w, sx] of wings) w.rotation.z = sx * a; };
+}
+function buildMovers(h) {
+  movers.length = 0;
+  for (const m of moversOf(h)) {
+    const g = new THREE.Group(), anim = MOVER_BUILD[m.k]?.(g, m.seed);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const along = m.a ? Math.atan2(m.b[0] - m.a[0], m.b[1] - m.a[1]) : 0;
+    courseGroup.add(g);
+    movers.push({ h, m, g, anim, along, yaw: null, s: {} });
+  }
+  updateMovers(0, performance.now());
+}
+const MVS = {};
+function updateMovers(dt, now) {
+  for (const M of movers) {
+    const { m, g, s } = M, roll = m.K.move === 'roll' || m.K.move === 'hop';
+    moverAt(M.h, m, G.wt || 0, MVS);
+    s.sp = Math.hypot(MVS.vx, MVS.vz); s.y = MVS.y; s.g = MVS.g;
+    s.roll = MVS.u * (m.len || 0);
+    g.position.set(MVS.x, MVS.y, MVS.z);
+    let yaw;
+    if (m.K.move === 'fly') { yaw = Math.atan2(MVS.vx, MVS.vz); g.rotation.z = -0.35 * m.dir; }
+    else yaw = roll ? M.along : M.along + (MVS.fwd > 0 ? 0 : Math.PI);         // a roller keeps its axle, a walker turns round
+    if (M.yaw == null || !dt) M.yaw = yaw;
+    else { let d = yaw - M.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); M.yaw += d * Math.min(1, dt * 3); }
+    g.rotation.y = M.yaw;
+    M.anim?.(s, dt, now);
+  }
+}
+
 function makeProp(h, q, i, occ = true) {
   const g = new THREE.Group();
   PROP_BUILD[q.k]?.(g, q, h, h.seed * 0.37 + i * 1.91);
@@ -1681,6 +1797,7 @@ function buildHole(h) {
   }
 
   buildProps(h);
+  buildMovers(h);
 
   // Distant hills.
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
@@ -3020,7 +3137,7 @@ function refreshRoomLine() {
 /** Everything a viewer needs to draw the game as it is now. */
 function snapshot() {
   return {
-    type: 'sync', phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
+    type: 'sync', wt: G.wt || 0, phase: G.phase, courseIdx: G.courseIdx, round: G.round.map(h => HOLES.indexOf(h)), holeIdx: G.holeIdx,
     hole: HOLES.indexOf(G.hole), wind: G.wind, weather: G.weather, weatherPick: G.weatherPick, balls: [...G.ballPick], cur: G.cur?.id ?? null, aim: G.aim, clubIdx: G.clubIdx, turnId: G.turnId,
     practice: !!G.practice, drill: G.curDrill, padHeld: !!G.padHeld, aimHeld: !!G.aimHeld, players: [...G.players.values()].map(({ key, ...p }) => p),
     roster: G.roster.map(r => ({ id: r.id, name: r.name, color: r.color, ballKind: r.ballKind, scores: r.scores, strokes: r.strokes, holed: r.holed,
@@ -3051,7 +3168,7 @@ function onViewer(m) {
   } else if (m.type === 'sync') { if (G.replay) endReel(); applySync(m); }
   else if (m.type === 'vreel') startReel(m.clips);
   else if (m.type === 'vin') { if (G.cur) handleInput(G.cur.id, m.msg); }
-  else if (m.type === 'vshot') { if (G.cur && G.phase === 'aim') swingShot(+m.power || 0, +m.curve || 0, !!m.lefty); }
+  else if (m.type === 'vshot') { if (Number.isFinite(m.wt)) G.wt = m.wt; if (G.cur && G.phase === 'aim') swingShot(+m.power || 0, +m.curve || 0, !!m.lefty); }
   else if (m.type === 'vfx') {
     if (m.fn === 'banner') banner(...m.a);
     else { const [o, k] = String(m.fn).split('.'); ({ sfx, wx })[o]?.[k]?.(...(m.a || [])); }
@@ -3067,6 +3184,7 @@ function applySync(s) {
     return;
   }
   pendingSync = null;
+  if (Number.isFinite(s.wt)) G.wt = s.wt;
   G.players = new Map(s.players.map(p => [p.id, p]));
   const prevPhase = G.phase, prevTurn = G.turnId;
   G.courseIdx = s.courseIdx; G.round = s.round.map(i => HOLES[i]); G.holeIdx = s.holeIdx;
@@ -3937,7 +4055,7 @@ function takeShot(power, curve, lefty = false) {
     curve += (Math.random() - 0.5) * over * 4;
     power = 1 + over * 0.35;
   }
-  toViewers({ type: 'vshot', power, curve, lefty });
+  toViewers({ type: 'vshot', power, curve, lefty, wt: G.wt || 0 });
   swingShot(power, curve, lefty);
   lightningCheck(power);
 }
@@ -4007,7 +4125,7 @@ function launchBall(power, curve, lefty = false) {
   const off = club.putter ? Math.max(-PUTT_FACE_MAX, Math.min(PUTT_FACE_MAX, face * PUTT_FACE_K)) : 0;
   const L = launch(club, Math.max(0.02, power), G.aim - off * Math.PI / 180, lie * (full ? bm.speed : 1), curve, spinLie);
   G.faceShot = { f: face, l: lefty, putter: !!club.putter, off, t: performance.now() };
-  G.ball = { p: { x: r.pos.x, y: heightAt(G.hole, r.pos.x, r.pos.z), z: r.pos.z }, ...L, landed: null };
+  G.ball = { p: { x: r.pos.x, y: heightAt(G.hole, r.pos.x, r.pos.z), z: r.pos.z }, ...L, landed: null, t0: G.wt || 0, t: 0 };
   if (!WATCH) recordShot(r, bm, power);
   r.prev = { ...r.pos };
   r.strokes++;
@@ -4021,6 +4139,7 @@ function launchBall(power, curve, lefty = false) {
   r.markerOn = false;
   impactSound(club, power, surf);
   impactFx({ x: r.pos.x, y: G.ball.p.y, z: r.pos.z }, power, !!club.putter);
+  camKick(power, !!club.putter);
   G.bigHit = !club.putter && power >= 0.95;
   // Look ahead: where will this ball go? Used for the camera and the dramatic close-up.
   const putt = !!club.putter, from = { ...r.pos }, strokes = r.strokes, par = G.hole.par;
@@ -4261,6 +4380,7 @@ function clipLaunch(s) {
   trailReset();
   impactSound(club, s.power, surfaceAt(G.hole, s.from.x, s.from.z));
   impactFx({ x: s.from.x, y: G.ball.p.y, z: s.from.z }, s.power, !!club.putter);
+  camKick(s.power, !!club.putter);
   G.bigHit = !club.putter && s.power >= 0.95;
   G.pred = predictShot(G.ball, (pr) => { pr.dramatic = pr.holed && !pr.wet; });
   stopDrama();
@@ -4776,6 +4896,12 @@ function drawMinimap() {
     ctx.stroke();
   }
 
+  // the movers: where they are now
+  for (const M of movers) {
+    const [x, y] = mm.map(M.g.position.x, M.g.position.z);
+    ctx.fillStyle = 'rgba(40,30,20,0.75)'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+
   // balls
   for (const r of G.roster) {
     if (r.holed) continue;
@@ -4826,6 +4952,36 @@ function landingSpot(land, dir, rem) {
   return { p, cut: camPos.distanceTo(p) > 45 };
 }
 
+// A camera held by a person: it drifts a little as they breathe, lags and leans into a turn and settles
+// past it when the turn stops, gets busier through a swing and jolts at the strike (by how hard it was).
+// Small rotations on top of where the camera points, driven through a spring so nothing ever snaps.
+const hand = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0, dir: null, turn: 0 };
+function camKick(power, putter) {
+  const k = putter ? 0.12 : 0.35 + 0.65 * Math.min(1, power);
+  hand.vp += 0.12 * k; hand.vy += (Math.random() - 0.5) * 0.08 * k; hand.vr += (Math.random() - 0.5) * 0.16 * k;
+}
+function handheld(dt, now) {
+  if (!dt) return;
+  const fx = camLook.x - camPos.x, fz = camLook.z - camPos.z, yaw = Math.atan2(fx, fz);
+  if (hand.dir != null) {
+    let d = yaw - hand.dir; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const rate = Math.abs(d / dt) > 8 ? 0 : d / dt;                       // a cut isn't a turn
+    hand.turn += (Math.max(-2.5, Math.min(2.5, rate)) - hand.turn) * Math.min(1, dt * 6);
+  }
+  hand.dir = yaw;
+  const calm = G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'intro';
+  const swing = G.phase === 'swing' || (G.phase === 'flight' && G.flightT < 0.8);
+  const A = (calm ? 0.0015 : 0.003) + 0.005 * Math.min(1, Math.abs(hand.turn)) + (swing ? 0.004 : 0) + (drama.on ? -0.0015 : 0);
+  const t = now / 1000, wob = (a, b, c) => (Math.sin(t * a) + 0.6 * Math.sin(t * b + 1.3) + 0.3 * Math.sin(t * c + 2.1)) / 1.9;
+  const tp = A * wob(0.83, 2.1, 4.7) * 0.8;
+  const ty = A * wob(0.61, 1.7, 3.9) - hand.turn * 0.02;                // trailing the turn a touch
+  const tr = A * wob(0.47, 1.3, 5.3) * 0.7 - hand.turn * 0.022;          // and leaning into it
+  const K = 38, D = 8.5, s = Math.min(dt, 0.05);
+  hand.vp += (K * (tp - hand.p) - D * hand.vp) * s; hand.p += hand.vp * s;
+  hand.vy += (K * (ty - hand.y) - D * hand.vy) * s; hand.y += hand.vy * s;
+  hand.vr += (K * (tr - hand.r) - D * hand.vr) * s; hand.r += hand.vr * s;
+  camera.rotateX(hand.p); camera.rotateY(hand.y); camera.rotateZ(hand.r);
+}
 function updateCamera(dt) {
   const h = G.hole;
   // the range's cup is off to the side: its views look down the range instead
@@ -4843,6 +4999,10 @@ function updateCamera(dt) {
           tPos.set(q.x - Math.sin(q.yaw - 0.6) * d, q.y + mid + d * 0.35, q.z - Math.cos(q.yaw - 0.6) * d);
           tLook.set(q.x, q.y + mid, q.z); k = 50; break;
         }
+      }
+      if (pv === 'mover') {                                      // dev: close-up of mover number &p=
+        const M = movers[+PREVIEW.get('p') || 0];
+        if (M) { const P = M.g.position; tPos.set(P.x - 7, P.y + 3.5, P.z - 7); tLook.copy(P); k = 50; break; }
       }
       if (pv === 'tee' || pv === 'green') {
         const at = pv === 'tee' ? tee : pin;
@@ -4928,6 +5088,7 @@ function updateCamera(dt) {
   camLook.lerp(tLook, Math.min(1, a * 1.5));
   camera.position.copy(camPos);
   camera.lookAt(camLook);
+  handheld(dt, performance.now());
   if (bolt.shake > 0) {                        // the jolt of a strike, dying away
     bolt.shake = Math.max(0, bolt.shake - dt);
     const s = bolt.shake * 0.5;
@@ -5044,6 +5205,11 @@ function frame(now) {
   const dt = rdt * timeScale(rdt);            // game time (slow motion after a big strike)
   G.phaseT += dt;
   if (G.phase === 'flight') updateFlight(dt);
+  // the world clock (the movers): a flying ball's own clock while it's in play, so it meets them where they're seen
+  const fb = G.ball;
+  if (G.phase === 'flight' && fb?.t0 != null && (fb.state === 'air' || fb.state === 'roll')) G.wt = fb.t0 + fb.t;
+  else G.wt = (G.wt || 0) + dt;
+  updateMovers(dt, now);
   if (pendingSync && (!localShot() || now - pendingAt > 6000)) { const s = pendingSync; pendingSync = null; stopDrama(); if (localShot()) setPhase('result'); applySync(s); }
   updateFx(dt);
   updateTags(rdt);
