@@ -1304,6 +1304,54 @@ function updateOcclusion(dt) {
   if (occU.uOccOn.value < 0.01) occU.uOccOn.value = 0;
 }
 
+// =====================================================================  eruption
+// On Ember Isle the volcano on the horizon can blow: once a hole at most, between two turns. The camera turns
+// to it, the ground shakes, lava bombs fly out of the crater, and everyone still playing the hole takes a
+// stroke. The show is mirrored to viewer screens (wx); the penalty is the host's.
+const ERUPT_P = 0.08;                          // chance at each change of turn (about one hole in two)
+let volc = null;                               // the horizon volcano of this hole, when it has one
+const erupt = { on: false, t: 0, bombs: [] };
+function volcanoErupts() {
+  if (!volc || G.practice || G.replay || G.eruptHole === G.hole || !G.roster.some(r => r.strokes > 0) || Math.random() >= ERUPT_P) return false;
+  G.eruptHole = G.hole;
+  const hit = G.roster.filter(r => !r.holed && !r.skipHole && r.strokes < MAX_STROKES - 1);
+  for (const r of hit) { r.strokes++; toPlayer(r.id, { type: 'struck', why: 'volcano' }); }
+  wx.erupt(hit.map(r => [r.pos.x, r.pos.z]));
+  banner('The volcano erupts!', 'Everyone still on the hole: +1 stroke', 4000, '#ff8a4a');
+  refreshHud(); refreshRoster(); broadcastState();
+  G.timer = setTimeout(nextTurn, 4800);
+  return true;
+}
+function updateEruption(dt) {
+  if (!erupt.on) return;
+  const e = erupt, t = e.t += dt;
+  for (const b of e.bombs) {                   // each leaves the crater in its turn, then falls
+    if (t < b.delay) continue;
+    b.v.y -= 45 * dt;
+    b.m.position.addScaledVector(b.v, dt);
+    b.m.visible = b.m.position.y > -20;
+  }
+  if (volc) {                                  // the crater flares, the plume swells and darkens, then settles back
+    const f = Math.max(0, Math.min(1, t / 0.6)) * Math.max(0, Math.min(1, (10 - t) / 4));
+    volc.glow.scale.setScalar(1 + 0.6 * f);
+    volc.glow.material.color.setHex(0xff6a20).lerp(TMPC.setHex(0xfff0a0), f * 0.7);
+    volc.smoke.scale.set(90 + 70 * f, 60 + 60 * f, 90 + 70 * f);       // the ash cloud boils up above the fountain
+    volc.smoke.position.y = 330 + 260 * f;
+    volc.smoke.material.color.setHex(0x5a4a48).lerp(TMPC.setHex(0x221a1a), f);
+    const jet = Math.max(0, Math.min(1, t / 0.4)) * Math.max(0, Math.min(1, (4.5 - t) / 2));   // the fountain of lava
+    volc.jet.visible = jet > 0;
+    volc.jet.scale.set(0.6 + 0.4 * jet, 260 * jet * (0.9 + 0.1 * Math.sin(t * 23)), 0.6 + 0.4 * jet);
+    volc.jet.material.opacity = 0.95 * jet;
+  }
+  if (t > 10) {
+    e.on = false;
+    if (volc) volc.jet.visible = false;
+    for (const b of e.bombs) b.m.removeFromParent();
+    e.bombs.length = 0;
+  }
+}
+const TMPC = new THREE.Color();
+
 // =====================================================================  movers
 // The things wandering about the playing area (course.js lays out their tracks and does the knocks). Each is
 // drawn where its track puts it at world time G.wt: during a flight that's the ball's own clock, so what the
@@ -1680,6 +1728,7 @@ function buildHole(h) {
   if (courseGroup) { scene.remove(courseGroup); disposeTree(courseGroup); }
   if (warming) warmAgain = true;             // a warm-up under way was for the course just taken down
   courseGroup = new THREE.Group();
+  volc = null; erupt.on = false; erupt.bombs.length = 0;
   scene.add(courseGroup);
   const look = applyTheme(h);
   buildWindFx(h);
@@ -1819,9 +1868,15 @@ function buildHole(h) {
     const glow = new THREE.Mesh(new THREE.CircleGeometry(44, 24).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xff6a20, fog: false }));
     glow.position.set(vx, 238, vz);
-    const smoke = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mat(0x5a4a48, { transparent: true, opacity: 0.55, roughness: 1 }));
+    const smoke = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mat(0x5a4a48, { transparent: true, opacity: 0.55, roughness: 1, depthWrite: false }));
     smoke.scale.set(90, 60, 90); smoke.position.set(vx, 330, vz);
     courseGroup.add(cone, glow, smoke);
+    // the lava fountain of an eruption, hidden until then (a cone 1 m tall, stretched up out of the crater)
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(9, 34, 1, 18, 1, true).translate(0, 0.5, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffa040, fog: false, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    jet.position.set(vx, 232, vz); jet.visible = false; jet.renderOrder = 3;
+    courseGroup.add(jet);
+    volc = { x: vx, z: vz, top: 238, glow, smoke, jet };
   }
   if (look.pyramids) {
     // step pyramids rising out of the jungle beyond the green
@@ -2800,6 +2855,26 @@ const wx = {
     }
     bolt.flash = 1;
     noise(0.3, 2400, 0.7, 'highpass'); thunder(0.05);
+  },
+  /** The volcano blows (see volcanoErupts): the show, and a +1 over each ball at (x, z). */
+  erupt(tags = []) {
+    if (!volc) return;
+    for (const b of erupt.bombs) b.m.removeFromParent();
+    erupt.bombs.length = 0; erupt.on = true; erupt.t = 0;
+    const geo = new THREE.IcosahedronGeometry(1, 0), m = new THREE.MeshBasicMaterial({ color: 0xff7a24, fog: false, transparent: true });
+    for (let i = 0; i < 70; i++) {                // seen from a kilometre away: big ones
+      const a = Math.random() * Math.PI * 2, s = 20 + Math.random() * 60;
+      const p0 = v3(volc.x, volc.top, volc.z), mesh = new THREE.Mesh(geo, m);
+      mesh.scale.setScalar(10 + Math.random() * 14); mesh.position.copy(p0); mesh.visible = false; mesh.renderOrder = 3;   // over the ash
+      courseGroup.add(mesh);
+      erupt.bombs.push({ m: mesh, p0, delay: Math.random() * 2.2, v: v3(Math.cos(a) * s, 90 + Math.random() * 70, Math.sin(a) * s) });
+    }
+    bolt.shake = 1.6;
+    const el = $('boltFlash');
+    el.classList.add('lava'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    setTimeout(() => el.classList.remove('lava'), 1000);
+    noise(5, 60, 1, 'lowpass'); noise(2.5, 180, 0.7, 'lowpass', 0.15); thunder(0.5, 1); thunder(1.6, 0.6);
+    for (const [x, z] of tags) worldTag({ x, y: heightAt(G.hole, x, z) + 2.5, z }, '+1', { color: '#ff7a3a', size: 72, dur: 3.2, rise: 5 });
   },
   /** A player hit: the whole screen flashes white, the camera jolts, a big +1 over them. */
   struck(x, z) {
@@ -3821,6 +3896,7 @@ function nextTurn() {
   if (G.practice) return practiceTurn();
   const todo = G.roster.filter(r => !r.holed && !r.skipHole);
   if (!todo.length) return endHole();
+  if (volcanoErupts()) return;
   // Players who are here play first; someone who briefly switched apps keeps their place
   // (if only they are left, we wait for them up to AWAY_GRACE seconds).
   const present = todo.filter(r => connected(r.id));
@@ -5082,6 +5158,7 @@ function updateCamera(dt) {
       break;
     }
   }
+  if (erupt.on && erupt.t < 4 && volc) { tPos.copy(camPos); tLook.set(volc.x, volc.top + 70, volc.z); k = 2.2; }   // everyone looks at the volcano
   if (G.camCut) { G.camCut = false; camPos.copy(tPos); camLook.copy(tLook); }
   const a = 1 - Math.exp(-k * dt);
   camPos.lerp(tPos, a);
@@ -5210,6 +5287,7 @@ function frame(now) {
   if (G.phase === 'flight' && fb?.t0 != null && (fb.state === 'air' || fb.state === 'roll')) G.wt = fb.t0 + fb.t;
   else G.wt = (G.wt || 0) + dt;
   updateMovers(dt, now);
+  updateEruption(dt);
   if (pendingSync && (!localShot() || now - pendingAt > 6000)) { const s = pendingSync; pendingSync = null; stopDrama(); if (localShot()) setPhase('result'); applySync(s); }
   updateFx(dt);
   updateTags(rdt);

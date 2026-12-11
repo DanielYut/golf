@@ -367,6 +367,38 @@ async def test_weather():
 
 
 @test
+async def test_volcano():
+    """On Ember Isle the volcano can erupt between turns: the camera looks at it, and everyone still on the hole
+    takes a stroke (the phone says so); then play goes on."""
+    async with Env() as env:
+        host, phone = await env.tab(), await env.tab("phone")
+        room = await env.open_room(host)
+        await env.join(phone, room, "")
+        sel = "[...document.querySelectorAll('#choiceBox button[data-type=course]')].find(b => b.textContent.includes('餘燼島'))"
+        check(await phone.wait(f"!!({sel})", 10), "no Ember Isle on the phone")
+        await phone.ev(f"({sel}).click()")
+        await asyncio.sleep(0.5)
+        await phone.click("hostBtn")
+        check(await host.wait("document.getElementById('hud').classList.contains('on')", 15), "the round didn't start")
+        await host.ev("Math.random = () => 0.05")          # the eruption certain, at the first change of turn
+        await phone.ev("new MutationObserver(() => { const s = document.getElementById('struck'); if (s.classList.contains('on') && s.classList.contains('lava')) window.__lava = 1; })"
+                       ".observe(document.getElementById('struck'), { attributes: true })")
+        shots = await play_until(env, [phone], lambda: phone.ev("window.__lava === 1"), max_turns=2)
+        check(await phone.wait("window.__lava === 1", 10), f"no eruption alert on the phone after {shots} shots")
+        check(await host.wait("document.getElementById('banner').textContent.includes('火山爆發')", 5), "no eruption banner")
+        card = await host.text("roster")
+        total = re.search(r"— (\d+)", card)
+        check(total and int(total.group(1)) > shots, f"no stroke added after {shots} shot(s): {card!r}")
+        await phone.ev("window.__lava = 0")
+        more = await play_until(env, [phone], lambda: asyncio.sleep(0, False), max_turns=1)
+        check(more == 1, "the game stalled after the eruption")
+        await asyncio.sleep(3)
+        check(await phone.ev("window.__lava") == 0, "erupted twice on one hole")
+        print(f"      erupted after {shots} shot(s): {card!r}")
+        no_errors(host, phone)
+
+
+@test
 async def test_leave():
     """Leaving mid-game, the turn moving on, an empty game disbanding, and the lobby's back arrow."""
     async with Env() as env:

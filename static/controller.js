@@ -62,8 +62,9 @@
         showInfo('Game is full', t('Only {n} players can play at once.', { n: m.max }));
       } else if (m.type === 'struck') {                    // lightning hit you: impossible to miss
         buzz([300, 80, 300, 80, 700]);
-        $('struckT').textContent = t('You were struck by lightning!'); $('struckS').textContent = t('+1 penalty stroke');
-        const el = $('struck'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+        const lava = m.why === 'volcano';                 // or the volcano blew
+        $('struckT').textContent = t(lava ? 'The volcano erupted!' : 'You were struck by lightning!'); $('struckS').textContent = t('+1 penalty stroke');
+        const el = $('struck'); el.classList.remove('on'); el.classList.toggle('lava', lava); void el.offsetWidth; el.classList.add('on');
         clearTimeout(struckT); struckT = setTimeout(() => el.classList.remove('on'), 2700);
       } else if (m.type === 'state') {
         state = m; render(); reloadIfStale();

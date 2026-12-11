@@ -102,6 +102,11 @@
   #struck { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center;
     background: #fff8d0; color: #2a1d00; text-align: center; pointer-events: none; }
   #struck.on { display: flex; animation: struckIn 2.6s ease-out forwards; }
+  #struck .vol, #struck.lava svg:first-child { display: none; }
+  #struck.lava .vol { display: block; }
+  #struck.lava.on { animation-name: lavaIn; }
+  @keyframes lavaIn { 0% { background: #ff6a1a; } 10% { background: #3a0c00; color: #ffb070; } 20% { background: #ffe6d0; color: #2a1d00; }
+    80% { background: #ffe6d0; opacity: 1; } 100% { background: #ffe6d0; opacity: 0; } }
   #struck span { font-size: 34px; font-weight: 900; margin-top: 10px; }
   #struck small { font-size: 22px; font-weight: 800; color: #c0392b; margin-top: 8px; }
   @keyframes struckIn { 0% { background: #fff; } 8% { background: #222; color: #ffe066; } 16% { background: #fff8d0; color: #2a1d00; }
@@ -209,7 +214,7 @@
 </style>
 </head>
 <body>
-<div id="struck"><svg viewBox="0 0 60 100" width="90" height="150" aria-hidden="true"><polygon points="36,0 6,56 28,56 18,100 56,38 33,38 46,0" fill="#ffd23d" stroke="#2a1d00" stroke-width="4" stroke-linejoin="round"/></svg><span id="struckT"></span><small id="struckS"></small></div>
+<div id="struck"><svg viewBox="0 0 60 100" width="90" height="150" aria-hidden="true"><polygon points="36,0 6,56 28,56 18,100 56,38 33,38 46,0" fill="#ffd23d" stroke="#2a1d00" stroke-width="4" stroke-linejoin="round"/></svg><svg class="vol" viewBox="0 0 100 100" width="150" height="150" aria-hidden="true"><polygon points="4,96 36,40 64,40 96,96" fill="#4a2c24" stroke="#1a0c08" stroke-width="4" stroke-linejoin="round"/><path d="M36 40 L44 58 L50 46 L57 62 L64 40 Z" fill="#ff6a1a"/><circle cx="38" cy="20" r="7" fill="#ff8a2a"/><circle cx="56" cy="12" r="9" fill="#ff6a1a"/><circle cx="70" cy="26" r="6" fill="#ffb040"/></svg><span id="struckT"></span><small id="struckS"></small></div>
   <!-- Join -->
   <div class="screen on" id="sJoin">
     <h1 class="brand">Pocket Swing Golf</h1>

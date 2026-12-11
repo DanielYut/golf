@@ -1228,7 +1228,7 @@ export const COURSES = [
   { name: 'Maple Ridge', desc: 'Red maples everywhere, creeks across the fairway and a tee up on the mountain', holes: [8, 9, 10, 11] },
   { name: 'Gale Coast', desc: 'The sea wind pushes your ball around. The cliff hole takes nerve', holes: [12, 13, 14, 15] },
   { name: 'Frost Peak', desc: 'The lakes are frozen. Land on the ice and the ball slides a long way', holes: [16, 17, 18, 19] },
-  { name: 'Ember Isle', desc: 'Lava all around. Miss and it burns, and one green sits in the crater', holes: [20, 21, 22, 23] },
+  { name: 'Ember Isle', desc: 'Lava all around, a green in the crater, and the volcano can erupt: everyone +1 stroke', holes: [20, 21, 22, 23] },
   { name: 'Sakura Garden', desc: 'Falling cherry blossoms, koi ponds and neatly raked sand', holes: [24, 25, 26, 27] },
   { name: 'Candy Kingdom', desc: 'All made of sweets: lollipop trees, a chocolate river, even sugar bunkers', holes: [28, 29, 30, 31] },
   { name: 'Maya Jungle', desc: 'Deep in the rainforest, past a sacred well and between the pyramids', holes: [32, 33, 34, 35] },
