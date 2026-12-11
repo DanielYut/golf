@@ -4265,7 +4265,6 @@ function launchBall(power, curve, lefty = false) {
   r.markerOn = false;
   impactSound(club, power, surf);
   impactFx({ x: r.pos.x, y: G.ball.p.y, z: r.pos.z }, power, !!club.putter);
-  camKick(power, !!club.putter);
   G.bigHit = !club.putter && power >= 0.95;
   // Look ahead: where will this ball go? Used for the camera and the dramatic close-up.
   const putt = !!club.putter, from = { ...r.pos }, strokes = r.strokes, par = G.hole.par;
@@ -4508,7 +4507,6 @@ function clipLaunch(s) {
   trailReset();
   impactSound(club, s.power, surfaceAt(G.hole, s.from.x, s.from.z));
   impactFx({ x: s.from.x, y: G.ball.p.y, z: s.from.z }, s.power, !!club.putter);
-  camKick(s.power, !!club.putter);
   G.bigHit = !club.putter && s.power >= 0.95;
   G.pred = predictShot(G.ball, (pr) => { pr.dramatic = pr.holed && !pr.wet; });
   stopDrama();
@@ -5086,13 +5084,10 @@ function landingSpot(land, dir, rem) {
 }
 
 // A camera held by a person: it drifts a little as they breathe, lags and leans into a turn and settles
-// past it when the turn stops, gets busier through a swing and jolts at the strike (by how hard it was).
-// Small rotations on top of where the camera points, driven through a spring so nothing ever snaps.
+// past it when the turn stops, and steadies through the swing. Once the ball is struck it holds still
+// (the flight and where it ends up are watched without a wobble). Small rotations on top of where the
+// camera points, driven through a spring so nothing ever snaps.
 const hand = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0, dir: null, turn: 0 };
-function camKick(power, putter) {
-  const k = putter ? 0.06 : 0.15 + 0.3 * Math.min(1, power);
-  hand.vp += 0.12 * k; hand.vy += (Math.random() - 0.5) * 0.08 * k; hand.vr += (Math.random() - 0.5) * 0.16 * k;
-}
 function handheld(dt, now) {
   if (!dt) return;
   const fx = camLook.x - camPos.x, fz = camLook.z - camPos.z, yaw = Math.atan2(fx, fz);
@@ -5105,15 +5100,16 @@ function handheld(dt, now) {
   // breathing shows plainly while nobody touches anything; turning (an aim control held) and the swing are
   // a little steadier than that - the camera operator is concentrating
   const calm = G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'intro';
-  const swing = G.phase === 'swing' || (G.phase === 'flight' && G.flightT < 0.8);
-  const busy = swing || G.aimHeld || G.padHeld || Math.abs(hand.turn) > 0.15;
-  const want = calm ? 0.004 : busy ? 0.0072 : 0.011;
-  hand.A = (hand.A ?? want) + (want - (hand.A ?? want)) * Math.min(1, dt * 2.5);
-  const A = hand.A * (drama.on ? 0.5 : 1);
+  const struck = G.phase === 'flight' || G.phase === 'result' || G.phase === 'reel';
+  const busy = G.phase === 'swing' || G.aimHeld || G.padHeld || Math.abs(hand.turn) > 0.15;
+  const want = struck ? 0 : calm ? 0.004 : busy ? 0.0072 : 0.011;
+  hand.A = (hand.A ?? want) + (want - (hand.A ?? want)) * Math.min(1, dt * (struck ? 6 : 2.5));
+  hand.lean = (hand.lean ?? 1) + ((struck ? 0 : 1) - (hand.lean ?? 1)) * Math.min(1, dt * 6);   // no leaning after the ball either
+  const A = hand.A;
   const t = now / 1000, wob = (a, b, c) => (Math.sin(t * a) + 0.6 * Math.sin(t * b + 1.3) + 0.3 * Math.sin(t * c + 2.1)) / 1.9;
   const tp = A * wob(0.83, 2.1, 4.7) * 0.8;
-  const ty = A * wob(0.61, 1.7, 3.9) - hand.turn * 0.007;               // trailing the turn a touch
-  const tr = A * wob(0.47, 1.3, 5.3) * 0.7 - hand.turn * 0.008;          // and leaning into it
+  const ty = A * wob(0.61, 1.7, 3.9) - hand.turn * 0.007 * hand.lean;   // trailing the turn a touch
+  const tr = A * wob(0.47, 1.3, 5.3) * 0.7 - hand.turn * 0.008 * hand.lean;   // and leaning into it
   const K = 38, D = 8.5, s = Math.min(dt, 0.05);
   hand.vp += (K * (tp - hand.p) - D * hand.vp) * s; hand.p += hand.vp * s;
   hand.vy += (K * (ty - hand.y) - D * hand.vy) * s; hand.y += hand.vy * s;
