@@ -2114,13 +2114,61 @@ function makeGolfer(color) {
   for (const s of [-1, 1]) swing.add(cyl(v3(0.17 * s, 0, 0), hands, 0.05, skin));
   const glove = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), mat(0xffffff));
   glove.position.copy(hands); swing.add(glove);
-  swing.add(cyl(hands, headPos, 0.012, steel));
-  const clubHead = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.05), steel);
-  clubHead.position.copy(headPos); clubHead.castShadow = true; swing.add(clubHead);
+  const shaft = cyl(hands, headPos, 0.012, steel);
+  swing.add(shaft);
+  const heads = clubHeads(steel);
+  for (const h of Object.values(heads)) { h.position.copy(headPos); h.visible = false; swing.add(h); }
 
   g.visible = false;
   scene.add(g);
-  return { group: g, upper, swing, angle: 0, queue: [], seg: null, live: null, liveT: 0 };
+  const gf = { group: g, upper, swing, shaft, steel, graphite: mat(0x202024, { roughness: 0.4 }), heads, angle: 0, queue: [], seg: null, live: null, liveT: 0 };
+  setClubLook(gf, CLUBS[0]);
+  return gf;
+}
+/**
+ * A head for each kind of club, in the swing's frame at the club's sole: x points at the target (the face
+ * looks that way), z runs heel to toe away from the golfer. Woods: a big round dark head with a silver face;
+ * irons: a thin chrome blade, laid back more the higher the number; the wedges taller and more open still,
+ * the sand wedge in gunmetal with a wide sole; the putter: a flat black mallet with a white sight line.
+ */
+function clubHeads(steel) {
+  const dark = mat(0x1a1a20, { metalness: 0.5, roughness: 0.3 }), face = mat(0xc8ccd2, { metalness: 0.8, roughness: 0.35 });
+  const chrome = mat(0xe2e4e8, { metalness: 0.9, roughness: 0.2 }), gun = mat(0x6c727c, { metalness: 0.7, roughness: 0.45 });
+  const white = mat(0xf4f4f4);
+  const wood = (k) => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 18, 12).scale(0.9 * k, 0.55 * k, 1.15 * k).translate(-0.01 * k, 0.01, 0.01), dark));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.05 * k, 0.12 * k).translate(0.052 * k, 0.01, 0.01), face));
+    return g;
+  };
+  const blade = (loft, hgt, len, m, sole = 0) => {
+    const g = new THREE.Group(), b = new THREE.Group();
+    b.add(new THREE.Mesh(new THREE.BoxGeometry(0.024, hgt, len).translate(0, hgt / 2 - 0.03, 0.01), m));
+    b.add(new THREE.Mesh(new THREE.BoxGeometry(0.03 + sole, 0.014, len * 0.95).translate(-sole / 2, -0.025, 0.01), m));   // the sole
+    b.rotation.z = loft;                                          // laid back: the face looks up the more the loft
+    g.add(b);
+    return g;
+  };
+  const putter = new THREE.Group();
+  putter.add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.11, 16, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0.01, -0.03, 0.01), dark));
+  putter.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.002, 0.006).translate(0.012, 0.016, 0.01), white));
+  const heads = {
+    driver: wood(1.15), '3w': wood(0.9),
+    '5i': blade(0.3, 0.05, 0.09, chrome), '7i': blade(0.42, 0.054, 0.088, chrome), '9i': blade(0.56, 0.058, 0.086, chrome),
+    pw: blade(0.7, 0.064, 0.086, chrome), sw: blade(0.9, 0.068, 0.088, gun, 0.02), putter,
+  };
+  for (const h of Object.values(heads)) h.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return heads;
+}
+/** Show the head of the club in hand (and a graphite shaft on the woods). */
+function setClubLook(gf, club) {
+  for (const [id, h] of Object.entries(gf.heads)) h.visible = id === club.id;
+  const shaftMat = club.id === 'driver' || club.id === '3w' ? gf.graphite : gf.steel;
+  const p = gf.parts?.find(q => q.o === gf.shaft);
+  if (p) {                                                       // the fading look swaps materials: keep both in step
+    if (p.solid !== shaftMat) { p.solid = shaftMat; if (!gf.fades.has(shaftMat)) gf.fades.set(shaftMat, Object.assign(shaftMat.clone(), { transparent: true, depthWrite: false })); p.fade = gf.fades.get(shaftMat); }
+    gf.shaft.material = gf.shaft.material.transparent ? p.fade : p.solid;
+  } else gf.shaft.material = shaftMat;
 }
 
 /** Fade a golfer (0..1) — used while its player holds the aim controls. */
@@ -2213,11 +2261,13 @@ function warmUp(ready) {
 }
 
 /** Place a golfer addressing a ball at `pos` aiming along `aim`. */
-function placeGolfer(gf, pos, aim, putter) {
+function placeGolfer(gf, pos, aim, putter, club = CLUBS[G.clubIdx]) {
+  setClubLook(gf, club);
   const d = dirOf(aim);
   const f = v3(-d.z, 0, d.x);               // facing the ball, target on the golfer's left
   const stand = 0.75;                       // = club head reach in makeGolfer (pivot z 0.15 + head z 0.6), so the club meets the ball
-  const gx = pos.x - f.x * stand, gz = pos.z - f.z * stand;
+  const back = 0.17;                        // and a step back along the line: the club head rests just behind the ball, not in it
+  const gx = pos.x - f.x * stand - d.x * back, gz = pos.z - f.z * stand - d.z * back;
   gf.group.position.set(gx, Math.min(heightAt(G.hole, gx, gz), heightAt(G.hole, pos.x, pos.z)), gz);
   gf.group.rotation.y = Math.atan2(f.x, f.z);
   gf.group.visible = true;
@@ -4239,6 +4289,8 @@ function updateFlight(dt) {
   if (G.pred?.dramatic && !drama.on && !G.pred.dramaDone && G.pred.endT - G.simT <= 3 && G.simT > 0.4) {
     G.pred.dramaDone = true; startDrama();
   }
+  // a near miss: once it has gone by the cup (lipped out, slid past) the close-up has nothing left to show
+  if (drama.on && G.pred?.done && !G.pred.holed && G.simT > G.pred.minCupT + 0.25) stopDrama();
   const step = 1 / 120;
   G.simAcc = (G.simAcc || 0) + dt;
   let n = Math.min(240, Math.floor(G.simAcc / step + 1e-9));
@@ -5033,7 +5085,7 @@ function landingSpot(land, dir, rem) {
 // Small rotations on top of where the camera points, driven through a spring so nothing ever snaps.
 const hand = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0, dir: null, turn: 0 };
 function camKick(power, putter) {
-  const k = putter ? 0.12 : 0.35 + 0.65 * Math.min(1, power);
+  const k = putter ? 0.06 : 0.15 + 0.3 * Math.min(1, power);
   hand.vp += 0.12 * k; hand.vy += (Math.random() - 0.5) * 0.08 * k; hand.vr += (Math.random() - 0.5) * 0.16 * k;
 }
 function handheld(dt, now) {
@@ -5045,13 +5097,18 @@ function handheld(dt, now) {
     hand.turn += (Math.max(-2.5, Math.min(2.5, rate)) - hand.turn) * Math.min(1, dt * 6);
   }
   hand.dir = yaw;
+  // breathing shows plainly while nobody touches anything; turning (an aim control held) and the swing are
+  // a little steadier than that - the camera operator is concentrating
   const calm = G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'intro';
   const swing = G.phase === 'swing' || (G.phase === 'flight' && G.flightT < 0.8);
-  const A = (calm ? 0.0015 : 0.003) + 0.005 * Math.min(1, Math.abs(hand.turn)) + (swing ? 0.004 : 0) + (drama.on ? -0.0015 : 0);
+  const busy = swing || G.aimHeld || G.padHeld || Math.abs(hand.turn) > 0.15;
+  const want = calm ? 0.004 : busy ? 0.0085 : 0.011;
+  hand.A = (hand.A ?? want) + (want - (hand.A ?? want)) * Math.min(1, dt * 2.5);
+  const A = hand.A * (drama.on ? 0.5 : 1);
   const t = now / 1000, wob = (a, b, c) => (Math.sin(t * a) + 0.6 * Math.sin(t * b + 1.3) + 0.3 * Math.sin(t * c + 2.1)) / 1.9;
   const tp = A * wob(0.83, 2.1, 4.7) * 0.8;
-  const ty = A * wob(0.61, 1.7, 3.9) - hand.turn * 0.02;                // trailing the turn a touch
-  const tr = A * wob(0.47, 1.3, 5.3) * 0.7 - hand.turn * 0.022;          // and leaning into it
+  const ty = A * wob(0.61, 1.7, 3.9) - hand.turn * 0.007;               // trailing the turn a touch
+  const tr = A * wob(0.47, 1.3, 5.3) * 0.7 - hand.turn * 0.008;          // and leaning into it
   const K = 38, D = 8.5, s = Math.min(dt, 0.05);
   hand.vp += (K * (tp - hand.p) - D * hand.vp) * s; hand.p += hand.vp * s;
   hand.vy += (K * (ty - hand.y) - D * hand.vy) * s; hand.y += hand.vy * s;
