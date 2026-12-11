@@ -739,7 +739,11 @@ const PROP_BUILD = {
     const tilt = new THREE.Group(); tilt.add(hull, rim);
     for (const z of [-1.2, 1.2]) tilt.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.45).translate(0, -0.2, z), mat(0x9a7a50)));
     tilt.position.y = 1.15; tilt.rotation.z = 0.15; g.add(tilt);
-    const oar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 3.6).translate(2.3, 0.1, 0.4), mat(0xb08a5a)); oar.rotation.y = 0.3; g.add(oar);
+    // the oar lies on the grass beside it, at the ground's own height there (the boat leans with the slope, the ground may not)
+    const k = q.size, c = Math.cos(q.yaw), sn = Math.sin(q.yaw), ox = (2.3 * c + 0.4 * sn) * k, oz = (-2.3 * sn + 0.4 * c) * k;
+    const plane = q.y + (q.tilt ? q.tilt[0] * ox + q.tilt[1] * oz : 0);
+    const oar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 3.6), mat(0xb08a5a));
+    oar.position.set(2.3, (heightAt(h, q.x + ox, q.z + oz) - plane) / k + 0.05, 0.4); oar.rotation.y = 0.3; g.add(oar);
   },
   ruins(g, q, h, seed) {
     const stone = mat(0xd8d2c0, { roughness: 0.9 }), worn = mat(0xc4bca8, { flatShading: true, roughness: 1 });
@@ -1473,6 +1477,7 @@ function makeProp(h, q, i, occ = true) {
   PROP_BUILD[q.k]?.(g, q, h, h.seed * 0.37 + i * 1.91);
   g.position.set(q.x, q.y, q.z);
   g.rotation.y = q.yaw;
+  if (q.tilt) g.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), v3(-q.tilt[0], 1, -q.tilt[1]).normalize()));
   g.scale.setScalar(q.size);
   g.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
   if (occ) occludable(g);
@@ -1952,19 +1957,21 @@ function buildRange(h) {
   box(W + 0.6, 0.3, D0 - D1 + 0.6, 0, ROOF + 0.3, (D0 + D1) / 2, green);                                    // roof
   box(W + 0.4, 0.06, D0 - D1 + 0.4, 0, ROOF + 0.12, (D0 + D1) / 2, mat(0xf4f2ec, { roughness: 0.9 }), false);   // white ceiling
   box(W + 0.7, 0.55, 0.12, 0, ROOF - 0.05, D0 + 0.3, white);                                                // fascia
-  box(W + 0.6, 0.06, D0 - D1, 0, 0.03, (D0 + D1) / 2 - 0.2, mat(0x9a9890, { roughness: 0.95 }), false);   // concrete floor
+  // the floor and mats lie flush with the ground (drawn over it), so the golfer's feet and the ball sit on them, not in them
+  const flat = (c, k) => mat(c, { roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -2 * k });
+  box(W + 0.6, 0.06, D0 - D1, 0, -0.028, (D0 + D1) / 2 - 0.2, flat(0x9a9890, 1), false);   // concrete floor
   box(W + 0.6, ROOF, 0.25, 0, ROOF / 2, D1 - 0.1, white);                                                    // back wall
   for (let k = 0; k <= N; k += 3) for (const z of [D0, D1 + 0.3]) box(0.28, ROOF, 0.28, -W / 2 + k * BW, ROOF / 2, z, white);   // posts
-  const turf = mat(0x2f7d3a, { roughness: 1 }), rubber = mat(0x222222, { roughness: 0.9 }), basket = mat(0x2a6e3f, { roughness: 0.6 });
+  const turf = flat(0x2f7d3a, 2), rubber = flat(0x222222, 3), basket = mat(0x2a6e3f, { roughness: 0.6 });
   const balls = [];
   for (let k = 0; k < N; k++) {
     const x = -W / 2 + (k + 0.5) * BW;
-    box(2.6, 0.04, 1.9, x, 0.07, -0.35, turf, false);                         // the hitting mat
-    box(0.9, 0.05, 0.9, x - 0.6, 0.075, -0.6, rubber, false);                 // the stance strip beside it
-    if (k) box(0.05, 0.95, 2.0, x - BW / 2, 0.52, -1.9, wood);                 // low dividers between bays
+    box(1.5, 0.02, 1.9, x - 0.3, -0.006, -0.35, turf, false);                 // the hitting mat, the ball in it
+    box(1.1, 0.02, 1.6, x + 1.0, -0.005, -0.3, rubber, false);               // the stance mat beside it, where the golfer stands
+    if (k) box(0.05, 0.95, 2.0, x - BW / 2, 0.475, -1.9, wood);                // low dividers between bays
     const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.32, 12), basket);
-    bk.position.set(x + 1.15, 0.22, -1.5); bk.castShadow = true; bld.add(bk);
-    balls.push([x + 1.15, 0.4, -1.5]);
+    bk.position.set(x - 1.3, 0.16, -1.2); bk.castShadow = true; bld.add(bk);   // the basket on the far side of the ball
+    balls.push([x - 1.3, 0.34, -1.2]);
   }
   // a small heap of balls in each basket (one instanced mesh for every ball on the range)
   const ballGeo = new THREE.SphereGeometry(0.055, 8, 6), ballMat = mat(0xfafafa, { roughness: 0.4 });

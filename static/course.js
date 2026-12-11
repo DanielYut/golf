@@ -796,9 +796,9 @@ export const PROP_KINDS = {
   cairn:     { prims: [{ t: 'cone', r0: 1.35, r1: 0.45, h: 4.0 }] },
   // autumn
   pumpkins:  { prims: [{ t: 'dome', r: 1.0, h: 1.55 }, { t: 'dome', x: 1.7, z: 0.6, r: 0.8, h: 1.25 }, { t: 'dome', x: -1.4, z: 1.1, r: 0.7, h: 1.1 }] },
-  logpile:   { prims: [{ t: 'box', hx: 2.5, hz: 1.55, y0: 0, y1: 0.68 }, { t: 'box', hx: 2.5, hz: 1.15, y0: 0, y1: 1.26 }, { t: 'box', hx: 2.5, hz: 0.75, y0: 0, y1: 1.84 }] },
+  logpile:   { tilt: true, prims: [{ t: 'box', hx: 2.5, hz: 1.55, y0: 0, y1: 0.68 }, { t: 'box', hx: 2.5, hz: 1.15, y0: 0, y1: 1.26 }, { t: 'box', hx: 2.5, hz: 0.75, y0: 0, y1: 1.84 }] },
   // links
-  boat:      { prims: [{ t: 'box', hx: 1.45, hz: 4.0, y0: 0, y1: 1.3 }] },
+  boat:      { tilt: true, prims: [{ t: 'box', hx: 1.45, hz: 4.0, y0: 0, y1: 1.3 }] },
   ruins:     { prims: [{ t: 'cone', x: -4, r0: 0.9, r1: 0.8, h: 7 }, { t: 'cone', x: 0, z: 1.5, r0: 0.9, r1: 0.8, h: 3.5 }, { t: 'cone', x: 4, r0: 0.9, r1: 0.8, h: 7 },
                        { t: 'box', x: 0, hx: 5.1, hz: 0.8, y0: 6.6, y1: 7.6 },
                        { t: 'box', x: 0.37, z: -2.98, ry: 0.4, hx: 1.6, hz: 0.85, y0: 0, y1: 1.65 }] },     // + the fallen column
@@ -835,7 +835,7 @@ export const PROP_KINDS = {
                        ...Array.from({ length: 5 }, (_, i) => ({ t: 'cone', x: Math.cos(i / 5 * Math.PI * 2) * 1.3, z: Math.sin(i / 5 * Math.PI * 2) * 1.3, r0: 0.12, r1: 0.12, h: 8.2 }))] },
   cookie:    { prims: [{ t: 'box', hx: 1.2, hz: 0.8, y0: 0, y1: 0.5 }, ...discBoxes(3.6, 3.7, 0.6)] },
   jellybeans:{ prims: [{ t: 'dome', r: 2.85, h: 1.8 }] },
-  chocobar:  { prims: [{ t: 'box', hx: 7, hz: 0.95, y0: 0, y1: 3.4 }, { t: 'box', x: 4.8, hx: 2.3, hz: 1.18, y0: 0, y1: 3.6 }] },
+  chocobar:  { tilt: true, prims: [{ t: 'box', hx: 7, hz: 0.95, y0: 0, y1: 3.4 }, { t: 'box', x: 4.8, hx: 2.3, hz: 1.18, y0: 0, y1: 3.6 }] },
   macaron:   { prims: [{ t: 'cone', r0: 2.05, r1: 2.05, h: 4.5 }] },
   // maya
   pyramid:   { prims: [{ t: 'box', hx: 18, hz: 18, y0: 0, y1: 4.4 }, { t: 'box', hx: 15, hz: 15, y0: 0, y1: 8.8 }, { t: 'box', hx: 12, hz: 12, y0: 0, y1: 13.2 },
@@ -849,7 +849,7 @@ export const PROP_KINDS = {
                        { t: 'box', x: sx * 8.0, hx: 0.4, hz: 13, y0: -3, y1: 2.9 }, { t: 'box', x: sx * 7.4, hx: 0.2, hz: 13, y0: -3, y1: 0.75 }]) },
   serpent:   { prims: [{ t: 'box', z: 0.2, hx: 1.5, hz: 2.2, y0: 0, y1: 2.8 },
                        { t: 'box', z: 2.3, hx: 1.5, hz: 0.5, y0: 2.5, y1: 3.4 }, { t: 'box', z: 2.5, hx: 2.3, hz: 0.45, y0: 3.4, y1: 4.4 }] },   // + the fanned feather crest
-  sunstone:  { prims: [{ t: 'box', hx: 3.4, hz: 1.2, y0: 0, y1: 0.9 }, ...discBoxes(3.3, 4.2, 0.5)] },
+  sunstone:  { tilt: true, prims: [{ t: 'box', hx: 3.4, hz: 1.2, y0: 0, y1: 0.9 }, ...discBoxes(3.3, 4.2, 0.5)] },
   jaguar:    { prims: [{ t: 'box', hx: 1.2, hz: 2.0, y0: 0, y1: 1.0 }, { t: 'box', z: 0.2, hx: 0.72, hz: 1.75, y0: 1.0, y1: 2.72 },
                        { t: 'sph', y: 2.55, z: -1.5, r: 0.66 }] },
   mayaarch:  { prims: [{ t: 'box', x: -4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 6.2 }, { t: 'box', x: 4.6, hx: 1.6, hz: 1.5, y0: 0, y1: 6.2 },
@@ -918,12 +918,20 @@ export function obstaclesOf(h) {
     }
     if (mean) y = sum / 9;
     q.y = y - 0.15;
+    if (PROP_KINDS[q.k].tilt) {
+      // a long thing lying on the ground (a boat, a log pile) leans with the slope under it, not level and half in the hill
+      const d = q.R * 0.5, s = (dx, dz) => heightAt(h, q.x + dx, q.z + dz);
+      let gx = (s(d, 0) - s(-d, 0)) / (2 * d), gz = (s(0, d) - s(0, -d)) / (2 * d);
+      const m = Math.hypot(gx, gz); if (m > 0.4) { gx *= 0.4 / m; gz *= 0.4 / m; }
+      q.tilt = [gx, gz]; q.y = heightAt(h, q.x, q.z) - 0.1;
+    }
     const c = Math.cos(q.yaw), sn = Math.sin(q.yaw), k = q.size;
     for (const P of PROP_KINDS[q.k].prims) {
       // local (x across, z along) -> world: along = (sin yaw, cos yaw), across = (cos yaw, -sin yaw)
       const lx = (P.x || 0) * k, lz = (P.z || 0) * k;
       const ox = q.x + lx * c + lz * sn, oz = q.z - lx * sn + lz * c;
-      const base = P.ground ? heightAt(h, ox, oz) - 0.15 : q.y;      // a part standing on its own patch of ground
+      const base = P.ground ? heightAt(h, ox, oz) - 0.15 : q.y      // a part standing on its own patch of ground
+        + (q.tilt ? q.tilt[0] * (ox - q.x) + q.tilt[1] * (oz - q.z) : 0);   // or on the leaning one
       const o = { t: P.t, x: ox, z: oz, y0: base + (P.y0 ?? 0) * k, yaw: q.yaw + (P.ry ?? 0) };
       if (P.t === 'dome') Object.assign(o, { r: P.r * k, h: P.h * k });
       else if (P.t === 'sph') Object.assign(o, { r: P.r * k, y0: base + P.y * k });
