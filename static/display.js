@@ -5109,7 +5109,7 @@ function handheld(dt, now) {
   const calm = G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'intro';
   const struck = G.phase === 'flight' || G.phase === 'result' || G.phase === 'reel';
   const busy = G.phase === 'swing' || G.aimHeld || G.padHeld || Math.abs(hand.turn) > 0.15;
-  const want = struck ? 0 : calm ? 0.004 : busy ? 0.0072 : 0.011;
+  const want = struck ? 0 : calm ? 0.004 : busy ? 0.005 : 0.011;
   hand.A = (hand.A ?? want) + (want - (hand.A ?? want)) * Math.min(1, dt * (struck ? 6 : 2.5));
   hand.lean = (hand.lean ?? 1) + ((struck ? 0 : 1) - (hand.lean ?? 1)) * Math.min(1, dt * 6);   // no leaning after the ball either
   const A = hand.A;
