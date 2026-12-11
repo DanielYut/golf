@@ -4972,7 +4972,12 @@ let mmKey = '', mmAt = 0, mmBgSeen = null;
 function setMapBig(on) {
   if (!!mm.big === on) return;
   mm.big = on; mmKey = '';
-  $('minimap').classList.toggle('big', on);
+  const el = $('minimap');
+  clearTimeout(mm.closeT); el.classList.remove('closing');
+  if (on) { mm.closing = false; el.classList.add('big'); return; }
+  // closing: the big map shrinks back into the corner (the opening played backwards), then the small one is there
+  mm.closing = true; el.classList.add('closing');
+  mm.closeT = setTimeout(() => { mm.closing = false; mmKey = ''; el.classList.remove('big', 'closing'); }, 220);
 }
 function drawMinimap() {
   if (!$('hud').classList.contains('on')) return;
@@ -4982,18 +4987,18 @@ function drawMinimap() {
   const now = performance.now(), b = G.ball, al = G.aimLand;
   const key = `${G.phase}|${G.cur?.id}|${G.aim.toFixed(3)}|${al ? al.x.toFixed(1) + ',' + al.z.toFixed(1) : ''}|${b ? b.p.x.toFixed(1) + ',' + b.p.z.toFixed(1) : ''}|${G.mmTrail?.length}|${mm.dpr}|`
     + G.roster.map(r => `${r.pos.x.toFixed(1)},${r.pos.z.toFixed(1)},${r.holed ? 1 : 0}`).join(';');
-  const el = $('minimap'), Z = mm.big ? el.clientHeight / MM_H || 1 : 1;
+  const big = mm.big || mm.closing, el = $('minimap'), Z = big ? el.clientHeight / MM_H || 1 : 1;
   if (key === mmKey && mm.bg === mmBgSeen && Z === mm.z && now - mmAt < 66) return;
   mmKey = key; mmAt = now; mmBgSeen = mm.bg;
   // enlarged (the player asked for it on the phone): a bigger canvas and a sharper picture, same drawing
   const w = Math.round(MM_W * Z * mm.dpr);
   if (el.width !== w) { el.width = w; el.height = Math.round(MM_H * Z * mm.dpr); }
   mm.z = Z;
-  if (mm.big && !mm.bigBg) mm.bigBg = minimapBg(mm.hole, Math.min(3, Z * mm.dpr));
+  if (big && !mm.bigBg) mm.bigBg = minimapBg(mm.hole, Math.min(3, Z * mm.dpr));
   const ctx = el.getContext('2d');
   ctx.setTransform(mm.dpr * Z, 0, 0, mm.dpr * Z, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(mm.big ? mm.bigBg : mm.bg, 0, 0, MM_W, MM_H);
+  ctx.drawImage(big ? mm.bigBg : mm.bg, 0, 0, MM_W, MM_H);
   const h = G.hole;
 
   // pin
@@ -5102,7 +5107,7 @@ function handheld(dt, now) {
   const calm = G.phase === 'lobby' || G.phase === 'scorecard' || G.phase === 'final' || G.phase === 'intro';
   const swing = G.phase === 'swing' || (G.phase === 'flight' && G.flightT < 0.8);
   const busy = swing || G.aimHeld || G.padHeld || Math.abs(hand.turn) > 0.15;
-  const want = calm ? 0.004 : busy ? 0.0085 : 0.011;
+  const want = calm ? 0.004 : busy ? 0.0072 : 0.011;
   hand.A = (hand.A ?? want) + (want - (hand.A ?? want)) * Math.min(1, dt * 2.5);
   const A = hand.A * (drama.on ? 0.5 : 1);
   const t = now / 1000, wob = (a, b, c) => (Math.sin(t * a) + 0.6 * Math.sin(t * b + 1.3) + 0.3 * Math.sin(t * c + 2.1)) / 1.9;
@@ -5368,7 +5373,9 @@ function frame(now) {
     }
     const bob = Math.sin(now / 300 + r.id) * 0.15;
     r.marker.position.set(r.pos.x, gy + 2.2 + bob, r.pos.z);
-    r.marker.visible = !!r.markerOn && !G.padHeld && !G.aimHeld;   // hidden while the swing pad or an aim control is held
+    // only over the other players' balls (whoever is playing needs no arrow over their head), and hidden
+    // while the swing pad or an aim control is held
+    r.marker.visible = !!r.markerOn && r !== G.cur && !G.padHeld && !G.aimHeld;
     r.marker.rotation.y += dt * 2;
   }
   if (flagGroup) flagGroup.children[1].rotation.y = Math.sin(now / 250) * 0.15 * Math.min(1, G.wind.speed / 3);
